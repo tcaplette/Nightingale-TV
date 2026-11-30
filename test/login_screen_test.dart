@@ -13,6 +13,7 @@ import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/plex/plex_account.dart';
 import 'package:nightingale_tv/server/plex/plex_connections.dart';
 import 'package:nightingale_tv/server/smb/smb_discovery.dart';
+import 'package:nightingale_tv/server/smb/smb_share.dart';
 import 'package:nightingale_tv/ui/login_screen.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
@@ -176,6 +177,67 @@ void main() {
       expect(find.text('Add a share'), findsOneWidget);
     });
   }
+
+  /// A host whose list, read as a guest, leaves out Media; the share step
+  /// is open on it.
+  Future<void> openGuestList(WidgetTester tester, Size size) async {
+    setWindow(tester, size);
+    h = await PortraitHarness.start(tester);
+    await h.show(
+        tester,
+        LoginScreen(
+            adding: true,
+            prepareFlow: (f) => f
+              ..newDiscovery = _NoHosts.new
+              ..listShares = (address, who) async => (
+                    shares: [const SmbShareInfo('public'), if (!who.isGuest) const SmbShareInfo('Media')],
+                    smb1: true,
+                  )));
+    await tester.pump();
+    await tester.tap(smbButton);
+    await tester.pump();
+    await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('smb-address')), 'smb://192.168.1.1');
+    await tester.tap(find.widgetWithText(TvButton, 'Connect'));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  final sharesSignIn = find.byKey(const ValueKey('smb-shares-sign-in'));
+
+  testWidgets('a list read as a guest has Sign in above Back, reached by D-pad', (tester) async {
+    await openGuestList(tester, const Size(1920, 1080));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('smb-share-Media')), findsNothing);
+    expect(tester.getRect(sharesSignIn).bottom, lessThan(tester.getRect(find.widgetWithText(TvButton, 'Back')).top));
+    expect(focusedButton(), 'public');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(focusedButton(), 'Sign in');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('smb-user')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('smb-user')), 'alice');
+    await tester.enterText(find.byKey(const ValueKey('smb-password')), 'pw');
+    await tester.tap(find.widgetWithText(TvButton, 'Sign in'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('smb-share-Media')), findsOneWidget);
+    expect(sharesSignIn, findsNothing, reason: 'read with the credentials');
+  });
+
+  testWidgets('on the narrowest phone Sign in on a guest list is whole and opens the sign-in by touch', (tester) async {
+    await openGuestList(tester, narrowPhone);
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(sharesSignIn).right, lessThanOrEqualTo(narrowPhone.width));
+    await tester.ensureVisible(sharesSignIn);
+    await tester.pump();
+    await tester.tap(sharesSignIn);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('smb-user')), findsOneWidget);
+  });
 
   testWidgets('on the narrowest phone the SMB share button is whole and on screen', (tester) async {
     await openForShares(tester, narrowPhone);

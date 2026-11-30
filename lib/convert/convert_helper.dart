@@ -79,7 +79,21 @@ class ConvertHelper extends ChangeNotifier {
 
   HttpServer? _server;
   RawDatagramSocket? _ssdp;
+  Timer? _ssdpRetry;
   ConversionJobs? _jobs;
+
+  /// Opens the SSDP socket and joins the multicast group; replaced in tests.
+  @visibleForTesting
+  static Future<RawDatagramSocket> Function() debugOpenSsdp = _openSsdp;
+
+  /// How long to wait before trying SSDP again when the network had no
+  /// multicast interface; shortened in tests.
+  @visibleForTesting
+  static Duration ssdpRetry = const Duration(seconds: 30);
+
+  /// Whether the helper answers SSDP searches now.
+  @visibleForTesting
+  bool get answersSearches => _ssdp != null;
 
   /// Conversions at once, by default; export streams count against it.
   int get streamLimit => _streams ?? 2;
@@ -150,6 +164,8 @@ class ConvertHelper extends ChangeNotifier {
     await _jobs?.stopAll();
     await _server?.close(force: true);
     _server = null;
+    _ssdpRetry?.cancel();
+    _ssdpRetry = null;
     _ssdp?.close();
     _ssdp = null;
   }
@@ -168,10 +184,29 @@ class ConvertHelper extends ChangeNotifier {
     }
   }
 
-  Future<void> _startSsdp() async {
+  static Future<RawDatagramSocket> _openSsdp() async {
+    final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 1900, reuseAddress: true, reusePort: true);
     try {
-      final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 1900, reuseAddress: true, reusePort: true);
       s.joinMulticast(InternetAddress('239.255.255.250'));
+    } on Object {
+      // Not left bound when the group can't be joined.
+      s.close();
+      rethrow;
+    }
+    return s;
+  }
+
+  Future<void> _startSsdp() async {
+    _ssdpRetry?.cancel();
+    _ssdpRetry = null;
+    if (_server == null || _ssdp != null) return;
+    try {
+      final s = await debugOpenSsdp();
+      if (_server == null) {
+        // Stopped while the socket was opening.
+        s.close();
+        return;
+      }
       s.listen((e) {
         if (e != RawSocketEvent.read) return;
         final d = s.receive();
@@ -181,9 +216,12 @@ class ConvertHelper extends ChangeNotifier {
         unawaited(_answer(s, d.address, d.port));
       });
       _ssdp = s;
-    } on SocketException catch (e) {
-      // Found by its typed address only.
-      debugPrint('Convert for other TVs: no SSDP (${e.message})');
+    } on Object catch (e) {
+      // No multicast interface now (offline, or the network is changing;
+      // joinMulticast throws a bare OSError, ENODEV): found by its typed
+      // address only, and searchable again once the network is back.
+      debugPrint('Convert for other TVs: no SSDP yet ($e)');
+      if (_server != null) _ssdpRetry = Timer(ssdpRetry, () => unawaited(_startSsdp()));
     }
   }
 

@@ -23,6 +23,8 @@ import 'widgets/channel_logo.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
+import 'widgets/directional_icons.dart';
 
 /// A picked file a backup left out (backup-simplify D7): pick it again
 /// where files can be picked, else it isn't on this device.
@@ -72,7 +74,7 @@ class _LiveSourcesScreenState extends State<LiveSourcesScreen> {
           final sources = app.live.sources;
           return FocusTraversalGroup(
             child: ListView(
-              padding: layout.pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+              padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
               children: [
                 Text(
                   tr.realBroadcastsAnd,
@@ -80,7 +82,7 @@ class _LiveSourcesScreenState extends State<LiveSourcesScreen> {
                 ),
                 const SizedBox(height: 20),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TvButton(
                     label: tr.addSource,
                     icon: Icons.add,
@@ -142,7 +144,7 @@ class _SourceRow extends StatelessWidget {
     final buttons = [
       TvButton(
         label: tr.chooseChannels2,
-        icon: Icons.checklist,
+        icon: DirectionalIcons.checklist,
         onPressed: entry.channels.isEmpty
             ? null
             : () => Navigator.of(context)
@@ -170,7 +172,7 @@ class _SourceRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(source.name, style: g.display(40, weight: FontWeight.w800)),
+            ServerText(source.name, style: g.display(40, weight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(sourceSummary(source, entry.channels), style: g.body(26, weight: FontWeight.w600, color: g.accent)),
             Text(status,
@@ -274,7 +276,7 @@ class _AddLiveSourceScreenState extends State<AddLiveSourceScreen> {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             for (final s in servers) ...[
             FutureBuilder<LiveTvAvailability?>(
@@ -527,7 +529,7 @@ class _M3uSourceScreenState extends State<M3uSourceScreen> {
 
           return FocusTraversalGroup(
             child: ListView(
-              padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+              padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
               children: [
                 TvTextField(controller: _name, label: tr.name, hint: tr.myIptv, autofocus: true),
                 const SizedBox(height: 28),
@@ -536,6 +538,7 @@ class _M3uSourceScreenState extends State<M3uSourceScreen> {
                 if (!playlistIsFile)
                   TvTextField(
                     controller: _playlist,
+                    leftToRight: true,
                     label: tr.playlistAddress,
                     hint: tr.httpProviderExample,
                     keyboardType: TextInputType.url,
@@ -548,6 +551,7 @@ class _M3uSourceScreenState extends State<M3uSourceScreen> {
                 if (!guideIsFile)
                   TvTextField(
                     controller: _guide,
+                    leftToRight: true,
                     label: tr.xmltvGuideAddress,
                     hint: tr.leaveEmptyTo,
                     keyboardType: TextInputType.url,
@@ -677,7 +681,7 @@ class _LiveChannelPickerScreenState extends State<LiveChannelPickerScreen> {
     final g = context.guide;
     final layout = ScreenLayout.of(context);
     final total = _groups.values.fold(0, (n, l) => n + l.length);
-    final padding = layout.pagePadding(const EdgeInsets.fromLTRB(100, 24, 100, 24));
+    final padding = layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 24, 100, 24)).resolve(Directionality.of(context));
     return TvPage(
       title: tr.chooseChannels(widget.source.name),
       hints: tr.moveOkCheck,
@@ -687,7 +691,7 @@ class _LiveChannelPickerScreenState extends State<LiveChannelPickerScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(padding.left, padding.top, padding.right, 12),
+              padding: padding.copyWith(bottom: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -728,7 +732,7 @@ class _LiveChannelPickerScreenState extends State<LiveChannelPickerScreen> {
                   };
                   return ListView.builder(
                 controller: _scroll,
-                padding: EdgeInsets.fromLTRB(padding.left, 0, padding.right, padding.bottom),
+                padding: padding.copyWith(top: 0),
                 itemCount: _rows.length,
                 itemExtent: layout.isPortrait ? 96 : 84,
                 itemBuilder: (context, i) {

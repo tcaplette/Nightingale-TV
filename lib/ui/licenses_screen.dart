@@ -47,7 +47,7 @@ class _LicensesScreenState extends State<LicensesScreen> {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             Text(tr.licencesHelp, style: g.body(24, color: g.textDim)),
             const SizedBox(height: 20),
@@ -94,7 +94,7 @@ class _LicenseText extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             for (final (i, p) in parts.indexed)
               TvFocusable(
@@ -103,7 +103,7 @@ class _LicenseText extends StatelessWidget {
                 builder: (context, focused) => Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    border: Border(left: BorderSide(color: focused ? g.focus : Colors.transparent, width: 4)),
+                    border: BorderDirectional(start: BorderSide(color: focused ? g.focus : Colors.transparent, width: 4)),
                   ),
                   child: Text(p, style: g.body(22, color: focused ? g.text : g.textDim)),
                 ),

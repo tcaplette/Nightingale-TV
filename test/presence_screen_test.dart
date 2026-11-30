@@ -121,7 +121,7 @@ void main() {
 
   List<String> lit(WidgetTester tester) => [
         for (final b in tester.widgetList<TvPointerButton>(find.byType(TvPointerButton)))
-          if (b.highlighted) b.label,
+          if (b.highlighted) b.label.isEmpty && b.icon == Icons.arrow_back ? 'Back' : b.label,
       ];
 
   double cardOpacity(WidgetTester tester) => tester
@@ -202,9 +202,11 @@ void main() {
     expect(find.descendant(of: find.byType(ChannelBanner), matching: find.byType(FriendAvatarStack)), findsOneWidget);
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(lit(tester), ['Guide']);
-    for (final label in ['Menu', 'Sleep', 'Watch together', 'Watch privately', 'Watch privately']) {
+    // After Sleep, the on-demand button (on-demand D2): More of this show,
+    // or More of {show} just after an episode ends.
+    for (final label in ['Menu', 'Sleep', 'More of', 'Watch together', 'Watch privately', 'Watch privately']) {
       await key(tester, LogicalKeyboardKey.arrowRight);
-      expect(lit(tester), [label]);
+      expect(lit(tester), [label == 'More of' ? startsWith('More of ') : label]);
     }
     final sentBefore = backend.published.length;
     await key(tester, LogicalKeyboardKey.select);

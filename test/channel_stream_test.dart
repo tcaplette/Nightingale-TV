@@ -15,6 +15,7 @@ import 'package:nightingale_tv/export/channel_stream.dart';
 import 'package:nightingale_tv/export/encode_args.dart';
 import 'package:nightingale_tv/export/export_settings.dart';
 import 'package:nightingale_tv/library/library_index.dart';
+import 'package:nightingale_tv/profiles/profile.dart' show ratingRank;
 
 import 'fixtures.dart';
 
@@ -162,21 +163,34 @@ class _Process implements Process {
 
 /// How a fake encoder behaves for a source.
 class _Behavior {
-  const _Behavior({this.delay = const Duration(seconds: 2), this.fail = false, this.shortBy = 0, this.audio = true});
+  const _Behavior(
+      {this.delay = const Duration(seconds: 2), this.fail = false, this.shortBy = 0, this.audio = true, this.hangAfter, this.once = false});
   final Duration delay;
   final bool fail;
   final int shortBy;
   final bool audio;
+
+  /// Sends this many frames, then nothing more and never exits (its source
+  /// stopped arriving).
+  final int? hangAfter;
+
+  /// Only the next encoder of the source behaves so.
+  final bool once;
 }
 
 class _Harness {
-  _Harness(this.async, this.app, this.channel, {this.encoder = VideoEncoder.x264, this.logo = LogoMode.off});
+  _Harness(this.async, this.app, this.channel,
+      {this.encoder = VideoEncoder.x264, this.logo = LogoMode.off, this.followsClock = true, this.onDemand = false});
+
+  /// The profile's On Demand export channel, as the real session runs it.
+  final bool onDemand;
 
   final FakeAsync async;
   final AppState app;
   final Channel channel;
   final VideoEncoder encoder;
   final LogoMode logo;
+  final bool followsClock;
   final start = DateTime(2026, 10, 18, 20, 0, 7);
   late final muxer = _Muxer(() => async.elapsed);
   final encoders = <({_Process p, Duration startedAt})>[];
@@ -197,11 +211,18 @@ class _Harness {
     final p = _Process(args);
     encoders.add((p: p, startedAt: async.elapsed));
     final b = behaviors[p.source] ?? const _Behavior();
+    if (b.once) behaviors.remove(p.source);
     Timer(b.delay, () {
       if (p.killed) return;
       if (b.fail) {
         p.err.add(utf8.encode('Server returned 404 Not Found\n'));
         p.finish(1);
+        return;
+      }
+      if (b.hangAfter case final hang?) {
+        for (final f in _frames('src:${p.source}', hang, audio: b.audio && !p.silent)) {
+          p.out.add(f);
+        }
         return;
       }
       // Held to the end (tpad clone), as ffmpeg does.
@@ -219,8 +240,9 @@ class _Harness {
     stream = ChannelStream(StreamContext(
       channel: channel,
       // As the real session does: a channel out of the lineup has no schedule.
-      schedule: () => app.channels.any((c) => c.id == channel.id) ? app.scheduleFor(channel) : null,
-      inLineup: () => app.channels.any((c) => c.id == channel.id),
+      schedule: () => onDemand || app.channels.any((c) => c.id == channel.id) ? app.scheduleFor(channel) : null,
+      inLineup: () => onDemand || app.channels.any((c) => c.id == channel.id),
+      offAirMessage: onDemand ? () => 'Pick something in On Demand' : null,
       card: (c) async {
         cardsAsked.add(c.key);
         if (c is TuningCardSpec && tuningCardTakes > Duration.zero) await Future<void>.delayed(tuningCardTakes);
@@ -243,6 +265,7 @@ class _Harness {
       logoMode: () => logo,
       logoPng: () async => '/cache/logo.png',
       songCard: (_) async => '/cache/song.png',
+      followsClock: followsClock,
     ));
     unawaited(stream.start());
     async.elapse(d);
@@ -480,6 +503,48 @@ void main() {
     });
   });
 
+  test('an encoder that stops sending is stopped, and the channel rejoins the schedule at once', () async {
+    await make(episode: const Duration(minutes: 5));
+    final channel = app.channels.first;
+    fakeAsync((async) {
+      final h = _Harness(async, app, channel);
+      final first = h.schedule.playbackAt(h.start.add(const Duration(seconds: 3))).item!.sourceId;
+      h.behaviors[first] = const _Behavior(hangAfter: 300, once: true);
+      h.run(const Duration(seconds: 60));
+      final mine = h.encoders.where((e) => e.p.source == first).toList();
+      expect(mine, hasLength(greaterThanOrEqualTo(2)));
+      expect(mine.first.p.killed, isTrue, reason: 'the stalled encoder is stopped');
+      // Started again where the schedule is when it's planned.
+      final again = mine[1];
+      final at = h.start.add(again.startedAt);
+      final scheduled = h.schedule.playbackAt(at);
+      expect((again.p.from - scheduled.positionAt(at)).inSeconds.abs(), lessThan(5));
+      final labels = [for (final r in h.runs) r.$1];
+      expect(labels.where((l) => l == 'src:$first'), hasLength(2), reason: 'the program, then the program again');
+      expect(labels.where((l) => l.startsWith('standby:')), isEmpty);
+      h.expectContinuous();
+      unawaited(h.stream.stop());
+      async.flushTimers();
+    });
+  });
+
+  test('a piece that stalls twice shows "We\'ll be right back"', () async {
+    await make(episode: const Duration(minutes: 5));
+    final channel = app.channels.first;
+    fakeAsync((async) {
+      final h = _Harness(async, app, channel);
+      final first = h.schedule.playbackAt(h.start.add(const Duration(seconds: 3))).item!.sourceId;
+      h.behaviors[first] = const _Behavior(hangAfter: 150);
+      h.run(const Duration(seconds: 60));
+      final labels = [for (final r in h.runs) r.$1];
+      expect(labels, contains("standby:We'll be right back"));
+      expect(h.encoders.where((e) => e.p.source == first).every((e) => e.p.killed), isTrue);
+      h.expectContinuous();
+      unawaited(h.stream.stop());
+      async.flushTimers();
+    });
+  });
+
   test('a failed segment shows "We\'ll be right back", and a failed hardware encoder falls back', () async {
     await make();
     final channel = app.channels.first;
@@ -526,6 +591,65 @@ void main() {
     });
   });
 
+  // A web viewer's own stream behind live (docker-web-player D2): late, it
+  // plays on further behind instead of rejoining the clock.
+  group('off the clock', () {
+    /// The schedule time the first frame of [label] shows, by the stream's
+    /// anchor and the frame's timestamp.
+    DateTime shownAt(_Harness h, String label) {
+      final f = h.muxer.frames.firstWhere((f) => f.label == label);
+      return h.stream.anchor.add(Duration(microseconds: f.pts * 100 ~/ 9));
+    }
+
+    test('a late start plays the program from where it was aimed, its time still right', () async {
+      await make();
+      final channel = app.channels.first;
+      fakeAsync((async) {
+        final h = _Harness(async, app, channel, followsClock: false);
+        final aimed = h.start.add(const Duration(seconds: 3));
+        final segment = h.schedule.playbackAt(aimed);
+        final first = segment.item!.sourceId;
+        h.behaviors[first] = const _Behavior(delay: Duration(seconds: 12));
+        h.run(const Duration(seconds: 150));
+        expect(h.encoders.first.p.from, segment.positionAt(aimed));
+        expect(shownAt(h, 'src:$first').difference(aimed).inMilliseconds.abs(), lessThan(100),
+            reason: 'its timestamps say the time it shows');
+        // The next program starts at its beginning: nothing was skipped.
+        final next = h.schedule.playbackAt(segment.end);
+        final second = h.encoders.firstWhere((e) => e.p.source == next.item!.sourceId);
+        expect((second.p.from - next.itemFrom).inMilliseconds.abs(), lessThan(34), reason: 'within a frame');
+        h.expectContinuous();
+        unawaited(h.stream.stop());
+        async.flushTimers();
+      });
+    });
+
+    test('a stall plays on behind, skipping nothing', () async {
+      await make(episode: const Duration(minutes: 2));
+      final channel = app.channels.first;
+      fakeAsync((async) {
+        final h = _Harness(async, app, channel, followsClock: false);
+        h.muxer
+          ..stallAt = const Duration(seconds: 30)
+          ..stallFor = const Duration(seconds: 10);
+        h.run(const Duration(minutes: 5));
+        // Every program after the first starts at its beginning.
+        for (final e in h.encoders.skip(1)) {
+          final shown = shownAt(h, 'src:${e.p.source}');
+          final from = h.schedule.playbackAt(shown).itemFrom;
+          expect((e.p.from - from).inMilliseconds.abs(), lessThan(34),
+              reason: '${e.p.source}: within a frame of its start; ${[for (final x in h.encoders) '${x.p.source}@${x.p.from.inSeconds}s t=${x.startedAt.inSeconds}${x.p.killed ? 'k' : ''}']}');
+        }
+        h.expectContinuous();
+        final last = h.muxer.frames.last;
+        final behind = h.start.add(last.at).difference(h.stream.anchor.add(Duration(microseconds: last.pts * 100 ~/ 9)));
+        expect(behind.inSeconds, greaterThanOrEqualTo(9), reason: 'the stall\'s time is kept, not skipped');
+        unawaited(h.stream.stop());
+        async.flushTimers();
+      });
+    });
+  });
+
   test('a block-only channel off the air plays OFF THE AIR in pieces of a minute', () async {
     await make();
     final ch = await app.createBlockChannel('Late Show');
@@ -549,6 +673,54 @@ void main() {
       h.expectContinuous();
       unawaited(h.stream.stop());
       async.flushTimers();
+    });
+  });
+
+  group('the On Demand channel (on-demand D9)', () {
+    test('with nothing queued it plays "Pick something in On Demand"', () async {
+      await make();
+      final channel = app.onDemandExportChannel(app.channels);
+      expect(channel.number, 999);
+      expect(app.channels.any((c) => c.id == channel.id), isFalse, reason: 'not in the TV guide');
+      fakeAsync((async) {
+        final h = _Harness(async, app, channel, onDemand: true);
+        h.run(const Duration(minutes: 1));
+        expect(h.runs.every((r) => r.$1 == 'offair'), isTrue);
+        expect(h.cardsAsked, contains(startsWith('offair|Pick something in On Demand')));
+        unawaited(h.stream.stop());
+        async.flushTimers();
+      });
+    });
+
+    test('a queue plays from the queued episode on, with no breaks; stopping keeps the position', () async {
+      await make();
+      final channel = app.onDemandExportChannel(app.channels);
+      await app.queueOnDemand(app.library['Alpha-e2']!);
+      fakeAsync((async) {
+        final h = _Harness(async, app, channel, onDemand: true);
+        app.startOnDemandExport(h.start);
+        h.run(const Duration(seconds: 95));
+        final sources = [for (final e in h.encoders) e.p.source];
+        expect(sources.first, contains('Alpha-e2'));
+        expect(sources, contains(contains('Alpha-e3')));
+        expect(h.runs.where((r) => r.$1.startsWith('standby') || r.$1 == 'offair'), isEmpty);
+        unawaited(app.stopOnDemandExport(h.now()));
+        async.flushMicrotasks();
+        final q = app.onDemandQueue!;
+        expect(q.itemIds.first, 'Alpha-e3', reason: 'the viewer left in S1E3');
+        expect(q.position.inSeconds, closeTo(35, 2));
+        unawaited(h.stream.stop());
+        async.flushTimers();
+      });
+    });
+
+    test('a kid profile\'s queue takes only what its limit allows', () async {
+      app = await signedInApp(dir, fakeLibrary(shows: {'Alpha': 4}, ratings: {'Alpha': 'TV-MA'}, movies: 2, movieRatings: {1: 'G'}),
+          maxRatingRank: ratingRank('TV-PG'));
+      expect(app.library['Alpha-e1'], isNull);
+      expect(await app.queueOnDemand(const MediaEntry(id: 'Alpha-e1', kind: MediaKind.episode, title: 'x', runtime: Duration(minutes: 1))),
+          isNull);
+      expect((await app.queueOnDemand(app.library['movie-1']!))?.itemIds, ['movie-1']);
     });
   });
 

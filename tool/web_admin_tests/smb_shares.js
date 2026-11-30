@@ -4,6 +4,8 @@
 // profile NTV_PROFILE has one media server and can reach the Samba test shares at SMB_HOST
 // (default 127.0.0.1, the server's own address for them), with NTV_ADMIN_PW and SMB_PW set.
 // The share is removed again at the end unless KEEP_SHARE=1. No answer of the API may hold the share's password.
+// The router-like host (port 1448, smb-legacy-hosts) is checked too: Media, hidden from guests, is added
+// through the sign-in step after the guest try, and Sign in on the host's guest-read list shows Media.
 const {chromium}=require('playwright');
 const B=process.env.NTV_BASE||'http://192.168.77.1:8484', pid=process.env.NTV_PROFILE, pw=process.env.NTV_ADMIN_PW;
 const smbPw=process.env.SMB_PW, host=process.env.SMB_HOST||'127.0.0.1';
@@ -88,6 +90,56 @@ const shareOf=async ctx=>((await api(ctx,'GET',`profiles/${pid}/servers`)).j.ser
   await page.evaluate(()=>{const p=document.querySelector('flt-semantics-placeholder'); p&&p.click()}); await page.waitForTimeout(1500);
   await shot(page,'s7-guide');
   if(!(await labels(page)).some(l=>l.includes(share.name))) fail('the guide key has no '+share.name);
+  await ctx.browser().close();
+
+  // ---- The router-like host (smb-legacy-hosts) ----
+  ({ctx,page}=await open({viewport:{width:1280,height:900}},'servers'));
+  const signInWith=async()=>{
+    await page.getByRole('textbox',{name:'Username'}).click(); await page.keyboard.type('smbtest',{delay:40});
+    await page.getByRole('textbox',{name:'Password'}).click(); await page.waitForTimeout(400);
+    await page.keyboard.type(smbPw,{delay:60}); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+  };
+  const addressStep=async address=>{
+    await page.getByRole('button',{name:'Add a server'}).click(); await page.waitForTimeout(1500);
+    await page.getByRole('button',{name:'SMB share'}).click(); await page.waitForTimeout(2500);
+    await page.getByRole('textbox',{name:'Share address'}).click();
+    await page.keyboard.type(address,{delay:30}); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+  };
+  // A typed share a guest is told isn't there: the sign-in step, with no error, then added.
+  await addressStep(`smb://${host}:1448/Media`);
+  await shot(page,'r1-sign-in');
+  let seen=await labels(page);
+  if(!seen.some(l=>l.startsWith('Sign in to Media'))) fail('router: no sign-in step after the guest try '+JSON.stringify(seen));
+  if(seen.some(l=>l.includes("isn't there"))) fail('router: the guest try said the share is gone');
+  await signInWith();
+  await shot(page,'r2-folders');
+  if(!(await labels(page)).some(l=>l==="What's in Media?")) fail('router: no folder step');
+  await page.getByRole('button',{name:'Done'}).click(); await page.waitForTimeout(8000);
+  if((await labels(page)).some(l=>l.startsWith('Guide colour · '))){await page.getByRole('button',{name:'Done'}).click(); await page.waitForTimeout(3000)}
+  const router=((await api(ctx,'GET',`profiles/${pid}/servers`)).j.servers||[]).find(s=>s.kind==='smb'&&/^Media/.test(s.name));
+  if(!router) fail('router: Media was not added'); else {
+    console.log('ROUTER ADDED',router.name);
+    const rev=(await ctx.request.fetch(B+`/api/v1/profiles/${pid}/logo`)).headers()['etag'];
+    const del=await api(ctx,'DELETE',`profiles/${pid}/servers/${router.key}`,null,rev);
+    if(del.s!==200&&del.s!==204) fail('router: remove '+del.s);
+  }
+  // The host's list, read as a guest, leaves Media out; Sign in reads it again.
+  await page.reload(); await page.waitForTimeout(4000);
+  await page.evaluate(()=>{const p=document.querySelector('flt-semantics-placeholder'); p&&p.click()}); await page.waitForTimeout(1500);
+  await addressStep(`smb://${host}:1448`);
+  await shot(page,'r3-guest-list');
+  seen=await labels(page);
+  if(seen.some(l=>l==='Media')) fail('router: a guest saw Media');
+  const signIn=page.getByRole('button',{name:'Sign in',exact:true});
+  if(!(await signIn.count())) fail('router: no Sign in on the guest list '+JSON.stringify(seen)); else {
+    await signIn.first().click(); await page.waitForTimeout(1500);
+    if(!(await labels(page)).some(l=>l.startsWith('Sign in to '))) fail('router: Sign in opened no sign-in step');
+    await signInWith();
+    await shot(page,'r4-signed-in-list');
+    seen=await labels(page);
+    if(!seen.some(l=>l==='Media')) fail('router: Media not listed after signing in '+JSON.stringify(seen));
+    if(await page.getByRole('button',{name:'Sign in',exact:true}).count()) fail('router: Sign in still offered on a signed-in list');
+  }
   await ctx.browser().close();
 
   // ---- Touch, on a phone ----

@@ -47,12 +47,12 @@ class Smb2Share implements SmbShare {
   /// no name first, then as the Guest account, which some hosts want.
   static Future<T> _asUser<T>(SmbCredentials credentials, Future<T> Function(String? user, String? password) attempt) async {
     if (!credentials.isGuest) {
-      return _guard(() => attempt(credentials.user, credentials.password));
+      return _guard(() => attempt(credentials.user, credentials.password), who: credentials);
     }
     SmbException? first;
     for (final (user, password) in const [(null, null), ('Guest', '')]) {
       try {
-        return await _guard(() => attempt(user, password), guest: true);
+        return await _guard(() => attempt(user, password), who: credentials);
       } on SmbException catch (e) {
         if (e.kind != SmbErrorKind.guestsRefused) rethrow;
         first ??= e;
@@ -61,12 +61,24 @@ class Smb2Share implements SmbShare {
     throw first!;
   }
 
-  static Future<T> _guard<T>(Future<T> Function() task, {bool guest = false}) async {
+  /// Runs [task], its failure an [SmbException]; [who] is the sign-in it
+  /// was tried with, when it's one.
+  static Future<T> _guard<T>(Future<T> Function() task, {SmbCredentials? who}) async {
     try {
       return await task();
     } on Smb2Exception catch (e) {
-      throw SmbException(_kind(e, guest: guest), e.message);
+      throw failure(e, who: who);
     }
+  }
+
+  /// The failure [e] means, for a try with [who] when it's a sign-in's.
+  static SmbException failure(Smb2Exception e, {SmbCredentials? who}) {
+    final status = e.ntStatus;
+    return SmbException(_kind(e, guest: who?.isGuest ?? false), e.message,
+        // No SMB host answered a transport failure.
+        protocol: e.isNetworkFailure ? null : SmbProtocol.smb2,
+        status: status == null || status == 0 ? null : status & 0xFFFFFFFF,
+        guest: who?.isGuest);
   }
 
   static SmbErrorKind _kind(Smb2Exception e, {required bool guest}) {

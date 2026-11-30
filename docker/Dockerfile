@@ -10,7 +10,7 @@
 # holds the web admin in web/ next to the app (NTV_WEB_DIR changes where it's
 # served from); libsqlite3 holds the user accounts.
 
-ARG NTV_VERSION=1.2.7
+ARG NTV_VERSION=1.2.8
 ARG NTV_RELEASES=https://github.com/tcaplette/Nightingale-TV/releases/download
 
 # The release, checked and unpacked in a stage of its own: only the app's

@@ -81,7 +81,8 @@ up_samba() {
   compose up -d --build samba
   compose up -d wsdd
   for _ in $(seq 1 60); do
-    (exec 3<>/dev/tcp/127.0.0.1/1447) 2>/dev/null && return 0
+    (exec 3<>/dev/tcp/127.0.0.1/1447) 2>/dev/null &&
+      (exec 3<>/dev/tcp/127.0.0.1/1448) 2>/dev/null && return 0
     sleep 1
   done
   echo "Samba did not start; see: docker logs nightingale-samba" >&2
@@ -163,7 +164,7 @@ status() {
       jellyfin) echo "Jellyfin is running: $JELLYFIN (emulator: http://10.0.2.2:8097)" ;;
       emby) echo "Emby is running: $EMBY (emulator: http://10.0.2.2:8096)" ;;
       plex) echo "Plex is running: $PLEX (emulator: http://10.0.2.2:32400)" ;;
-      samba) echo "Samba is running: smb://127.0.0.1:1445/{media,archive,guest,readonly,private}, :1446/signed, :1447/{old,oldguest} (emulator: 10.0.2.2)" ;;
+      samba) echo "Samba is running: smb://127.0.0.1:1445/{media,archive,guest,readonly,private}, :1446/signed, :1447/{old,oldguest}, :1448/Media (emulator: 10.0.2.2)" ;;
       wsdd) echo "WS-Discovery responder is running: NTV-WINDOWS" ;;
       fake-tuner) echo "Fake tuner is running: $TUNER/channels.m3u, $TUNER/xmltv.xml.gz (emulator: http://10.0.2.2:5104)" ;;
       *) echo "Running: $r" ;;

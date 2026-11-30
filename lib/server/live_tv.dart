@@ -64,7 +64,7 @@ class LiveTvException implements Exception {
 
   /// [e] from opening a server's live stream, as a failure.
   factory LiveTvException.fromServer(ServerException e) {
-    final text = '${e.message} ${e.detail ?? ''}'.toLowerCase();
+    final text = '${e.message} ${e.answer ?? ''}'.toLowerCase();
     if (e.unreachable) return LiveTvException(LiveFailure.unreachable, e.message);
     if (e.statusCode == 401 || e.statusCode == 403) return LiveTvException(LiveFailure.refused, e.message);
     if (e.statusCode == 404) return LiveTvException(LiveFailure.channelGone, e.message);

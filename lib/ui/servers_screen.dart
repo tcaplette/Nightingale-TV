@@ -17,6 +17,8 @@ import 'menu_screen.dart' show confirm;
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
+import 'widgets/directional_icons.dart';
 
 /// Menu → Servers (multi-server): the profile's servers, in Play from
 /// order, with their state; add one, sign in again, remove, reorder and
@@ -39,7 +41,7 @@ class ServersScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: layout.pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             Text(
               tr.programsFromEvery,
@@ -53,7 +55,7 @@ class ServersScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvButton(
                 label: tr.addAServer,
                 icon: Icons.add,
@@ -66,7 +68,7 @@ class ServersScreen extends StatelessWidget {
             // Converting share files on another Nightingale TV (smb-conversion).
             if (app.servers.all.any((s) => s.kind == ServerKind.smb))
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: TvButton(
                   label: tr.convertHelpers,
                   icon: Icons.devices,
@@ -126,14 +128,14 @@ class _ServerRow extends StatelessWidget {
       if (state == ServerState.needsSignIn)
         TvButton(
           label: tr.signInAgain,
-          icon: Icons.login,
+          icon: DirectionalIcons.login,
           onPressed: () => Navigator.of(context)
               .push(MaterialPageRoute<void>(builder: (_) => LoginScreen(againKey: server.key))),
         ),
       if (youtube) ...[
         if (ytServer != null && state != ServerState.needsSignIn)
           TvButton(
-              label: tr.channels5, icon: Icons.checklist, onPressed: () => open(YouTubeChannelsScreen(serverKey: server.key))),
+              label: tr.channels5, icon: DirectionalIcons.checklist, onPressed: () => open(YouTubeChannelsScreen(serverKey: server.key))),
         if (server.session != null) TvButton(label: tr.googleClient, icon: Icons.key, onPressed: googleClient),
         if (quotaUntil != null) TvButton(label: tr.useMyOwnClient, icon: Icons.key, onPressed: googleClient),
       ],
@@ -185,23 +187,24 @@ class _ServerRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${count > 1 ? '${position + 1}. ' : ''}${server.name}', style: g.display(40, weight: FontWeight.w800)),
+            ServerText('${count > 1 ? '${position + 1}. ' : ''}${server.name}', style: g.display(40, weight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(
-              [server.kind.label, if (server.isMain) tr.mainServer, state.label].join(' · '),
+              [server.kind.label, if (server.isMain) tr.mainServer, state.label].joinShown(' · '),
               style: g.body(26,
                   weight: FontWeight.w600, color: state == ServerState.ok ? g.accent : g.nowLine),
             ),
             // A very long address may be cut; who's signed in never is.
             if (server.serverUrl case final url? when !youtube)
-              Text(url, maxLines: 2, overflow: TextOverflow.ellipsis, style: g.body(22, color: g.textDim)),
+              // physical: an address reads left to right in every language (arabic-language D6)
+              Text(url, textDirection: TextDirection.ltr, maxLines: 2, overflow: TextOverflow.ellipsis, style: g.body(22, color: g.textDim)),
             if (server.userName case final user?) Text(tr.signedInAs(user), style: g.body(22, color: g.textDim)),
             if (youtube) ...[
               Text(
                 [
                   tr.youTubeChannelCount(ytChannels),
-                  '${tr.googleClient}: ${server.session?.clientId != null ? tr.googleClientOwn : tr.googleClientShared}',
-                ].join(' · '),
+                  tr.labelValue(tr.googleClient, server.session?.clientId != null ? tr.googleClientOwn : tr.googleClientShared),
+                ].joinShown(' · '),
                 style: g.body(22, color: g.textDim),
               ),
               if (state == ServerState.needsSignIn) Text(tr.signInToYouTubeAgain, style: g.body(22, color: g.nowLine)),
@@ -215,7 +218,7 @@ class _ServerRow extends StatelessWidget {
                 tr.countMovies(movies),
                 if (songs != 0) tr.countSongs(songs),
                 limit == null ? tr.qualitySameAsProfile : tr.qualityValue(_mbps(limit)),
-              ].join(' · '),
+              ].joinShown(' · '),
               style: g.body(22, color: g.textDim),
             ),
             if (smb != null) ...[
@@ -284,7 +287,7 @@ class _QualityLimitScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 40, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 40, 100, 40)),
           children: [
             Text(
               tr.streamsFromThis,
@@ -299,7 +302,7 @@ class _QualityLimitScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TvToggle(
                     label: kbps == null ? tr.sameAsThe : _mbps(kbps),
                     radio: true,

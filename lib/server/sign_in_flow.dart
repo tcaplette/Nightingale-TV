@@ -20,6 +20,7 @@ import 'youtube/youtube_api.dart';
 import 'youtube/youtube_client_config.dart';
 import '../l10n/tr.dart';
 import '../reporting/error_reports.dart';
+import '../reporting/household_names.dart';
 import '../reporting/report_breadcrumbs.dart';
 
 /// What the address step found: a client for the server, and its info.
@@ -293,6 +294,7 @@ class SignInFlow {
       final address = SmbAddress.parse(h.server);
       if (address == null) return;
       _smbHintId = raw['serverId'] as String?;
+      HouseholdNames.addSessionNames([address.host, address.share, h.user]);
       _set(step.copyWith(stage: SignInStage.smbSignIn, smb: step.smb.copyWith(host: () => address.withShare(''), share: () => address.share, user: h.user ?? '')));
       if (raw['guest'] == true) await smbAsGuest();
       return;
@@ -669,8 +671,13 @@ class SignInFlow {
   Future<void> _smbAddress(String typed) async {
     final address = SmbAddress.parse(typed);
     if (address == null) throw ServerException(tr.smbNotAnAddress);
+    // Reports leave a sign-in's names out before anything is tried (D5).
+    HouseholdNames.addSessionNames([address.host, address.share]);
+    // A new start: the host's known sign-ins are tried, then a guest's.
+    _smbCredentials = null;
     await _stopSearch();
-    _set(step.copyWith(smb: step.smb.copyWith(host: () => address.withShare(''), share: () => null, shares: const [])));
+    _set(step.copyWith(
+        smb: step.smb.copyWith(host: () => address.withShare(''), share: () => null, shares: const [], listedAsGuest: false)));
     if (address.share.isEmpty) {
       await _listSmbShares();
     } else {
@@ -682,8 +689,16 @@ class SignInFlow {
   Future<void> smbConnect(String typed) => _run(() => _smbAddress(typed));
 
   Future<void> pickSmbHost(SmbHost host) => _run(() async {
+        HouseholdNames.addSessionNames([host.address, host.name]);
+        final picked = SmbAddress(host: host.address, port: host.port);
+        _smbCredentials = null;
         await _stopSearch();
-        _set(step.copyWith(smb: step.smb.copyWith(host: () => SmbAddress(host: host.address, port: host.port), share: () => null)));
+        _set(step.copyWith(
+            smb: step.smb.copyWith(
+                host: () => picked,
+                share: () => null,
+                shares: const [],
+                listedAsGuest: false)));
         await _listSmbShares();
       });
 
@@ -701,39 +716,72 @@ class SignInFlow {
     return [...known, const SmbCredentials.guest()];
   }
 
+  /// Whether [e], the answer to a try as [who], ends the tries: a host
+  /// that can't be reached, or a "not there" to a user's own sign-in. A
+  /// guest told "not there" is asked to sign in, since hosts hide shares
+  /// and share lists from guests (smb-legacy-hosts D1).
+  static bool _final(SmbException e, SmbCredentials who) =>
+      e.kind == SmbErrorKind.unreachable || (e.kind == SmbErrorKind.gone && !who.isGuest);
+
+  /// Moves to the sign-in step after the [tries] failed, [last] as
+  /// [lastWho]. The error says why only when it isn't the first guest try:
+  /// a refused sign-in, or "Connect as guest" the host turned down.
+  void _askForSignIn(List<SmbCredentials> tries, SmbException last, SmbCredentials lastWho, {required bool chosen}) {
+    _set(step.copyWith(stage: SignInStage.smbSignIn));
+    if (tries.length == 1 && !tries.single.isGuest) throw _smbFailure(last);
+    if (last.kind == SmbErrorKind.guestsRefused || (chosen && lastWho.isGuest)) {
+      _set(step.copyWith(error: () => tr.smbGuestsRefused));
+    }
+  }
+
   Future<void> _listSmbShares() async {
     final host = step.smb.host!;
-    final tries = _smbCredentials != null ? [_smbCredentials!] : await _knownSignIns(host);
+    final chosen = _smbCredentials != null;
+    final tries = chosen ? [_smbCredentials!] : await _knownSignIns(host);
     SmbException? last;
+    late SmbCredentials lastWho;
     for (final who in tries) {
       try {
         final found = await (listShares?.call(host, who) ?? listSmbShares(host, who));
         _smbCredentials = who;
+        HouseholdNames.addSessionNames([for (final s in found.shares) s.name]);
         _set(step.copyWith(
             stage: SignInStage.smbShares,
-            smb: step.smb.copyWith(shares: found.shares, smb1: found.smb1, user: who.isGuest ? step.smb.user : who.user)));
+            smb: step.smb.copyWith(
+                shares: found.shares,
+                smb1: found.smb1,
+                listedAsGuest: who.isGuest,
+                user: who.isGuest ? step.smb.user : who.user)));
         return;
       } on SmbException catch (e) {
-        last = e;
-        if (e.kind == SmbErrorKind.unreachable || e.kind == SmbErrorKind.gone) break;
+        (last, lastWho) = (e, who);
+        if (_final(e, who)) break;
       }
     }
     _smbCredentials = null;
-    if (last != null && (last.kind == SmbErrorKind.unreachable || last.kind == SmbErrorKind.gone)) throw _smbFailure(last);
-    // Asked for a sign-in, with why when a sign-in was given.
-    _set(step.copyWith(stage: SignInStage.smbSignIn));
-    if (tries.length == 1 && !tries.single.isGuest) throw _smbFailure(last!);
-    if (last?.kind == SmbErrorKind.guestsRefused) _set(step.copyWith(error: () => tr.smbGuestsRefused));
+    if (_final(last!, lastWho)) throw _smbFailure(last);
+    _askForSignIn(tries, last, lastWho, chosen: chosen);
   }
 
-  ServerException _smbFailure(SmbException e) => switch (e.kind) {
-        SmbErrorKind.unreachable => ServerException(tr.smbCantReach(step.smb.host?.host ?? '')),
-        SmbErrorKind.wrongSignIn => ServerException(tr.wrongUsernameOr, statusCode: 401),
-        SmbErrorKind.guestsRefused => ServerException(tr.smbGuestsRefused, statusCode: 401),
-        SmbErrorKind.noAccess => ServerException(tr.smbNoAccess, statusCode: 403),
-        SmbErrorKind.gone => ServerException(tr.smbShareGone(step.smb.share ?? step.smb.host?.host ?? ''), statusCode: 404),
-        SmbErrorKind.other => ServerException(tr.smbCantReach(step.smb.host?.host ?? '')),
-      };
+  ServerException _smbFailure(SmbException e) {
+    final detail = e.reportDetail;
+    return switch (e.kind) {
+      SmbErrorKind.unreachable => ServerException(tr.smbCantReach(step.smb.host?.host ?? ''), detail: detail),
+      SmbErrorKind.wrongSignIn => ServerException(tr.wrongUsernameOr, statusCode: 401, detail: detail),
+      SmbErrorKind.guestsRefused => ServerException(tr.smbGuestsRefused, statusCode: 401, detail: detail),
+      SmbErrorKind.noAccess => ServerException(tr.smbNoAccess, statusCode: 403, detail: detail),
+      SmbErrorKind.gone =>
+        ServerException(tr.smbShareGone(step.smb.share ?? step.smb.host?.host ?? ''), statusCode: 404, detail: detail),
+      SmbErrorKind.other => ServerException(tr.smbCantReach(step.smb.host?.host ?? ''), detail: detail),
+    };
+  }
+
+  /// The shares step's Sign in, for a list read as a guest: asks for a
+  /// user name and password, then reads the list again with them (D2).
+  void smbSignInToHost() {
+    _smbCredentials = null;
+    _set(step.copyWith(stage: SignInStage.smbSignIn, error: () => null, smb: step.smb.copyWith(share: () => null)));
+  }
 
   /// A share picked from the host's list.
   Future<void> pickSmbShare(String name) => _run(() => _openSmbShare(name));
@@ -744,6 +792,7 @@ class SignInFlow {
         var name = user.trim(), realm = domain.trim();
         // DOMAIN\user and user@domain both name the domain.
         if (realm.isEmpty && name.contains(r'\')) (realm, name) = (name.split(r'\').first, name.split(r'\').last);
+        HouseholdNames.addSessionNames([name, realm]);
         _smbCredentials = SmbCredentials(user: name, password: password, domain: realm);
         await _afterSignIn();
       });
@@ -765,23 +814,29 @@ class SignInFlow {
 
   Future<void> _openSmbShare(String name) async {
     final address = step.smb.host!.withShare(name);
+    HouseholdNames.addSessionNames([name]);
     _set(step.copyWith(smb: step.smb.copyWith(share: () => name)));
-    final tries = _smbCredentials != null ? [_smbCredentials!] : await _knownSignIns(address);
+    final chosen = _smbCredentials != null;
+    final tries = chosen ? [_smbCredentials!] : await _knownSignIns(address);
     SmbShare? share;
     SmbException? last;
+    late SmbCredentials lastWho;
     for (final who in tries) {
       try {
         share = await (openShare?.call(address, who) ?? openSmbShare(address, who, workers: 1));
         _smbCredentials = who;
         break;
       } on SmbException catch (e) {
-        last = e;
-        if (e.kind == SmbErrorKind.unreachable || e.kind == SmbErrorKind.gone || e.kind == SmbErrorKind.noAccess) break;
+        (last, lastWho) = (e, who);
+        if (_final(e, who) || e.kind == SmbErrorKind.noAccess) break;
       }
     }
     if (share == null) {
-      if (last!.kind == SmbErrorKind.wrongSignIn || last.kind == SmbErrorKind.guestsRefused) {
-        _set(step.copyWith(stage: SignInStage.smbSignIn));
+      final kind = last!.kind;
+      final guestGone = kind == SmbErrorKind.gone && lastWho.isGuest;
+      if (kind == SmbErrorKind.wrongSignIn || kind == SmbErrorKind.guestsRefused || guestGone) {
+        _askForSignIn(tries, last, lastWho, chosen: chosen);
+        return;
       }
       throw _smbFailure(last);
     }
@@ -1152,7 +1207,7 @@ class SignInFlow {
       SignInStage.plexUsers => SignInStage.server,
       SignInStage.smbFind => SignInStage.server,
       SignInStage.smbShares => SignInStage.smbFind,
-      SignInStage.smbSignIn => step.smb.shares.isNotEmpty && step.smb.share != null ? SignInStage.smbShares : SignInStage.smbFind,
+      SignInStage.smbSignIn => step.smb.shares.isNotEmpty ? SignInStage.smbShares : SignInStage.smbFind,
       SignInStage.color => SignInStage.color,
       SignInStage.youtubeCode || SignInStage.youtubeClient || SignInStage.youtubePicker => SignInStage.server,
       SignInStage.smbFolders => step.smb.folder.isNotEmpty

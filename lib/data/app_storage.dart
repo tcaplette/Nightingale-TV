@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
 import '../platform/platform_info.dart';
+import 'json_chunks.dart';
 
 /// Reads and writes the app's JSON state files and custom logos under
 /// `~/.local/share/<app id>/`.
@@ -117,12 +118,18 @@ class AppStorage {
     final file = _file(name);
     if (!await file.exists()) return null;
     try {
-      return jsonDecode(await file.readAsString());
+      return await readJsonFile(file);
     } on FormatException {
       // A corrupt file is treated as missing rather than crashing startup.
       return null;
     }
   }
+
+  /// Told of every write and delete of a state file, with the data written
+  /// (null for a delete), unless it came from Household sync itself
+  /// (household-sync design D8): the engine turns them into changes to send.
+  /// Set once, at start-up, when the household is signed in.
+  static void Function(AppStorage storage, String name, Object? data)? onWritten;
 
   /// The last write queued for each file.
   final _writes = <String, Future<void>>{};
@@ -146,11 +153,15 @@ class AppStorage {
 
   /// Writes atomically (temp file + rename) so a crash mid-write never leaves
   /// a truncated state file behind. Writes to the same file happen one after
-  /// another, in the order they were asked for.
-  Future<void> writeJson(String name, Object? data, {bool private = false}) {
-    final text = jsonEncode(data);
+  /// another, in the order they were asked for. [data] is encoded now, in
+  /// small UTF-8 pieces (smb-probe-cache-memory D1), so the caller may change
+  /// it while the write waits its turn. [fromSync]: written by Household sync,
+  /// so [onWritten] isn't told (it would be sent back).
+  Future<void> writeJson(String name, Object? data, {bool private = false, bool fromSync = false}) {
+    final chunks = encodeJsonChunks(data);
+    if (!fromSync) onWritten?.call(this, name, data);
     final previous = _writes[name] ?? Future<void>.value();
-    final write = previous.catchError((Object _) {}).then((_) => _write(name, text, private));
+    final write = previous.catchError((Object _) {}).then((_) => _write(name, chunks, private));
     _writes[name] = write;
     _track(write);
     write.whenComplete(() {
@@ -166,13 +177,13 @@ class AppStorage {
     }
   }
 
-  Future<void> _write(String name, String text, bool private) async {
+  Future<void> _write(String name, List<Uint8List> chunks, bool private) async {
     final file = _file(name);
     // Files in a folder of their own (multi-server's library parts).
     if (name.contains('/')) await file.parent.create(recursive: true);
     final tmp = File('${file.path}.${pid}_${_tmpCounter++}.tmp');
     try {
-      await tmp.writeAsString(text, flush: true);
+      await writeChunks(tmp, chunks);
       // On Android the app's folder is already private to the app.
       if (private && !PlatformInfo.isAndroid) {
         await Process.run('chmod', ['600', tmp.path]);
@@ -186,8 +197,9 @@ class AppStorage {
 
   /// Deletes [name] after the writes to it asked for so far, in the same
   /// queue, so a write still under way can't bring it back. A file that
-  /// isn't there is already deleted.
-  Future<void> delete(String name) {
+  /// isn't there is already deleted. [fromSync] as for [writeJson].
+  Future<void> delete(String name, {bool fromSync = false}) {
+    if (!fromSync) onWritten?.call(this, name, null);
     final previous = _writes[name] ?? Future<void>.value();
     final op = previous.catchError((Object _) {}).then((_) async {
       try {

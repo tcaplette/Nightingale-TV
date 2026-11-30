@@ -15,6 +15,7 @@ import 'package:nightingale_tv/export/encode_args.dart';
 import 'package:nightingale_tv/export/export_settings.dart';
 import 'package:nightingale_tv/export/export_streams.dart';
 import 'package:nightingale_tv/export/lineup_server.dart';
+import 'package:nightingale_tv/ondemand/on_demand_queue.dart';
 
 import 'fixtures.dart';
 
@@ -166,6 +167,10 @@ class _FastSink extends _StuckSink {
 }
 
 void main() {
+  // Channels with a logo draw it for their stream; the tuner clients here
+  // are real connections, so the binding's mock HTTP is taken off again.
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null;
   late Directory dir;
   late AppState app;
   late ExportStreams streams;
@@ -381,8 +386,42 @@ void main() {
     expect(streaming.value, isFalse);
   });
 
+  test('the On Demand channel keeps the place its last viewer left at, not where it got to while lingering', () async {
+    ExportStreams.linger = const Duration(seconds: 1);
+    await app.queueOnDemand(app.library.episodes.first);
+    final ch = OnDemandQueue.numberFor(app.channels);
+    final r = await open(0, ch);
+    final (_, sub) = await read(r, 188 * 10);
+    await Future<void>.delayed(const Duration(milliseconds: 4000));
+    final left = DateTime.now();
+    await sub.cancel();
+    hangUp(r);
+    for (var i = 0; i < 300 && streams.running.isNotEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(streams.running, isEmpty, reason: 'stopped after the linger');
+    // The queue's place plays from the expected start-up (3 s with no
+    // starts measured yet), and the 1 s linger isn't counted: about a
+    // second in, not two.
+    final kept = app.onDemandQueue!.position;
+    expect(kept.inMilliseconds, closeTo(1000, 400), reason: 'left at ${left.toIso8601String()}');
+  });
+
+  test('the On Demand channel\'s queued place plays once the picture is due, after the tuning card', () async {
+    await app.queueOnDemand(app.library.episodes.first);
+    final before = DateTime.now();
+    final r = await open(0, OnDemandQueue.numberFor(app.channels));
+    final (_, sub) = await read(r, 188 * 10);
+    final schedule = app.scheduleFor(app.onDemandExportChannel(app.channels))!;
+    // Its first item starts at the queued place 3 s from the tune.
+    final first = schedule.programAt(before.add(const Duration(seconds: 3, milliseconds: 500)));
+    expect(first.start.difference(before).inMilliseconds, closeTo(3000, 400));
+    await sub.cancel();
+    hangUp(r);
+  });
+
   test('a channel no longer in the lineup is a 404', () async {
-    final r = await open(0, 999);
+    final r = await open(0, 4321);
     expect(r.statusCode, 404);
     await r.drain<void>();
   });
@@ -512,6 +551,129 @@ void main() {
       for (final k in keep) {
         await k.cancel();
       }
+    });
+  });
+
+  // Web player viewers (docker-web-player 1.1): the HLS packager is a
+  // client that isn't a tuner socket, and a viewer behind live has a
+  // stream of its own.
+  group('web viewers', () {
+    /// A packager's stdin: takes everything, and closes when told.
+    Future<_FastSink> join(StreamFeed feed) async {
+      final sink = _FastSink();
+      unawaited(feed.attach(sink));
+      for (var i = 0; i < 200 && sink.added.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(sink.added, isNotEmpty, reason: 'the feed sends the stream');
+      return sink;
+    }
+
+    test('a web viewer and a tuner client share one stream', () async {
+      final (_, a) = await read(await open(0, number(0)), 188 * 10);
+      final feed = await streams.feed(app, 'p1', app.channels[0]);
+      final sink = await join(feed);
+      expect(muxers, hasLength(1), reason: 'one encode');
+      expect(streams.running.single.viewers, 2);
+      expect(feed.own, isFalse);
+      await sink.close();
+      await a.cancel();
+    });
+
+    test('a stream of one\'s own replays the schedule later, and counts against the limit', () async {
+      limit = 2;
+      final (_, a) = await read(await open(0, number(0)), 188 * 10);
+      final started = DateTime.now();
+      final own = await streams.feed(app, 'p1', app.channels[0], behind: const Duration(minutes: 10), viewer: 'v1');
+      final sink = await join(own);
+      expect(own.own, isTrue);
+      expect(muxers, hasLength(2), reason: 'its own encode');
+      expect(streams.running, hasLength(2));
+      final at = own.scheduleTimeOf(0)!;
+      expect(at.difference(started.subtract(const Duration(minutes: 10))).inSeconds.abs(), lessThan(2));
+      // The limit is full: a tuner client of another channel is busy, and so
+      // is another viewer's own stream.
+      final busy = await open(0, number(1));
+      expect(busy.statusCode, 503);
+      await busy.drain<void>();
+      expect(() => streams.feed(app, 'p1', app.channels[0], behind: const Duration(minutes: 5), viewer: 'v2'),
+          throwsA(isA<StreamsFullException>()));
+      // A HEAD agrees.
+      final probe = await head(0, number(1));
+      expect(probe.statusCode, 503);
+      await sink.close();
+      await a.cancel();
+    });
+
+    test('the limit full with tuner clients: a web viewer is refused', () async {
+      limit = 1;
+      final (_, a) = await read(await open(0, number(0)), 188);
+      expect(() => streams.feed(app, 'p1', app.channels[1]), throwsA(isA<StreamsFullException>()));
+      // The channel already streaming can be joined.
+      final sink = await join(await streams.feed(app, 'p1', app.channels[0]));
+      expect(muxers, hasLength(1));
+      await sink.close();
+      await a.cancel();
+    });
+
+    test('a viewer back on a lingering shared stream: it waits for their remux to attach', () async {
+      final first = await join(await streams.feed(app, 'p1', app.channels[0]));
+      await first.close();
+      // Most of the linger (300 ms) passes, then the viewer comes back (Live
+      // after a Restart) and their remux takes a while to start.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      final feed = await streams.feed(app, 'p1', app.channels[0]);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(feed.running, isTrue, reason: 'not stopped under the coming viewer');
+      final again = await join(feed);
+      expect(muxers, hasLength(1), reason: 'the same encode');
+      await again.close();
+    });
+
+    test('a web viewer leaving: the shared stream lingers, one\'s own stops at once', () async {
+      final shared = await join(await streams.feed(app, 'p1', app.channels[0]));
+      final own = await join(
+          await streams.feed(app, 'p1', app.channels[1], behind: const Duration(minutes: 3), viewer: 'v1'));
+      expect(streams.running, hasLength(2));
+      await own.close();
+      for (var i = 0; i < 100 && streams.running.length > 1; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(streams.running.single.channel.id, app.channels[0].id, reason: 'own stream stopped, no linger');
+      await shared.close();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(streams.running, hasLength(1), reason: 'the shared stream lingers');
+      for (var i = 0; i < 100 && streams.running.isNotEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(streams.running, isEmpty);
+      expect(muxers.every((m) => m.killed), isTrue);
+    });
+
+    test('a new stream of one\'s own while the last is still stopping gets a stream that sends', () async {
+      final first = await join(
+          await streams.feed(app, 'p1', app.channels[0], behind: const Duration(minutes: 3), viewer: 'v1'));
+      // Its ffmpeg takes its time to go (as a real one can, up to 2 s).
+      _Process.ignoreTerm = true;
+      addTearDown(() => _Process.ignoreTerm = false);
+      await first.close();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final again = await join(
+          await streams.feed(app, 'p1', app.channels[0], behind: const Duration(minutes: 2), viewer: 'v1'));
+      expect(again.added, isNotEmpty, reason: 'the new one sends');
+      expect(muxers, hasLength(2), reason: 'a new encode, not the stopping one');
+      expect(streams.running.single.viewers, 1);
+      await again.close();
+    });
+
+    test('a HEAD never starts or joins a stream for a web viewer', () async {
+      final sink = await join(await streams.feed(app, 'p1', app.channels[0]));
+      for (var i = 0; i < 3; i++) {
+        expect((await head(0, number(0))).statusCode, 200);
+      }
+      expect(streams.running.single.viewers, 1);
+      expect(muxers, hasLength(1));
+      await sink.close();
     });
   });
 }

@@ -11,6 +11,7 @@ import '../../l10n/generated_names.dart';
 import '../widgets/common.dart';
 import '../widgets/source_editor.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// A profile's programming blocks.
 class BlocksPage extends StatelessWidget {
@@ -45,13 +46,13 @@ class BlocksPage extends StatelessWidget {
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
-                    title: Text((b['title'] as String).isEmpty ? tr.untitledBlock : ((b['view'] as Map)['title'] ?? b['title']) as String),
+                    title: ServerText((b['title'] as String).isEmpty ? tr.untitledBlock : ((b['view'] as Map)['title'] ?? b['title']) as String),
                     subtitle: Text([
                       if (b['generated'] != null) fromTheLineupLabel,
                       (b['view'] as Map)['describe'],
                       tr.onChannel((b['view'] as Map)['channel'] ?? tr.aChannelThatIsGone),
                       if (b['enabled'] == false) tr.off,
-                    ].join(' · ')),
+                    ].joinShown(' · ')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.go('/profiles/$profileId/blocks/${Uri.encodeComponent(b['id'] as String)}'),
                   ),
@@ -254,7 +255,7 @@ class _BlockEditorPageState extends State<BlockEditorPage> {
             items: [
               if (_isNew) DropdownMenuItem(value: '', child: Text(tr.aNewChannelFor)),
               for (final c in _channels)
-                DropdownMenuItem(value: c['id'] as String, child: Text('${c['number']}  ${c['name']}', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: c['id'] as String, child: ServerText('${c['number']}  ${c['name']}', overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (id) => _update((b) {
               _newChannel = id == '';
@@ -388,7 +389,7 @@ class _BlockEditorPageState extends State<BlockEditorPage> {
               isExpanded: true,
               decoration: InputDecoration(labelText: tr.addAShow2),
               items: [
-                for (final s in shows) DropdownMenuItem(value: s['key'] as String, child: Text(s['name'] as String)),
+                for (final s in shows) DropdownMenuItem(value: s['key'] as String, child: ServerText(s['name'] as String)),
               ],
               onChanged: (key) {
                 if (key != null) _update((b) => b.lineup.add(LineupSlot(seriesKey: key)));
@@ -405,7 +406,7 @@ class _BlockEditorPageState extends State<BlockEditorPage> {
               const SizedBox(height: 8),
               Text(tr.nextAiring2(formatDate(DateTime.parse(next['start'] as String).toLocal()), formatRange(DateTime.parse(next['start'] as String).toLocal(), DateTime.parse(next['end'] as String).toLocal()))),
               for (final p in (next['programs'] as List).cast<Map>().take(8))
-                Text('${formatTime(DateTime.parse(p['start'] as String).toLocal())}  ${p['title']}'
+                ServerText('${formatTime(DateTime.parse(p['start'] as String).toLocal())}  ${p['title']}'
                     '${(p['detail'] as String?)?.isNotEmpty == true ? ' · ${p['detail']}' : ''}'),
             ],
             if (preview['problem'] != null) ErrorText(preview['problem'] as String),

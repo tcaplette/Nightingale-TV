@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,6 +8,7 @@ import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/sign_in_flow.dart';
+import 'package:nightingale_tv/server/smb/smb_discovery.dart';
 import 'package:nightingale_tv/server/smb/smb_gateway.dart';
 import 'package:nightingale_tv/server/smb/smb_library.dart';
 import 'package:nightingale_tv/server/smb/smb_share.dart';
@@ -160,4 +162,156 @@ void main() {
     await f.connect('smb://');
     expect(f.step.error, contains("isn't a share's address"));
   });
+
+  group('a host that hides shares from guests (smb-legacy-hosts)', () {
+    late List<String> tried;
+
+    /// A router: a guest is told Media isn't there, and gets a list without
+    /// it ([guestList]) or none at all; the user sees and opens Media.
+    SignInFlow router({List<SmbShareInfo>? guestList = const [SmbShareInfo('public')]}) {
+      tried = [];
+      return SignInFlow(app, adding: true, completeSignIn: (session, _) async => signedIn.add(session))
+        ..newDiscovery = _NoHosts.new
+        ..openShare = (address, who) async {
+          tried.add('open ${address.share} ${who.isGuest ? 'guest' : who.user}');
+          if (address.share == 'down') throw const SmbException(SmbErrorKind.unreachable, 'no answer');
+          if (who.isGuest || address.share != 'Media') {
+            throw SmbException(SmbErrorKind.gone, 'BAD_NETWORK_NAME',
+                protocol: SmbProtocol.smb1, status: 0xC00000CC, guest: who.isGuest);
+          }
+          if (who.password != 'pw') throw const SmbException(SmbErrorKind.wrongSignIn, 'wrong');
+          return media;
+        }
+        ..listShares = (address, who) async {
+          tried.add('list ${who.isGuest ? 'guest' : who.user}');
+          if (who.isGuest) {
+            if (guestList == null) throw SmbException(SmbErrorKind.gone, 'no IPC', guest: true);
+            return (shares: guestList, smb1: true);
+          }
+          return (shares: const [SmbShareInfo('public'), SmbShareInfo('Media')], smb1: true);
+        };
+    }
+
+    test("a guest's 'not there' on a typed share asks for a sign-in, which opens it", () async {
+      final f = router();
+      addTearDown(f.dispose);
+      await f.connect(r'\\192.168.1.1\Media');
+      expect(f.step.stage, SignInStage.smbSignIn);
+      expect(f.step.error, isNull, reason: 'nothing is wrong yet');
+      expect(f.step.smb.share, 'Media');
+      await f.smbSignIn('alice', 'pw');
+      expect(f.step.stage, SignInStage.smbFolders);
+      expect(tried, ['open Media guest', 'open Media alice']);
+    });
+
+    test("a guest's 'not there' on a host's list asks for a sign-in, which lists the shares", () async {
+      final f = router(guestList: null);
+      addTearDown(f.dispose);
+      await f.connect('smb://192.168.1.1');
+      expect(f.step.stage, SignInStage.smbSignIn);
+      expect(f.step.error, isNull);
+      await f.smbSignIn('alice', 'pw');
+      expect(f.step.stage, SignInStage.smbShares);
+      expect([for (final s in f.step.smb.shares) s.name], ['public', 'Media']);
+      expect(f.step.smb.listedAsGuest, isFalse, reason: 'read with the credentials: no Sign in');
+      await f.pickSmbShare('Media');
+      expect(f.step.stage, SignInStage.smbFolders);
+    });
+
+    test("the user's own 'not there' is final, on the sign-in step", () async {
+      final f = router();
+      addTearDown(f.dispose);
+      await f.connect(r'\\192.168.1.1\Typo');
+      expect(f.step.stage, SignInStage.smbSignIn);
+      await f.smbSignIn('alice', 'pw');
+      expect(f.step.stage, SignInStage.smbSignIn);
+      expect(f.step.error, "Typo isn't there any more.");
+    });
+
+    test('a host that cannot be reached still says so', () async {
+      final f = router();
+      addTearDown(f.dispose);
+      await f.connect(r'\\192.168.1.1\down');
+      expect(f.step.stage, isNot(SignInStage.smbSignIn));
+      expect(f.step.error, "Couldn't reach 192.168.1.1.");
+      expect(tried, ['open down guest']);
+    });
+
+    test('Connect as guest that the host turns down says so', () async {
+      final f = router();
+      addTearDown(f.dispose);
+      await f.connect(r'\\192.168.1.1\Media');
+      await f.smbAsGuest();
+      expect(f.step.stage, SignInStage.smbSignIn);
+      expect(f.step.error, "This computer doesn't let guests in. Enter a user name and password.");
+    });
+
+    test('Sign in on a list read as a guest reads it again with the credentials; Back returns to the list', () async {
+      final f = router();
+      addTearDown(f.dispose);
+      await f.connect('smb://192.168.1.1');
+      expect(f.step.stage, SignInStage.smbShares);
+      expect(f.step.smb.listedAsGuest, isTrue);
+      expect([for (final s in f.step.smb.shares) s.name], ['public']);
+
+      // Back from that sign-in: the list again.
+      f.smbSignInToHost();
+      expect(f.step.stage, SignInStage.smbSignIn);
+      expect(f.step.smb.share, isNull);
+      f.back();
+      expect(f.step.stage, SignInStage.smbShares);
+      expect([for (final s in f.step.smb.shares) s.name], ['public']);
+
+      f.smbSignInToHost();
+      await f.smbSignIn('alice', 'pw');
+      expect(f.step.stage, SignInStage.smbShares);
+      expect([for (final s in f.step.smb.shares) s.name], ['public', 'Media']);
+      expect(f.step.smb.listedAsGuest, isFalse);
+      expect(tried, ['list guest', 'list alice']);
+      await f.pickSmbShare('Media');
+      expect(f.step.stage, SignInStage.smbFolders);
+      expect(tried.last, 'open Media alice');
+    });
+
+    test("Back from a share's sign-in returns to the list it was picked from", () async {
+      final f = router(guestList: const [SmbShareInfo('public'), SmbShareInfo('Media')]);
+      addTearDown(f.dispose);
+      await f.connect('smb://192.168.1.1');
+      await f.pickSmbShare('Media');
+      expect(f.step.stage, SignInStage.smbSignIn);
+      f.back();
+      expect(f.step.stage, SignInStage.smbShares);
+    });
+
+    test("another host's list isn't kept when a host is picked", () async {
+      final f = router(guestList: null);
+      addTearDown(f.dispose);
+      await f.connect('smb://192.168.1.1');
+      await f.smbSignIn('alice', 'pw');
+      expect(f.step.smb.shares, isNotEmpty);
+      f.back();
+      expect(f.step.stage, SignInStage.smbFind);
+      await f.connect('smb://192.168.1.2');
+      expect(f.step.stage, SignInStage.smbSignIn);
+      f.back();
+      expect(f.step.stage, SignInStage.smbFind, reason: "192.168.1.2's shares were never listed");
+    });
+  });
+}
+
+class _NoHosts extends SmbDiscovery {
+  final _out = StreamController<List<SmbHost>>.broadcast();
+
+  @override
+  Stream<List<SmbHost>> get hosts => _out.stream;
+  @override
+  List<SmbHost> get current => const [];
+  @override
+  bool get running => false;
+  @override
+  Future<void> start() async {}
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> dispose() => _out.close();
 }

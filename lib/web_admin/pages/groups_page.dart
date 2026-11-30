@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app.dart';
 import '../widgets/common.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// Channel groups and the guide's tabs: make, rename, fill and delete
 /// groups; move and hide tabs (All stays first and shown).
@@ -53,7 +54,7 @@ class GroupsPage extends StatelessWidget {
               for (final (i, t) in tabs.indexed)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(t['name'] as String),
+                  title: ServerText(t['name'] as String),
                   subtitle: t['group'] == true ? Text(tr.yourGroup) : null,
                   leading: Checkbox(
                     value: t['hidden'] != true,
@@ -107,7 +108,7 @@ class GroupsPage extends StatelessWidget {
                   Text(tr.channels7('${(g['channelIds'] as List?)?.length ?? 0}')),
                   const SizedBox(height: 8),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: OutlinedButton(
                       onPressed: () async {
                         final picked = await _pickChannels(context, channels, {...((g['channelIds'] as List?) ?? const []).cast<String>()});

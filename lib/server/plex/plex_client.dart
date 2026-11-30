@@ -105,7 +105,7 @@ class PlexClient implements MediaServer {
     if (response.statusCode >= 400) {
       final body = response.body;
       throw ServerException(tr.serverErrorOn(response.statusCode, path),
-          statusCode: response.statusCode, detail: body.length > 400 ? body.substring(0, 400) : body);
+          statusCode: response.statusCode, answer: body.length > 400 ? body.substring(0, 400) : body);
     }
     if (response.body.isEmpty) return null;
     try {
@@ -549,6 +549,19 @@ class PlexClient implements MediaServer {
           parts.add('add-limitation(scope=videoCodec&scopeName=$codec&type=match&name=video.profile&list=${c['Value']})');
         } else if (names[c['Property']] case final name? when c['Condition'] == 'LessThanEqual') {
           parts.add('add-limitation(scope=videoCodec&scopeName=$codec&type=upperBound&name=$name&value=${c['Value']})');
+        } else if (c['Property'] == 'VideoRangeType' && c['Condition'] == 'EqualsAny') {
+          // hdr-sdr-fallback D4: Plex has no range type, but refuses direct
+          // play and direct stream for a transfer the limitation names (PQ
+          // for HDR10 and HDR10+, HLG); the ranges the display shows stay.
+          final allowed = '${c['Value']}'.split('|');
+          final blocked = [
+            if (!allowed.contains('HDR10')) 'smpte2084',
+            if (!allowed.contains('HLG')) 'arib-std-b67',
+          ];
+          if (blocked.isNotEmpty) {
+            parts.add('add-limitation(scope=videoCodec&scopeName=$codec&type=notMatch&name=video.colorTrc'
+                '&list=${blocked.join('|')})');
+          }
         }
       }
     }
@@ -716,6 +729,27 @@ class PlexClient implements MediaServer {
 
   @override
   Future<Duration> resumePoint(String itemId) async => parseResumePoint(await _container('/library/metadata/$itemId'));
+
+  /// Every episode of the show, with `viewCount` and `viewOffset`.
+  @override
+  Future<Map<String, EpisodeProgress>> showProgress(String seriesId) async =>
+      parseShowProgress(await _container('/library/metadata/$seriesId/allLeaves'));
+
+  /// Each episode in an `allLeaves` container: watched when it has a
+  /// `viewCount`, its `viewOffset`, and `lastViewedAt` (epoch seconds).
+  @visibleForTesting
+  static Map<String, EpisodeProgress> parseShowProgress(Map<String, Object?> container) => {
+        for (final m in _list(container, 'Metadata'))
+          if (m['ratingKey'] case final Object key)
+            '$key': (
+              played: switch (m['viewCount']) { final num n => n > 0, _ => false },
+              resume: switch (m['viewOffset']) { final num ms when ms > 0 => Duration(milliseconds: ms.toInt()), _ => Duration.zero },
+              last: switch (m['lastViewedAt']) {
+                final num s when s > 0 => DateTime.fromMillisecondsSinceEpoch(s.toInt() * 1000, isUtc: true),
+                _ => null
+              },
+            ),
+      };
 
   /// The item's `viewOffset` (milliseconds) in a metadata container; zero
   /// without.

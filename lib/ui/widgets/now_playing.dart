@@ -11,6 +11,7 @@ import '../../theme/tv_theme.dart';
 import 'channel_logo.dart';
 import 'nightingale_mark.dart';
 import '../../l10n/tr.dart';
+import 'server_text.dart';
 
 /// How far the art and text sit from their place at [t]: a few pixels,
 /// changing each minute, so nothing stays put on the screen for hours (the
@@ -95,7 +96,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
       child: Transform.translate(
         offset: drift,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(200, 160, 200, 160),
+          padding: const EdgeInsetsDirectional.fromSTEB(200, 160, 200, 160),
           child: Row(
             children: [
               _Art(providers: widget.art, decoded: widget.decodedArt, size: 620),
@@ -114,7 +115,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                                 width: 110,
                                 fallbackText: widget.channel.displayName,
                                 app: widget.app,
-                                alignment: Alignment.centerLeft),
+                                alignment: AlignmentDirectional.centerStart),
                         const SizedBox(width: 20),
                         Expanded(
                           child: Text(tr.nowPlayingOn(widget.channel.displayName.toUpperCase()),
@@ -125,15 +126,15 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                       ],
                     ),
                     const SizedBox(height: 36),
-                    Text(item?.title ?? '',
+                    ServerText(item?.title ?? '',
                         maxLines: 2, overflow: TextOverflow.ellipsis, style: g.display(76, weight: FontWeight.w800)),
                     const SizedBox(height: 10),
-                    Text(item?.artist ?? '',
+                    ServerText(item?.artist ?? '',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: g.display(48, weight: FontWeight.w700, color: g.accent)),
                     const SizedBox(height: 8),
-                    Text([?item?.album, ?item?.year?.toString()].join(' · '),
+                    ServerText([?item?.album, ?item?.year?.toString()].join(' · '),
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(34, color: g.textDim)),
                     const SizedBox(height: 44),
                     if (widget.live) ...[
@@ -210,8 +211,8 @@ class MusicNoteTile extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          begin: Alignment.topLeft,  // physical: decorative gradient, artwork
+          end: Alignment.bottomRight,  // physical: decorative gradient, artwork
           colors: [g.cellBorder, g.panel],
         ),
       ),

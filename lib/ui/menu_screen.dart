@@ -11,6 +11,7 @@ import '../platform/platform_info.dart';
 import '../server/server_set.dart';
 import '../theme/tv_theme.dart';
 import 'backup_screen.dart';
+import 'household_sync_screen.dart';
 import 'blocks_screen.dart';
 import 'channel_editor_screen.dart';
 import 'channel_groups_screen.dart';
@@ -26,6 +27,7 @@ import 'convert_screens.dart';
 import 'licenses_screen.dart';
 import 'servers_screen.dart';
 import 'profiles_screen.dart';
+import 'on_demand_screens.dart' show openOnDemandScreen;
 import 'sharing_screen.dart';
 import 'sleep_picker.dart';
 import 'widgets/adaptive.dart';
@@ -34,6 +36,8 @@ import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
 import 'language_picker.dart';
 import 'unlock_screen.dart' show UnlockMenuItem;
+import 'widgets/server_text.dart';
+import 'widgets/directional_icons.dart';
 
 class MenuScreen extends StatefulWidget {
   const MenuScreen({super.key});
@@ -69,7 +73,17 @@ class _MenuScreenState extends State<MenuScreen> {
           await action();
         };
 
+    // Not in a watch party (on-demand).
+    final inParty = partyOf(context)?.active ?? false;
     final buttons = <Widget>[
+      if (!inParty) ...[
+        TvButton(
+            label: tr.onDemandTitle,
+            icon: Icons.video_library,
+            expand: true,
+            onPressed: () => unawaited(openOnDemandScreen(context))),
+        const SizedBox(height: 18),
+      ],
       TvButton(label: tr.backToTv, icon: Icons.tv, expand: true, autofocus: focusFirst, onPressed: back),
       if (AppScope.sleepOf(context) case final sleep?) ...[
         const SizedBox(height: 18),
@@ -107,7 +121,7 @@ class _MenuScreenState extends State<MenuScreen> {
       const SizedBox(height: 18),
       TvButton(
         label: tr.channelsIcons,
-        icon: locked ? Icons.lock : Icons.format_list_numbered,
+        icon: locked ? Icons.lock : DirectionalIcons.formatListNumbered,
         expand: true,
         onPressed: guard(() => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const ChannelEditorScreen()))),
@@ -179,6 +193,16 @@ class _MenuScreenState extends State<MenuScreen> {
           expand: true,
           onPressed: guard(() => Navigator.of(context)
               .push(MaterialPageRoute<void>(builder: (_) => const BackupScreen()))),
+        ),
+      ],
+      if (household.householdSync != null) ...[
+        const SizedBox(height: 18),
+        TvButton(
+          label: tr.householdSync,
+          icon: locked ? Icons.lock : Icons.sync,
+          expand: true,
+          onPressed: guard(() => Navigator.of(context)
+              .push(MaterialPageRoute<void>(builder: (_) => const HouseholdSyncScreen()))),
         ),
       ],
       if (household.export != null) ...[
@@ -303,7 +327,7 @@ class _MenuScreenState extends State<MenuScreen> {
       const SizedBox(height: 18),
       TvButton(
         label: tr.signOut,
-        icon: locked ? Icons.lock : Icons.logout,
+        icon: locked ? Icons.lock : DirectionalIcons.logout,
         expand: true,
         danger: true,
         onPressed: guard(() async {
@@ -340,7 +364,7 @@ class _MenuScreenState extends State<MenuScreen> {
             ProfileAvatar(profile: profile, size: 72),
             const SizedBox(width: 20),
             Flexible(
-              child: Text(profile.name,
+              child: ServerText(profile.name,
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(48, weight: FontWeight.w700)),
             ),
             if (profile.isKid) ...[
@@ -354,8 +378,8 @@ class _MenuScreenState extends State<MenuScreen> {
       Text(tr.account, style: g.display(30, weight: FontWeight.w800, color: g.accent)),
       const SizedBox(height: 12),
       if (session != null) ...[
-        Text(session.userName, style: g.display(48, weight: FontWeight.w700)),
-        Text('${session.serverName} · ${session.serverUrl}', style: g.body(24, color: g.textDim)),
+        ServerText(session.userName, style: g.display(48, weight: FontWeight.w700)),
+        Text([session.serverName, session.serverUrl].joinShown(' · '), style: g.body(24, color: g.textDim)),
       ],
       const SizedBox(height: 48),
       Text(tr.libraryLabel, style: g.display(30, weight: FontWeight.w800, color: g.accent)),
@@ -367,7 +391,7 @@ class _MenuScreenState extends State<MenuScreen> {
           tr.countMovies(app.library.movies.length),
           if (app.library.songs.isNotEmpty) tr.countSongs(app.library.songs.length),
           if (app.library.musicVideos.isNotEmpty) tr.countMusicVideos(app.library.musicVideos.length),
-        ].join(' · '),
+        ].joinShown(' · '),
         style: g.body(28),
       ),
       // A line per server (multi-server).
@@ -383,7 +407,7 @@ class _MenuScreenState extends State<MenuScreen> {
               if ((counts[s.key]?.songs ?? 0) != 0) tr.countSongs(counts[s.key]!.songs),
             ],
             if (s.state != ServerState.ok) s.state.label,
-          ].join(' · ')),
+          ].joinShown(' · ')),
           style: g.body(24, color: s.state == ServerState.ok ? g.textDim : g.nowLine),
         ),
       Text(
@@ -402,7 +426,7 @@ class _MenuScreenState extends State<MenuScreen> {
           tr.countOnTheAir(app.channels.length),
           if (app.allChannels.length > app.channels.length) tr.countHidden(app.allChannels.length - app.channels.length),
           if (app.blocks.isNotEmpty) tr.countProgrammingBlocks(app.blocks.length),
-        ].join(' · '),
+        ].joinShown(' · '),
         style: g.body(28),
       ),
       const SizedBox(height: 48),
@@ -415,7 +439,7 @@ class _MenuScreenState extends State<MenuScreen> {
             tr.noPoolsYet
           else
             tr.clips3(app.catalog.clipsFor(null).length),
-        ].join(' · '),
+        ].joinShown(' · '),
         style: g.body(28),
       ),
     ];
@@ -511,7 +535,7 @@ Future<void> showMessage(BuildContext context, {required String title, required 
                   Text(message, style: g.body(28, color: g.nowLine)),
                   const SizedBox(height: 40),
                   Align(
-                    alignment: Alignment.centerRight,
+                    alignment: AlignmentDirectional.centerEnd,
                     child: TvButton(label: tr.ok, autofocus: true, onPressed: () => Navigator.pop(context)),
                   ),
                 ],

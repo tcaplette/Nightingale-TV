@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
+import 'app_localizations_ar.dart';
 import 'app_localizations_de.dart';
 import 'app_localizations_en.dart';
 import 'app_localizations_es.dart';
@@ -100,6 +101,7 @@ abstract class AppLocalizations {
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
+    Locale('ar'),
     Locale('de'),
     Locale('en'),
     Locale('es'),
@@ -1231,6 +1233,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your {server} account can\'t watch this channel'**
   String yourAccountCant(Object server);
+
+  /// A user in the web admin's list of users: the one signed in.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (you)'**
+  String nameYou(Object name);
+
+  /// Someone and their part, as screen readers say it: 'Sam (Host)'.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} ({role})'**
+  String nameRole(Object name, Object role);
+
+  /// Two sentences read one after the other.
+  ///
+  /// In en, this message translates to:
+  /// **'{first}. {second}'**
+  String twoSentences(Object first, Object second);
 
   /// No description provided for @cantReach.
   ///
@@ -10718,11 +10738,671 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get continueStep;
 
-  /// No description provided for @watchNoChannels.
+  /// No description provided for @allStreamsInUse.
   ///
   /// In en, this message translates to:
-  /// **'This profile has no YouTube channels. Add YouTube in Servers.'**
-  String get watchNoChannels;
+  /// **'All streams are in use'**
+  String get allStreamsInUse;
+
+  /// No description provided for @allStreamsWatchingLive.
+  ///
+  /// In en, this message translates to:
+  /// **'All streams are in use. Watching live.'**
+  String get allStreamsWatchingLive;
+
+  /// No description provided for @channelIsntPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'This channel isn\'t playing right now'**
+  String get channelIsntPlaying;
+
+  /// No description provided for @notAvailableInBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available in the browser'**
+  String get notAvailableInBrowser;
+
+  /// No description provided for @mute.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get mute;
+
+  /// No description provided for @unmute.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get unmute;
+
+  /// No description provided for @volume.
+  ///
+  /// In en, this message translates to:
+  /// **'Volume'**
+  String get volume;
+
+  /// No description provided for @channelUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel up'**
+  String get channelUp;
+
+  /// No description provided for @channelDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel down'**
+  String get channelDown;
+
+  /// No description provided for @onDemand.
+  ///
+  /// In en, this message translates to:
+  /// **'On demand'**
+  String get onDemand;
+
+  /// No description provided for @onDemandTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'On Demand'**
+  String get onDemandTitle;
+
+  /// No description provided for @moreOfThisShow.
+  ///
+  /// In en, this message translates to:
+  /// **'More of this show'**
+  String get moreOfThisShow;
+
+  /// No description provided for @moreOfShow.
+  ///
+  /// In en, this message translates to:
+  /// **'More of {show}'**
+  String moreOfShow(String show);
+
+  /// No description provided for @watchOnDemand.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch on demand'**
+  String get watchOnDemand;
+
+  /// No description provided for @nextEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Next episode'**
+  String get nextEpisode;
+
+  /// No description provided for @watchChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch channel'**
+  String get watchChannel;
+
+  /// No description provided for @playThisEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Play this episode'**
+  String get playThisEpisode;
+
+  /// No description provided for @playMovie.
+  ///
+  /// In en, this message translates to:
+  /// **'Play movie'**
+  String get playMovie;
+
+  /// No description provided for @playNextCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Play next {code}'**
+  String playNextCode(String code);
+
+  /// No description provided for @resumeCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume {code}'**
+  String resumeCode(String code);
+
+  /// No description provided for @resume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get resume;
+
+  /// No description provided for @playFromTheStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Play from the start'**
+  String get playFromTheStart;
+
+  /// No description provided for @continueWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue watching'**
+  String get continueWatching;
+
+  /// No description provided for @anyGenre.
+  ///
+  /// In en, this message translates to:
+  /// **'Any genre'**
+  String get anyGenre;
+
+  /// No description provided for @anyDecade.
+  ///
+  /// In en, this message translates to:
+  /// **'Any decade'**
+  String get anyDecade;
+
+  /// No description provided for @seasonNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Season {number}'**
+  String seasonNumber(int number);
+
+  /// No description provided for @specials.
+  ///
+  /// In en, this message translates to:
+  /// **'Specials'**
+  String get specials;
+
+  /// No description provided for @nextUpOnDemand.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {episode}'**
+  String nextUpOnDemand(String episode);
+
+  /// No description provided for @nothingOnDemand.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to watch on demand yet.'**
+  String get nothingOnDemand;
+
+  /// No description provided for @nothingMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches.'**
+  String get nothingMatches;
+
+  /// No description provided for @watched.
+  ///
+  /// In en, this message translates to:
+  /// **'Watched'**
+  String get watched;
+
+  /// No description provided for @allWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'All watched'**
+  String get allWatched;
+
+  /// No description provided for @searchTitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Search shows and movies'**
+  String get searchTitles;
+
+  /// No description provided for @playOnLiveTv.
+  ///
+  /// In en, this message translates to:
+  /// **'Play on Live TV'**
+  String get playOnLiveTv;
+
+  /// No description provided for @onDemandSameQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone watching this profile\'s On Demand channel sees the same queue.'**
+  String get onDemandSameQueue;
+
+  /// No description provided for @queuedOnDemandChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued on the On Demand channel, {number}.'**
+  String queuedOnDemandChannel(int number);
+
+  /// No description provided for @pickSomethingOnDemand.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick something in On Demand'**
+  String get pickSomethingOnDemand;
+
+  /// No description provided for @onDemandChannelName.
+  ///
+  /// In en, this message translates to:
+  /// **'On Demand'**
+  String get onDemandChannelName;
+
+  /// No description provided for @minutesLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min left'**
+  String minutesLeft(int minutes);
+
+  /// No description provided for @onDemandChannelLine.
+  ///
+  /// In en, this message translates to:
+  /// **'On Demand channel: {number}'**
+  String onDemandChannelLine(int number);
+
+  /// No description provided for @undoJoiningTheHousehold.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo joining the household'**
+  String get undoJoiningTheHousehold;
+
+  /// No description provided for @undoChangesFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo changes from {device}'**
+  String undoChangesFrom(Object device);
+
+  /// No description provided for @householdSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Household sync'**
+  String get householdSync;
+
+  /// No description provided for @householdSyncSignInTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Household sync'**
+  String get householdSyncSignInTo;
+
+  /// No description provided for @householdSyncIntroTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep every TV in step'**
+  String get householdSyncIntroTitle;
+
+  /// No description provided for @householdSyncIntroWhat.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in once, and this household\'s profiles, channels, settings and Continue watching stay the same on every TV, phone and computer signed in to it.'**
+  String get householdSyncIntroWhat;
+
+  /// No description provided for @householdSyncIntroStored.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored on {backend}: your email, and this household\'s setup and watch state.'**
+  String householdSyncIntroStored(Object backend);
+
+  /// No description provided for @householdSyncIntroNever.
+  ///
+  /// In en, this message translates to:
+  /// **'No video, password or server sign-in is ever stored. Each device signs in to your servers itself.'**
+  String get householdSyncIntroNever;
+
+  /// No description provided for @householdSyncOptOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Not signing in keeps everything on this device, as it is now.'**
+  String get householdSyncOptOut;
+
+  /// No description provided for @householdSyncOfficialBackend.
+  ///
+  /// In en, this message translates to:
+  /// **'Nightingale TV\'s backend'**
+  String get householdSyncOfficialBackend;
+
+  /// No description provided for @householdSyncBackend.
+  ///
+  /// In en, this message translates to:
+  /// **'Backend'**
+  String get householdSyncBackend;
+
+  /// No description provided for @householdSyncBackendIs.
+  ///
+  /// In en, this message translates to:
+  /// **'Backend: {name}'**
+  String householdSyncBackendIs(Object name);
+
+  /// No description provided for @householdSyncUseOwnBackend.
+  ///
+  /// In en, this message translates to:
+  /// **'Use my own backend'**
+  String get householdSyncUseOwnBackend;
+
+  /// No description provided for @householdSyncUseBuild.
+  ///
+  /// In en, this message translates to:
+  /// **'Use {name}'**
+  String householdSyncUseBuild(Object name);
+
+  /// No description provided for @householdSyncNoBackend.
+  ///
+  /// In en, this message translates to:
+  /// **'This build has no backend for Household sync. Use your own Supabase project: SELF_HOSTING.md says how to set one up.'**
+  String get householdSyncNoBackend;
+
+  /// No description provided for @householdSyncOwnBackendIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your Supabase project\'s address and its publishable key.'**
+  String get householdSyncOwnBackendIntro;
+
+  /// No description provided for @householdSyncBackendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Household sync backend'**
+  String get householdSyncBackendTitle;
+
+  /// No description provided for @householdSyncBackendPageIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste your Supabase project\'s address and publishable key. Your TV checks them before it keeps them.'**
+  String get householdSyncBackendPageIntro;
+
+  /// No description provided for @householdSyncBackendAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Project address'**
+  String get householdSyncBackendAddress;
+
+  /// No description provided for @householdSyncBackendKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishable key'**
+  String get householdSyncBackendKey;
+
+  /// No description provided for @householdSyncBackendSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send to the TV'**
+  String get householdSyncBackendSend;
+
+  /// No description provided for @householdSyncBackendMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in both the address and the key.'**
+  String get householdSyncBackendMissing;
+
+  /// No description provided for @householdSyncCheckTv.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your TV to finish'**
+  String get householdSyncCheckTv;
+
+  /// No description provided for @householdSyncCheckBackend.
+  ///
+  /// In en, this message translates to:
+  /// **'Check and use'**
+  String get householdSyncCheckBackend;
+
+  /// No description provided for @householdSyncChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get householdSyncChecking;
+
+  /// No description provided for @householdSyncSecretKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the publishable key, never the secret key.'**
+  String get householdSyncSecretKey;
+
+  /// No description provided for @householdSyncNotSetUp.
+  ///
+  /// In en, this message translates to:
+  /// **'This backend isn\'t set up for Household sync. SELF_HOSTING.md says how.'**
+  String get householdSyncNotSetUp;
+
+  /// No description provided for @householdSyncUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach a Supabase project at this address.'**
+  String get householdSyncUnreachable;
+
+  /// No description provided for @householdSyncNeedsUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'This backend needs updating.'**
+  String get householdSyncNeedsUpdate;
+
+  /// No description provided for @householdSyncNeedsUpdateOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Run supabase/deploy.sh migrations.'**
+  String get householdSyncNeedsUpdateOwn;
+
+  /// No description provided for @householdSyncChangeBackendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the backend?'**
+  String get householdSyncChangeBackendTitle;
+
+  /// No description provided for @householdSyncChangeBackendBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This device stops syncing with the current backend and keeps its setup. Nothing is deleted there.'**
+  String get householdSyncChangeBackendBody;
+
+  /// No description provided for @householdSyncJoinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This TV has its own setup'**
+  String get householdSyncJoinTitle;
+
+  /// No description provided for @householdSyncJoinBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account already holds a household. Choose which one this TV keeps. Either way, Backup & restore can undo it.'**
+  String get householdSyncJoinBody;
+
+  /// No description provided for @householdSyncJoinAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the household from your account'**
+  String get householdSyncJoinAccount;
+
+  /// No description provided for @householdSyncJoinReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace it with this TV\'s setup'**
+  String get householdSyncJoinReplace;
+
+  /// No description provided for @householdSyncSide.
+  ///
+  /// In en, this message translates to:
+  /// **'{profiles} · {count, plural, =1{1 channel} other{{count} channels}}'**
+  String householdSyncSide(Object profiles, int count);
+
+  /// No description provided for @householdSyncJoinUndoNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Undoing it brings this TV\'s setup back and signs it out of Household sync. Each profile then signs in to its servers again.'**
+  String get householdSyncJoinUndoNote;
+
+  /// No description provided for @householdSyncSignedInAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in as {email}'**
+  String householdSyncSignedInAs(Object email);
+
+  /// No description provided for @householdSyncSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced {when}'**
+  String householdSyncSynced(Object when);
+
+  /// No description provided for @householdSyncNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced yet'**
+  String get householdSyncNotYet;
+
+  /// No description provided for @householdSyncSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending {count, plural, =1{1 change} other{{count} changes}}…'**
+  String householdSyncSending(int count);
+
+  /// No description provided for @householdSyncCantReach.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t reach the backend. {count, plural, =0{Nothing is waiting.} =1{1 change will be sent when it\'s back.} other{{count} changes will be sent when it\'s back.}}'**
+  String householdSyncCantReach(int count);
+
+  /// No description provided for @householdSyncFullFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Household sync is full: logos and files.'**
+  String get householdSyncFullFiles;
+
+  /// No description provided for @householdSyncFullRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Household sync is full: channels and settings.'**
+  String get householdSyncFullRecords;
+
+  /// No description provided for @householdSyncFullDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'This household has 10 devices. Remove one in Devices first.'**
+  String get householdSyncFullDevices;
+
+  /// No description provided for @householdSyncWaitingUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes from another device are waiting: an undo point couldn\'t be saved first.'**
+  String get householdSyncWaitingUndo;
+
+  /// No description provided for @householdSyncSignedOutRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed out. Sign in again to keep syncing.'**
+  String get householdSyncSignedOutRefused;
+
+  /// No description provided for @householdSyncRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'This device was removed from Household sync. Its setup is kept.'**
+  String get householdSyncRemoved;
+
+  /// No description provided for @householdSyncSyncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get householdSyncSyncNow;
+
+  /// No description provided for @householdSyncDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get householdSyncDevices;
+
+  /// No description provided for @householdSyncThisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get householdSyncThisDevice;
+
+  /// No description provided for @householdSyncLastSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Last synced {when}'**
+  String householdSyncLastSynced(Object when);
+
+  /// No description provided for @householdSyncKindTv.
+  ///
+  /// In en, this message translates to:
+  /// **'Android TV'**
+  String get householdSyncKindTv;
+
+  /// No description provided for @householdSyncKindPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get householdSyncKindPhone;
+
+  /// No description provided for @householdSyncKindLinux.
+  ///
+  /// In en, this message translates to:
+  /// **'Linux'**
+  String get householdSyncKindLinux;
+
+  /// No description provided for @householdSyncKindServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Docker server'**
+  String get householdSyncKindServer;
+
+  /// No description provided for @householdSyncRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String householdSyncRemoveTitle(Object name);
+
+  /// No description provided for @householdSyncRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It stops syncing the next time it connects, and keeps its setup.'**
+  String get householdSyncRemoveBody;
+
+  /// No description provided for @householdSyncSignOutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out of Household sync?'**
+  String get householdSyncSignOutTitle;
+
+  /// No description provided for @householdSyncSignOutBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This device stops syncing and keeps its setup. The household\'s other devices keep syncing.'**
+  String get householdSyncSignOutBody;
+
+  /// No description provided for @householdSyncSignOutWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change made here hasn\'t been sent and will be lost.} other{{count} changes made here haven\'t been sent and will be lost.}}'**
+  String householdSyncSignOutWaiting(int count);
+
+  /// No description provided for @householdSyncDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete household data'**
+  String get householdSyncDelete;
+
+  /// No description provided for @householdSyncDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete household data?'**
+  String get householdSyncDeleteTitle;
+
+  /// No description provided for @householdSyncDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes the household\'s profiles, channels, settings, watch state, logos and devices from the backend. Every device signs out of Household sync and keeps its own setup.'**
+  String get householdSyncDeleteBody;
+
+  /// No description provided for @householdSyncDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Household data deleted. Every device keeps its own setup.'**
+  String get householdSyncDeleted;
+
+  /// No description provided for @householdSyncJustNow.
+  ///
+  /// In en, this message translates to:
+  /// **'just now'**
+  String get householdSyncJustNow;
+
+  /// No description provided for @householdSyncMinutesAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 minute ago} other{{count} minutes ago}}'**
+  String householdSyncMinutesAgo(int count);
+
+  /// No description provided for @householdSyncHoursAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 hour ago} other{{count} hours ago}}'**
+  String householdSyncHoursAgo(int count);
+
+  /// No description provided for @householdSyncJoinReplaceServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace it with this server\'s setup'**
+  String get householdSyncJoinReplaceServer;
+
+  /// No description provided for @householdSyncServerIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this server\'s profiles, channels and settings in step with the household\'s TVs. The server\'s accounts and their profiles stay on the server.'**
+  String get householdSyncServerIntro;
 }
 
 class _AppLocalizationsDelegate
@@ -10736,6 +11416,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) => <String>[
+    'ar',
     'de',
     'en',
     'es',
@@ -10771,6 +11452,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
 
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
+    case 'ar':
+      return AppLocalizationsAr();
     case 'de':
       return AppLocalizationsDe();
     case 'en':

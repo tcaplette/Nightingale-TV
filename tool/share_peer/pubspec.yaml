@@ -4,5 +4,6 @@ publish_to: none
 environment:
   sdk: ^3.13.5
 dependencies:
+  crypto: ^3.0.8
   http: ^1.2.0
   supabase: ^2.16.5

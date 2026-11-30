@@ -30,6 +30,12 @@ void main() {
     expect(Profile.fromJson(p.toJson()).language, 'zh-Hant-HK');
   });
 
+  test('Arabic is saved', () {
+    final p = Profile(id: 'a', name: 'Mom', language: 'ar');
+    expect(jsonDecode(jsonEncode(p.toJson()))['language'], 'ar');
+    expect(Profile.fromJson(p.toJson()).language, 'ar');
+  });
+
   test('an unsupported value loads as Automatic', () {
     expect(Profile.fromJson({'id': 'a', 'name': 'Mom', 'language': 'tlh'}).language, isNull);
   });
@@ -45,6 +51,21 @@ void main() {
     await h.setLanguage(h.profiles.first, 'de');
     await BackupRestorer(h).restore(bytes);
     expect(h.profiles.first.language, 'zh-Hant-HK');
+    await h.closeAll();
+  });
+
+  test('a backup brings an Arabic profile back as Arabic', () async {
+    BackupArchive.useIsolate = false;
+    addTearDown(() => BackupArchive.useIsolate = true);
+    final dir = await Directory.systemTemp.createTemp('nightingale_tv_language_backup_ar');
+    addTearDown(() => dir.delete(recursive: true));
+    await writeHousehold(dir, [Profile(id: 'mom0000000000001', name: 'أمي', language: 'ar')], fakeLibrary());
+    final h = await openHousehold(dir);
+    final bytes = (await h.backups!.build(BackupReason.manual)).bytes;
+    await h.setLanguage(h.profiles.first, null);
+    await BackupRestorer(h).restore(bytes);
+    expect(h.profiles.first.language, 'ar');
+    expect(h.profiles.first.name, 'أمي');
     await h.closeAll();
   });
 }

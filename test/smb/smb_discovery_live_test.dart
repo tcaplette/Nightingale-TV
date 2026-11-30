@@ -27,5 +27,11 @@ void main() {
     expect(d.running, isFalse);
     // Each host once.
     expect(d.current.map((h) => h.address).toSet().length, d.current.length);
+    // A host without a name is listed only when it takes SMB: devices that
+    // answer WS-Discovery without being computers (printers) aren't.
+    for (final h in d.current.where((h) => h.name.isEmpty)) {
+      final socket = await Socket.connect(h.address, h.port, timeout: const Duration(seconds: 2));
+      socket.destroy();
+    }
   }, skip: Platform.environment['SMB_LIVE'] != '1', timeout: const Timeout(Duration(seconds: 30)));
 }

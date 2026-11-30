@@ -638,6 +638,21 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String nameYou(Object name) {
+    return '$name（你）';
+  }
+
+  @override
+  String nameRole(Object name, Object role) {
+    return '$name（$role）';
+  }
+
+  @override
+  String twoSentences(Object first, Object second) {
+    return '$first。$second';
+  }
+
+  @override
   String cantReach(Object name) {
     return '无法连接到 $name';
   }
@@ -6315,7 +6330,423 @@ class AppLocalizationsZh extends AppLocalizations {
   String get continueStep => '继续';
 
   @override
-  String get watchNoChannels => '此个人资料没有 YouTube 频道。请在 服务器 中添加 YouTube。';
+  String get allStreamsInUse => '所有流都在使用中';
+
+  @override
+  String get allStreamsWatchingLive => '所有流都在使用中。正在观看直播。';
+
+  @override
+  String get channelIsntPlaying => '此频道现在没有播放';
+
+  @override
+  String get notAvailableInBrowser => '在浏览器中不可用';
+
+  @override
+  String get mute => '静音';
+
+  @override
+  String get unmute => '取消静音';
+
+  @override
+  String get volume => '音量';
+
+  @override
+  String get channelUp => '下一个频道';
+
+  @override
+  String get channelDown => '上一个频道';
+
+  @override
+  String get onDemand => '点播';
+
+  @override
+  String get onDemandTitle => '点播';
+
+  @override
+  String get moreOfThisShow => '更多本节目';
+
+  @override
+  String moreOfShow(String show) {
+    return '更多 $show';
+  }
+
+  @override
+  String get watchOnDemand => '点播观看';
+
+  @override
+  String get nextEpisode => '下一集';
+
+  @override
+  String get watchChannel => '观看频道';
+
+  @override
+  String get playThisEpisode => '播放这一集';
+
+  @override
+  String get playMovie => '播放电影';
+
+  @override
+  String playNextCode(String code) {
+    return '播放下一集：$code';
+  }
+
+  @override
+  String resumeCode(String code) {
+    return '继续播放 $code';
+  }
+
+  @override
+  String get resume => '继续播放';
+
+  @override
+  String get playFromTheStart => '从头播放';
+
+  @override
+  String get continueWatching => '继续观看';
+
+  @override
+  String get anyGenre => '所有类型';
+
+  @override
+  String get anyDecade => '所有年代';
+
+  @override
+  String seasonNumber(int number) {
+    return '第 $number 季';
+  }
+
+  @override
+  String get specials => '特别篇';
+
+  @override
+  String nextUpOnDemand(String episode) {
+    return '下一集：$episode';
+  }
+
+  @override
+  String get nothingOnDemand => '还没有可点播的内容。';
+
+  @override
+  String get nothingMatches => '没有匹配的内容。';
+
+  @override
+  String get watched => '已看过';
+
+  @override
+  String get allWatched => '全部看过';
+
+  @override
+  String get searchTitles => '搜索节目和电影';
+
+  @override
+  String get playOnLiveTv => '在直播电视播放';
+
+  @override
+  String get onDemandSameQueue => '观看此个人资料点播频道的所有人看到的是同一个播放队列。';
+
+  @override
+  String queuedOnDemandChannel(int number) {
+    return '已加入点播频道（$number）的队列。';
+  }
+
+  @override
+  String get pickSomethingOnDemand => '请在点播中选择内容';
+
+  @override
+  String get onDemandChannelName => '点播';
+
+  @override
+  String minutesLeft(int minutes) {
+    return '还剩 $minutes 分钟';
+  }
+
+  @override
+  String onDemandChannelLine(int number) {
+    return '点播频道：$number';
+  }
+
+  @override
+  String get undoJoiningTheHousehold => '撤销加入家庭';
+
+  @override
+  String undoChangesFrom(Object device) {
+    return '撤销来自 $device 的更改';
+  }
+
+  @override
+  String get householdSync => '家庭同步';
+
+  @override
+  String get householdSyncSignInTo => '登录家庭同步';
+
+  @override
+  String get householdSyncIntroTitle => '让每台电视保持一致';
+
+  @override
+  String get householdSyncIntroWhat =>
+      '登录一次，这个家庭的个人资料、频道、设置和继续观看就会在每台已登录的电视、手机和电脑上保持一致。';
+
+  @override
+  String householdSyncIntroStored(Object backend) {
+    return '存储在 $backend：你的邮箱，以及这个家庭的设置和观看进度。';
+  }
+
+  @override
+  String get householdSyncIntroNever => '绝不存储视频、密码或服务器登录信息。每台设备自己登录你的服务器。';
+
+  @override
+  String get householdSyncOptOut => '不登录的话，一切都像现在一样留在这台设备上。';
+
+  @override
+  String get householdSyncOfficialBackend => 'Nightingale TV 的后端';
+
+  @override
+  String get householdSyncBackend => '后端';
+
+  @override
+  String householdSyncBackendIs(Object name) {
+    return '后端：$name';
+  }
+
+  @override
+  String get householdSyncUseOwnBackend => '使用我自己的后端';
+
+  @override
+  String householdSyncUseBuild(Object name) {
+    return '使用 $name';
+  }
+
+  @override
+  String get householdSyncNoBackend =>
+      '此版本没有家庭同步的后端。请使用你自己的 Supabase 项目：SELF_HOSTING.md 说明了如何创建。';
+
+  @override
+  String get householdSyncOwnBackendIntro =>
+      '输入你的 Supabase 项目地址和它的公开密钥（publishable key）。';
+
+  @override
+  String get householdSyncBackendTitle => '家庭同步后端';
+
+  @override
+  String get householdSyncBackendPageIntro =>
+      '粘贴你的 Supabase 项目地址和公开密钥。电视会先检查再保存。';
+
+  @override
+  String get householdSyncBackendAddress => '项目地址';
+
+  @override
+  String get householdSyncBackendKey => '公开密钥（publishable key）';
+
+  @override
+  String get householdSyncBackendSend => '发送到电视';
+
+  @override
+  String get householdSyncBackendMissing => '请填写地址和密钥。';
+
+  @override
+  String get householdSyncCheckTv => '请在电视上完成';
+
+  @override
+  String get householdSyncCheckBackend => '检查并使用';
+
+  @override
+  String get householdSyncChecking => '正在检查…';
+
+  @override
+  String get householdSyncSecretKey =>
+      '请使用公开密钥（publishable key），切勿使用私密密钥（secret key）。';
+
+  @override
+  String get householdSyncNotSetUp => '此后端未设置家庭同步。SELF_HOSTING.md 说明了方法。';
+
+  @override
+  String get householdSyncUnreachable => '无法连接到此地址的 Supabase 项目。';
+
+  @override
+  String get householdSyncNeedsUpdate => '此后端需要更新。';
+
+  @override
+  String get householdSyncNeedsUpdateOwn =>
+      '请运行 supabase/deploy.sh migrations。';
+
+  @override
+  String get householdSyncChangeBackendTitle => '更换后端？';
+
+  @override
+  String get householdSyncChangeBackendBody =>
+      '这台设备将停止与当前后端同步，并保留它的设置。那里的内容不会被删除。';
+
+  @override
+  String get householdSyncJoinTitle => '这台电视有自己的设置';
+
+  @override
+  String get householdSyncJoinBody =>
+      '你的账户已经有一个家庭。请选择这台电视保留哪一个。无论哪种，都可以在备份与恢复中撤销。';
+
+  @override
+  String get householdSyncJoinAccount => '使用你账户中的家庭';
+
+  @override
+  String get householdSyncJoinReplace => '用这台电视的设置替换';
+
+  @override
+  String householdSyncSide(Object profiles, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$profiles · $count 个频道',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinUndoNote =>
+      '撤销后会恢复这台电视的设置，并退出家庭同步。之后每个个人资料需要重新登录它的服务器。';
+
+  @override
+  String householdSyncSignedInAs(Object email) {
+    return '已登录为 $email';
+  }
+
+  @override
+  String householdSyncSynced(Object when) {
+    return '已同步（$when）';
+  }
+
+  @override
+  String get householdSyncNotYet => '尚未同步';
+
+  @override
+  String householdSyncSending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '正在发送 $count 项更改…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncCantReach(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '恢复连接后将发送 $count 项更改。',
+      zero: '没有待发送的内容。',
+    );
+    return '无法连接后端。$_temp0';
+  }
+
+  @override
+  String get householdSyncFullFiles => '家庭同步已满：台标和文件。';
+
+  @override
+  String get householdSyncFullRecords => '家庭同步已满：频道和设置。';
+
+  @override
+  String get householdSyncFullDevices => '这个家庭已有 10 台设备。请先在“设备”中移除一台。';
+
+  @override
+  String get householdSyncWaitingUndo => '来自另一台设备的更改正在等待：无法先保存撤销点。';
+
+  @override
+  String get householdSyncSignedOutRefused => '已退出登录。请重新登录以继续同步。';
+
+  @override
+  String get householdSyncRemoved => '这台设备已从家庭同步中移除。它的设置会保留。';
+
+  @override
+  String get householdSyncSyncNow => '立即同步';
+
+  @override
+  String get householdSyncDevices => '设备';
+
+  @override
+  String get householdSyncThisDevice => '本设备';
+
+  @override
+  String householdSyncLastSynced(Object when) {
+    return '上次同步：$when';
+  }
+
+  @override
+  String get householdSyncKindTv => 'Android TV';
+
+  @override
+  String get householdSyncKindPhone => '手机';
+
+  @override
+  String get householdSyncKindLinux => 'Linux';
+
+  @override
+  String get householdSyncKindServer => 'Docker 服务器';
+
+  @override
+  String householdSyncRemoveTitle(Object name) {
+    return '移除 $name？';
+  }
+
+  @override
+  String get householdSyncRemoveBody => '它会在下次连接时停止同步，并保留它的设置。';
+
+  @override
+  String get householdSyncSignOutTitle => '退出家庭同步？';
+
+  @override
+  String get householdSyncSignOutBody => '这台设备将停止同步并保留它的设置。家庭中的其他设备会继续同步。';
+
+  @override
+  String householdSyncSignOutWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '在这里做的 $count 项更改尚未发送，将会丢失。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncDelete => '删除家庭数据';
+
+  @override
+  String get householdSyncDeleteTitle => '删除家庭数据？';
+
+  @override
+  String get householdSyncDeleteBody =>
+      '这会从后端删除家庭的个人资料、频道、设置、观看进度、台标和设备。每台设备都会退出家庭同步，并保留自己的设置。';
+
+  @override
+  String get householdSyncDeleted => '家庭数据已删除。每台设备都保留自己的设置。';
+
+  @override
+  String get householdSyncJustNow => '刚刚';
+
+  @override
+  String householdSyncMinutesAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 分钟前',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 小时前',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinReplaceServer => '用这台服务器的设置替换';
+
+  @override
+  String get householdSyncServerIntro =>
+      '让这台服务器的个人资料、频道和设置与家庭的电视保持一致。服务器的账户及其个人资料分配留在服务器上。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -6948,6 +7379,21 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String yourAccountCant(Object server) {
     return '你的 $server 帳戶無法觀看這個頻道';
+  }
+
+  @override
+  String nameYou(Object name) {
+    return '$name（你）';
+  }
+
+  @override
+  String nameRole(Object name, Object role) {
+    return '$name（$role）';
+  }
+
+  @override
+  String twoSentences(Object first, Object second) {
+    return '$first。$second';
   }
 
   @override
@@ -12627,7 +13073,423 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get continueStep => '繼續';
 
   @override
-  String get watchNoChannels => '這個設定檔沒有 YouTube 頻道。請在 伺服器 中新增 YouTube。';
+  String get allStreamsInUse => '所有串流都在使用中';
+
+  @override
+  String get allStreamsWatchingLive => '所有串流都在使用中。正在觀看直播。';
+
+  @override
+  String get channelIsntPlaying => '此頻道現在沒有播放';
+
+  @override
+  String get notAvailableInBrowser => '在瀏覽器中無法使用';
+
+  @override
+  String get mute => '靜音';
+
+  @override
+  String get unmute => '取消靜音';
+
+  @override
+  String get volume => '音量';
+
+  @override
+  String get channelUp => '下一個頻道';
+
+  @override
+  String get channelDown => '上一個頻道';
+
+  @override
+  String get onDemand => '隨選';
+
+  @override
+  String get onDemandTitle => '隨選';
+
+  @override
+  String get moreOfThisShow => '更多這個節目';
+
+  @override
+  String moreOfShow(String show) {
+    return '更多 $show';
+  }
+
+  @override
+  String get watchOnDemand => '隨選觀看';
+
+  @override
+  String get nextEpisode => '下一集';
+
+  @override
+  String get watchChannel => '觀看頻道';
+
+  @override
+  String get playThisEpisode => '播放這一集';
+
+  @override
+  String get playMovie => '播放電影';
+
+  @override
+  String playNextCode(String code) {
+    return '播放下一集：$code';
+  }
+
+  @override
+  String resumeCode(String code) {
+    return '繼續播放 $code';
+  }
+
+  @override
+  String get resume => '繼續播放';
+
+  @override
+  String get playFromTheStart => '從頭播放';
+
+  @override
+  String get continueWatching => '繼續觀看';
+
+  @override
+  String get anyGenre => '所有類型';
+
+  @override
+  String get anyDecade => '所有年代';
+
+  @override
+  String seasonNumber(int number) {
+    return '第 $number 季';
+  }
+
+  @override
+  String get specials => '特別篇';
+
+  @override
+  String nextUpOnDemand(String episode) {
+    return '下一集：$episode';
+  }
+
+  @override
+  String get nothingOnDemand => '還沒有可以隨選觀看的內容。';
+
+  @override
+  String get nothingMatches => '沒有符合的內容。';
+
+  @override
+  String get watched => '已看過';
+
+  @override
+  String get allWatched => '全部看過';
+
+  @override
+  String get searchTitles => '搜尋節目和電影';
+
+  @override
+  String get playOnLiveTv => '在直播電視播放';
+
+  @override
+  String get onDemandSameQueue => '觀看此設定檔隨選頻道的所有人看到的是同一個播放佇列。';
+
+  @override
+  String queuedOnDemandChannel(int number) {
+    return '已加入隨選頻道（$number）的佇列。';
+  }
+
+  @override
+  String get pickSomethingOnDemand => '請在隨選中選擇內容';
+
+  @override
+  String get onDemandChannelName => '隨選';
+
+  @override
+  String minutesLeft(int minutes) {
+    return '還剩 $minutes 分鐘';
+  }
+
+  @override
+  String onDemandChannelLine(int number) {
+    return '隨選頻道：$number';
+  }
+
+  @override
+  String get undoJoiningTheHousehold => '復原加入家庭';
+
+  @override
+  String undoChangesFrom(Object device) {
+    return '復原來自 $device 的變更';
+  }
+
+  @override
+  String get householdSync => '家庭同步';
+
+  @override
+  String get householdSyncSignInTo => '登入家庭同步';
+
+  @override
+  String get householdSyncIntroTitle => '讓每台電視保持一致';
+
+  @override
+  String get householdSyncIntroWhat =>
+      '登入一次，這個家庭的設定檔、頻道、設定和繼續觀看就會在每台已登入的電視、手機和電腦上保持一致。';
+
+  @override
+  String householdSyncIntroStored(Object backend) {
+    return '儲存在 $backend：你的電子郵件，以及這個家庭的設定和觀看進度。';
+  }
+
+  @override
+  String get householdSyncIntroNever => '絕不儲存影片、密碼或伺服器登入資訊。每台裝置自行登入你的伺服器。';
+
+  @override
+  String get householdSyncOptOut => '不登入的話，一切都像現在一樣留在這台裝置上。';
+
+  @override
+  String get householdSyncOfficialBackend => 'Nightingale TV 的後端';
+
+  @override
+  String get householdSyncBackend => '後端';
+
+  @override
+  String householdSyncBackendIs(Object name) {
+    return '後端：$name';
+  }
+
+  @override
+  String get householdSyncUseOwnBackend => '使用我自己的後端';
+
+  @override
+  String householdSyncUseBuild(Object name) {
+    return '使用 $name';
+  }
+
+  @override
+  String get householdSyncNoBackend =>
+      '此版本沒有家庭同步的後端。請使用你自己的 Supabase 專案：SELF_HOSTING.md 說明了如何建立。';
+
+  @override
+  String get householdSyncOwnBackendIntro =>
+      '輸入你的 Supabase 專案位址和它的公開金鑰（publishable key）。';
+
+  @override
+  String get householdSyncBackendTitle => '家庭同步後端';
+
+  @override
+  String get householdSyncBackendPageIntro =>
+      '貼上你的 Supabase 專案位址和公開金鑰。電視會先檢查再儲存。';
+
+  @override
+  String get householdSyncBackendAddress => '專案位址';
+
+  @override
+  String get householdSyncBackendKey => '公開金鑰（publishable key）';
+
+  @override
+  String get householdSyncBackendSend => '傳送到電視';
+
+  @override
+  String get householdSyncBackendMissing => '請填寫位址和金鑰。';
+
+  @override
+  String get householdSyncCheckTv => '請在電視上完成';
+
+  @override
+  String get householdSyncCheckBackend => '檢查並使用';
+
+  @override
+  String get householdSyncChecking => '正在檢查…';
+
+  @override
+  String get householdSyncSecretKey =>
+      '請使用公開金鑰（publishable key），切勿使用私密金鑰（secret key）。';
+
+  @override
+  String get householdSyncNotSetUp => '此後端未設定家庭同步。SELF_HOSTING.md 說明了方法。';
+
+  @override
+  String get householdSyncUnreachable => '無法連線到此位址的 Supabase 專案。';
+
+  @override
+  String get householdSyncNeedsUpdate => '此後端需要更新。';
+
+  @override
+  String get householdSyncNeedsUpdateOwn =>
+      '請執行 supabase/deploy.sh migrations。';
+
+  @override
+  String get householdSyncChangeBackendTitle => '變更後端？';
+
+  @override
+  String get householdSyncChangeBackendBody =>
+      '這台裝置將停止與目前的後端同步，並保留它的設定。那裡的內容不會被刪除。';
+
+  @override
+  String get householdSyncJoinTitle => '這台電視有自己的設定';
+
+  @override
+  String get householdSyncJoinBody =>
+      '你的帳戶已經有一個家庭。請選擇這台電視保留哪一個。無論哪種，都可以在備份與還原中復原。';
+
+  @override
+  String get householdSyncJoinAccount => '使用你帳戶中的家庭';
+
+  @override
+  String get householdSyncJoinReplace => '用這台電視的設定取代';
+
+  @override
+  String householdSyncSide(Object profiles, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$profiles · $count 個頻道',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinUndoNote =>
+      '復原後會還原這台電視的設定，並登出家庭同步。之後每個設定檔需要重新登入它的伺服器。';
+
+  @override
+  String householdSyncSignedInAs(Object email) {
+    return '已登入為 $email';
+  }
+
+  @override
+  String householdSyncSynced(Object when) {
+    return '已同步（$when）';
+  }
+
+  @override
+  String get householdSyncNotYet => '尚未同步';
+
+  @override
+  String householdSyncSending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '正在傳送 $count 項變更…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncCantReach(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '恢復連線後將傳送 $count 項變更。',
+      zero: '沒有待傳送的內容。',
+    );
+    return '無法連線後端。$_temp0';
+  }
+
+  @override
+  String get householdSyncFullFiles => '家庭同步已滿：台標和檔案。';
+
+  @override
+  String get householdSyncFullRecords => '家庭同步已滿：頻道和設定。';
+
+  @override
+  String get householdSyncFullDevices => '這個家庭已有 10 台裝置。請先在「裝置」中移除一台。';
+
+  @override
+  String get householdSyncWaitingUndo => '來自另一台裝置的變更正在等待：無法先儲存復原點。';
+
+  @override
+  String get householdSyncSignedOutRefused => '已登出。請重新登入以繼續同步。';
+
+  @override
+  String get householdSyncRemoved => '這台裝置已從家庭同步中移除。它的設定會保留。';
+
+  @override
+  String get householdSyncSyncNow => '立即同步';
+
+  @override
+  String get householdSyncDevices => '裝置';
+
+  @override
+  String get householdSyncThisDevice => '本裝置';
+
+  @override
+  String householdSyncLastSynced(Object when) {
+    return '上次同步：$when';
+  }
+
+  @override
+  String get householdSyncKindTv => 'Android TV';
+
+  @override
+  String get householdSyncKindPhone => '手機';
+
+  @override
+  String get householdSyncKindLinux => 'Linux';
+
+  @override
+  String get householdSyncKindServer => 'Docker 伺服器';
+
+  @override
+  String householdSyncRemoveTitle(Object name) {
+    return '移除 $name？';
+  }
+
+  @override
+  String get householdSyncRemoveBody => '它會在下次連線時停止同步，並保留它的設定。';
+
+  @override
+  String get householdSyncSignOutTitle => '登出家庭同步？';
+
+  @override
+  String get householdSyncSignOutBody => '這台裝置將停止同步並保留它的設定。家庭中的其他裝置會繼續同步。';
+
+  @override
+  String householdSyncSignOutWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '在這裡做的 $count 項變更尚未傳送，將會遺失。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncDelete => '刪除家庭資料';
+
+  @override
+  String get householdSyncDeleteTitle => '刪除家庭資料？';
+
+  @override
+  String get householdSyncDeleteBody =>
+      '這會從後端刪除家庭的設定檔、頻道、設定、觀看進度、台標和裝置。每台裝置都會登出家庭同步，並保留自己的設定。';
+
+  @override
+  String get householdSyncDeleted => '家庭資料已刪除。每台裝置都保留自己的設定。';
+
+  @override
+  String get householdSyncJustNow => '剛剛';
+
+  @override
+  String householdSyncMinutesAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 分鐘前',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 小時前',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinReplaceServer => '用這台伺服器的設定取代';
+
+  @override
+  String get householdSyncServerIntro =>
+      '讓這台伺服器的設定檔、頻道和設定與家庭的電視保持一致。伺服器的帳戶及其設定檔指派留在伺服器上。';
 }
 
 /// The translations for Chinese, as used in Hong Kong, using the Han script (`zh_Hant_HK`).
@@ -13260,6 +14122,21 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   @override
   String yourAccountCant(Object server) {
     return '你的 $server 帳戶無法觀看這個頻道';
+  }
+
+  @override
+  String nameYou(Object name) {
+    return '$name（你）';
+  }
+
+  @override
+  String nameRole(Object name, Object role) {
+    return '$name（$role）';
+  }
+
+  @override
+  String twoSentences(Object first, Object second) {
+    return '$first。$second';
   }
 
   @override
@@ -18941,5 +19818,421 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   String get continueStep => '繼續';
 
   @override
-  String get watchNoChannels => '這個個人檔案沒有 YouTube 頻道。請在 伺服器 中新增 YouTube。';
+  String get allStreamsInUse => '所有串流都在使用中';
+
+  @override
+  String get allStreamsWatchingLive => '所有串流都在使用中。正在觀看直播。';
+
+  @override
+  String get channelIsntPlaying => '此頻道現在沒有播放';
+
+  @override
+  String get notAvailableInBrowser => '在瀏覽器中無法使用';
+
+  @override
+  String get mute => '靜音';
+
+  @override
+  String get unmute => '取消靜音';
+
+  @override
+  String get volume => '音量';
+
+  @override
+  String get channelUp => '下一個頻道';
+
+  @override
+  String get channelDown => '上一個頻道';
+
+  @override
+  String get onDemand => '點播';
+
+  @override
+  String get onDemandTitle => '點播';
+
+  @override
+  String get moreOfThisShow => '更多這個節目';
+
+  @override
+  String moreOfShow(String show) {
+    return '更多 $show';
+  }
+
+  @override
+  String get watchOnDemand => '點播觀看';
+
+  @override
+  String get nextEpisode => '下一集';
+
+  @override
+  String get watchChannel => '觀看頻道';
+
+  @override
+  String get playThisEpisode => '播放這一集';
+
+  @override
+  String get playMovie => '播放電影';
+
+  @override
+  String playNextCode(String code) {
+    return '播放下一集：$code';
+  }
+
+  @override
+  String resumeCode(String code) {
+    return '繼續播放 $code';
+  }
+
+  @override
+  String get resume => '繼續播放';
+
+  @override
+  String get playFromTheStart => '從頭播放';
+
+  @override
+  String get continueWatching => '繼續觀看';
+
+  @override
+  String get anyGenre => '所有類型';
+
+  @override
+  String get anyDecade => '所有年代';
+
+  @override
+  String seasonNumber(int number) {
+    return '第 $number 季';
+  }
+
+  @override
+  String get specials => '特別篇';
+
+  @override
+  String nextUpOnDemand(String episode) {
+    return '下一集：$episode';
+  }
+
+  @override
+  String get nothingOnDemand => '還沒有可以點播的內容。';
+
+  @override
+  String get nothingMatches => '沒有符合的內容。';
+
+  @override
+  String get watched => '已看過';
+
+  @override
+  String get allWatched => '全部看過';
+
+  @override
+  String get searchTitles => '搜尋節目和電影';
+
+  @override
+  String get playOnLiveTv => '在直播電視播放';
+
+  @override
+  String get onDemandSameQueue => '觀看此個人檔案點播頻道的所有人看到的是同一個播放佇列。';
+
+  @override
+  String queuedOnDemandChannel(int number) {
+    return '已加入點播頻道（$number）的佇列。';
+  }
+
+  @override
+  String get pickSomethingOnDemand => '請在點播中選擇內容';
+
+  @override
+  String get onDemandChannelName => '點播';
+
+  @override
+  String minutesLeft(int minutes) {
+    return '還剩 $minutes 分鐘';
+  }
+
+  @override
+  String onDemandChannelLine(int number) {
+    return '點播頻道：$number';
+  }
+
+  @override
+  String get undoJoiningTheHousehold => '復原加入家庭';
+
+  @override
+  String undoChangesFrom(Object device) {
+    return '復原來自 $device 的變更';
+  }
+
+  @override
+  String get householdSync => '家庭同步';
+
+  @override
+  String get householdSyncSignInTo => '登入家庭同步';
+
+  @override
+  String get householdSyncIntroTitle => '讓每台電視保持一致';
+
+  @override
+  String get householdSyncIntroWhat =>
+      '登入一次，這個家庭的個人檔案、頻道、設定和繼續觀看就會在每部已登入的電視、手機和電腦上保持一致。';
+
+  @override
+  String householdSyncIntroStored(Object backend) {
+    return '儲存在 $backend：你的電子郵件，以及這個家庭的設定和觀看進度。';
+  }
+
+  @override
+  String get householdSyncIntroNever => '絕不儲存影片、密碼或伺服器登入資訊。每部裝置自行登入你的伺服器。';
+
+  @override
+  String get householdSyncOptOut => '不登入的話，一切都像現在一樣留在這部裝置上。';
+
+  @override
+  String get householdSyncOfficialBackend => 'Nightingale TV 的後端';
+
+  @override
+  String get householdSyncBackend => '後端';
+
+  @override
+  String householdSyncBackendIs(Object name) {
+    return '後端：$name';
+  }
+
+  @override
+  String get householdSyncUseOwnBackend => '使用我自己的後端';
+
+  @override
+  String householdSyncUseBuild(Object name) {
+    return '使用 $name';
+  }
+
+  @override
+  String get householdSyncNoBackend =>
+      '此版本沒有家庭同步的後端。請使用你自己的 Supabase 專案：SELF_HOSTING.md 說明了如何建立。';
+
+  @override
+  String get householdSyncOwnBackendIntro =>
+      '輸入你的 Supabase 專案地址和它的公開金鑰（publishable key）。';
+
+  @override
+  String get householdSyncBackendTitle => '家庭同步後端';
+
+  @override
+  String get householdSyncBackendPageIntro =>
+      '貼上你的 Supabase 專案地址和公開金鑰。電視會先檢查再儲存。';
+
+  @override
+  String get householdSyncBackendAddress => '專案地址';
+
+  @override
+  String get householdSyncBackendKey => '公開金鑰（publishable key）';
+
+  @override
+  String get householdSyncBackendSend => '傳送到電視';
+
+  @override
+  String get householdSyncBackendMissing => '請填寫地址和金鑰。';
+
+  @override
+  String get householdSyncCheckTv => '請在電視上完成';
+
+  @override
+  String get householdSyncCheckBackend => '檢查並使用';
+
+  @override
+  String get householdSyncChecking => '正在檢查…';
+
+  @override
+  String get householdSyncSecretKey =>
+      '請使用公開金鑰（publishable key），切勿使用私密金鑰（secret key）。';
+
+  @override
+  String get householdSyncNotSetUp => '此後端未設定家庭同步。SELF_HOSTING.md 說明了方法。';
+
+  @override
+  String get householdSyncUnreachable => '無法連線到此地址的 Supabase 專案。';
+
+  @override
+  String get householdSyncNeedsUpdate => '此後端需要更新。';
+
+  @override
+  String get householdSyncNeedsUpdateOwn =>
+      '請執行 supabase/deploy.sh migrations。';
+
+  @override
+  String get householdSyncChangeBackendTitle => '變更後端？';
+
+  @override
+  String get householdSyncChangeBackendBody =>
+      '這部裝置將停止與目前的後端同步，並保留它的設定。那裡的內容不會被刪除。';
+
+  @override
+  String get householdSyncJoinTitle => '這部電視有自己的設定';
+
+  @override
+  String get householdSyncJoinBody =>
+      '你的帳戶已經有一個家庭。請選擇這部電視保留哪一個。無論哪種，都可以在備份與還原中復原。';
+
+  @override
+  String get householdSyncJoinAccount => '使用你帳戶中的家庭';
+
+  @override
+  String get householdSyncJoinReplace => '用這部電視的設定取代';
+
+  @override
+  String householdSyncSide(Object profiles, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$profiles · $count 個頻道',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinUndoNote =>
+      '復原後會還原這部電視的設定，並登出家庭同步。之後每個個人檔案需要重新登入它的伺服器。';
+
+  @override
+  String householdSyncSignedInAs(Object email) {
+    return '已登入為 $email';
+  }
+
+  @override
+  String householdSyncSynced(Object when) {
+    return '已同步（$when）';
+  }
+
+  @override
+  String get householdSyncNotYet => '尚未同步';
+
+  @override
+  String householdSyncSending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '正在傳送 $count 項變更…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncCantReach(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '恢復連線後將傳送 $count 項變更。',
+      zero: '沒有待傳送的內容。',
+    );
+    return '無法連線後端。$_temp0';
+  }
+
+  @override
+  String get householdSyncFullFiles => '家庭同步已滿：台標和檔案。';
+
+  @override
+  String get householdSyncFullRecords => '家庭同步已滿：頻道和設定。';
+
+  @override
+  String get householdSyncFullDevices => '這個家庭已有 10 部裝置。請先在「裝置」中移除一部。';
+
+  @override
+  String get householdSyncWaitingUndo => '來自另一部裝置的變更正在等待：無法先儲存復原點。';
+
+  @override
+  String get householdSyncSignedOutRefused => '已登出。請重新登入以繼續同步。';
+
+  @override
+  String get householdSyncRemoved => '這部裝置已從家庭同步中移除。它的設定會保留。';
+
+  @override
+  String get householdSyncSyncNow => '立即同步';
+
+  @override
+  String get householdSyncDevices => '裝置';
+
+  @override
+  String get householdSyncThisDevice => '本裝置';
+
+  @override
+  String householdSyncLastSynced(Object when) {
+    return '上次同步：$when';
+  }
+
+  @override
+  String get householdSyncKindTv => 'Android TV';
+
+  @override
+  String get householdSyncKindPhone => '手機';
+
+  @override
+  String get householdSyncKindLinux => 'Linux';
+
+  @override
+  String get householdSyncKindServer => 'Docker 伺服器';
+
+  @override
+  String householdSyncRemoveTitle(Object name) {
+    return '移除 $name？';
+  }
+
+  @override
+  String get householdSyncRemoveBody => '它會在下次連線時停止同步，並保留它的設定。';
+
+  @override
+  String get householdSyncSignOutTitle => '登出家庭同步？';
+
+  @override
+  String get householdSyncSignOutBody => '這部裝置將停止同步並保留它的設定。家庭中的其他裝置會繼續同步。';
+
+  @override
+  String householdSyncSignOutWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '在這裡做的 $count 項變更尚未傳送，將會遺失。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncDelete => '刪除家庭資料';
+
+  @override
+  String get householdSyncDeleteTitle => '刪除家庭資料？';
+
+  @override
+  String get householdSyncDeleteBody =>
+      '這會從後端刪除家庭的個人檔案、頻道、設定、觀看進度、台標和裝置。每部裝置都會登出家庭同步，並保留自己的設定。';
+
+  @override
+  String get householdSyncDeleted => '家庭資料已刪除。每部裝置都保留自己的設定。';
+
+  @override
+  String get householdSyncJustNow => '剛剛';
+
+  @override
+  String householdSyncMinutesAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 分鐘前',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 小時前',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinReplaceServer => '用這部伺服器的設定取代';
+
+  @override
+  String get householdSyncServerIntro =>
+      '讓這部伺服器的個人檔案、頻道和設定與家庭的電視保持一致。伺服器的帳戶及其個人檔案指派留在伺服器上。';
 }

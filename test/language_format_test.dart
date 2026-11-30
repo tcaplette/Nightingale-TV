@@ -84,4 +84,56 @@ void main() {
       expect(inLang('ja', () => describeDays({1, 3, 5})), '月、水、金');
     });
   });
+
+  group('Arabic (arabic-language D5)', () {
+    final wednesday = DateTime(2026, 11, 18, 19, 30);
+    String ar(String Function() f) => inLang('ar', f);
+
+    test('the 12-hour clock with ص and م, in Western digits', () {
+      expect(ar(() => formatTime(wednesday)), '7:30 م');
+      expect(ar(() => formatTime(DateTime(2026, 11, 18, 7, 5))), '7:05 ص');
+      expect(ar(() => formatTime(wednesday, withPeriod: false)), '7:30');
+      expect(ar(() => formatClockMinute(0)), '12:00 ص');
+      expect(ar(() => formatClockMinute(12 * 60)), '12:00 م');
+    });
+
+    test('a time range names the period once, unless it changes', () {
+      expect(ar(() => formatRange(wednesday, DateTime(2026, 11, 18, 20))), '7:30 – 8:00 م');
+      expect(ar(() => formatRange(DateTime(2026, 1, 1, 11, 30), DateTime(2026, 1, 1, 12, 15))), '11:30 ص – 12:15 م');
+    });
+
+    test('whole weekday and month names, the day first', () {
+      expect(ar(() => weekdayName(3)), 'الأربعاء');
+      expect(ar(() => weekdayName(1)), 'الاثنين');
+      expect(ar(() => monthName(11)), 'نوفمبر');
+      expect(ar(() => formatMonthDay(11, 18)), '18 نوفمبر');
+      expect(ar(() => formatDate(wednesday)), 'الأربعاء، 18 نوفمبر');
+    });
+
+    test('durations and clock spans in Western digits', () {
+      expect(ar(() => formatClockSpan(const Duration(minutes: 63, seconds: 4))), '1:03:04');
+      expect(ar(() => formatMinutes(const Duration(minutes: 22))), contains('22'));
+      expect(ar(() => formatMinutes(const Duration(minutes: 65))), allOf(contains('1'), contains('5')));
+      expect(ar(() => formatBehind(const Duration(minutes: 12, seconds: 34))), contains('12:34'));
+    });
+
+    test('no Eastern Arabic digits anywhere', () {
+      final eastern = RegExp('[٠-٩۰-۹]');
+      final all = ar(() => [
+            for (var h = 0; h < 24; h++) formatTime(DateTime(2026, 11, 18, h, 45)),
+            for (var m = 1; m <= 12; m++) formatDate(DateTime(2026, m, 28)),
+            formatMoment(wednesday),
+            for (final m in [0, 1, 2, 3, 11, 22, 60, 65, 125]) formatMinutes(Duration(minutes: m)),
+          ].join(' '));
+      expect(eastern.hasMatch(all), isFalse, reason: all);
+    });
+
+    test('lists use the Arabic comma and و', () {
+      final controls = RegExp('[\u200E\u200F\u2066-\u2069]');
+      expect(ar(() => joinNames(['سام', 'أليكس', 'كيم'])).replaceAll(controls, ''), 'سام، أليكس وكيم');
+      // Each name is isolated, and the list reads from the right.
+      expect(ar(() => joinNames(['Sam', 'Alex', 'Kim'])), '\u2068\u200F\u2068Sam\u2069، \u2068Alex\u2069\u2069 و\u2068Kim\u2069');
+      expect(ar(() => describeDays({1, 3, 5})), 'الاثنين، الأربعاء، الجمعة');
+    });
+  });
 }

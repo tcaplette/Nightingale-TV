@@ -6,7 +6,7 @@ import json
 import os
 import sys
 
-LANGS = ["en", "de", "fr", "es", "pt", "it", "ja", "zh", "zh_Hant", "zh_Hant_HK"]
+LANGS = ["en", "de", "fr", "es", "pt", "it", "ja", "zh", "zh_Hant", "zh_Hant_HK", "ar"]
 
 # key: (placeholders, {lang: text}); zh_Hant_HK falls back to zh_Hant.
 S = {
@@ -421,6 +421,7 @@ S = {
 # Changed strings: the server kinds line names YouTube.
 CHANGED = {
     "serverKindsHelp": {
+        "ar": "يمكنك إضافة Jellyfin وEmby وPlex وYouTube ومجلدات SMB المشتركة (جهاز NAS، أو مجلد مشترك على حاسوب).",
         "en": "You can add Jellyfin, Emby, Plex, YouTube and SMB shares (a NAS, or a computer's shared folder).",
         "de": "Du kannst Jellyfin, Emby, Plex, YouTube und SMB-Freigaben hinzufügen (ein NAS oder den freigegebenen Ordner eines Computers).",
         "fr": "Vous pouvez ajouter Jellyfin, Emby, Plex, YouTube et des partages SMB (un NAS, ou le dossier partagé d'un ordinateur).",
@@ -435,13 +436,72 @@ CHANGED = {
 }
 
 
+# Arabic (arabic-language): text placeholders are wrapped in directional
+# isolates, U+2068 and U+2069 (lib/l10n/GLOSSARY.md).
+AR = {
+    "youTube": "YouTube",
+    "youTubeTerms": "بتسجيل الدخول، أنت توافق على بنود خدمة YouTube وسياسة خصوصية Nightingale TV.",
+    "youTubeTermsOfService": "بنود خدمة YouTube",
+    "privacyPolicy": "سياسة الخصوصية",
+    "youTubeEnterCode": "على هاتفك أو حاسوبك، انتقل إلى ⁨{address}⁩ وأدخل هذا الرمز.",
+    "openGoogleDevice": "افتح google.com/device",
+    "signInWasCancelled": "أُلغي تسجيل الدخول",
+    "youTubeChannelsTitle": "قنوات YouTube",
+    "youTubePickedOf": "{count} من {limit}",
+    "notSubscribed": "غير مشترك",
+    "searchSubscriptions": "البحث في اشتراكاتك",
+    "noSubscriptions": "لا توجد اشتراكات في هذا الحساب",
+    "noSubscriptionsMatch": "لا يطابق أي اشتراك",
+    "removeYouTubeChannels": "هل تريد إزالة ⁨{names}⁩ من الدليل؟",
+    "youTubeChannelCount": "{count, plural, zero{لا قنوات} one{قناة واحدة} two{قناتان} few{{count} قنوات} many{{count} قناة} other{{count} قناة}}",
+    "googleClient": "عميل Google",
+    "googleClientShared": "عميل Nightingale TV",
+    "googleClientOwn": "عميلك الخاص",
+    "youTubeDailyLimit": "تم بلوغ الحد اليومي في YouTube. تأتي مقاطع الفيديو الجديدة بعد ⁨{time}⁩.",
+    "useMyOwnClient": "استخدام عميلي الخاص",
+    "signInToYouTubeAgain": "تسجيل الدخول إلى YouTube مرة أخرى",
+    "ownClientTitle": "عميل Google الخاص بك",
+    "clientId": "معرّف العميل",
+    "clientSecret": "سر العميل",
+    "openClientFile": "فتح ملف",
+    "clientFileNotRead": "هذا الملف ليس ملف عميل Google",
+    "useThisClient": "استخدام هذا العميل",
+    "useSharedClient": "استخدام عميل Nightingale TV",
+    "ownClientStep1": "افتح console.cloud.google.com وأنشئ مشروعًا.",
+    "ownClientStep2": "فعّل YouTube Data API v3.",
+    "ownClientStep3": "أعدّ شاشة موافقة OAuth بنطاق youtube.readonly.",
+    "ownClientStep4": "اضبط حالة النشر على In production.",
+    "ownClientStep5": "أنشئ عميل OAuth من نوع TVs and Limited Input devices.",
+    "ownClientStep6": "أدخل معرّف العميل وسر العميل هنا، أو افتح ملفه الذي نزّلته.",
+    "ownClientGuide": "الدليل الكامل: ⁨{address}⁩",
+    "clientRefused": "لم تقبل Google هذا العميل. يجب أن يكون من نوع TVs and Limited Input devices.",
+    "youTubeNoClient": "لا يحتوي هذا الإصدار على عميل YouTube. يشرح ملف README الخاص به كيفية إضافة واحد.",
+    "youTubeSharedLimit": "يسمح عميل Nightingale TV بـ{limit} قناة YouTube. للمزيد، استخدم عميل Google الخاص بك من الخوادم › YouTube › عميل Google.",
+    "youTubeSharedTooMany": "يسمح عميل Nightingale TV بـ{limit} قناة YouTube. أزل بعضها من القنوات أولًا.",
+    "noVideosYet": "لا توجد مقاطع فيديو بعد",
+    "youTubeRefusedPlayer": "لم يقبل YouTube هذا المشغّل",
+    "youTubeNeedsWebView": "يحتاج YouTube إلى Android System WebView",
+    "getItFromPlayStore": "احصل عليه من Play Store: ⁨{address}⁩",
+    "youTubeChannelSource": "قناة YouTube: ⁨{title}⁩",
+    "publishedOn": "نُشر ⁨{date}⁩",
+    "youTubeCantBeShared": "لا يمكن مشاركة قنوات YouTube",
+    "youTubeAlreadyRemovedQuota": "حاول مرة أخرى بعد إعادة ضبط الحد اليومي في YouTube.",
+    "youTubeAccount": "حساب YouTube",
+    "couldNotReachGoogle": "تعذّر الوصول إلى Google. حاول مرة أخرى.",
+    "youTubeDailyLimitShort": "تم بلوغ الحد اليومي في YouTube.",
+    "youTubeNoBreaks": "قنوات YouTube بلا فواصل.",
+    "youTubeNoBlocks": "لا يمكن أن تكون لقنوات YouTube فترات برامجية.",
+    "youTubeRemoveBody": "تُزال قنواته من قائمة القنوات، وينتهي وصول Nightingale TV إلى حسابك على YouTube.",
+    "youTubeAccessNeeded": "يحتاج Nightingale TV إلى رؤية اشتراكاتك في YouTube. أدخل الرمز الجديد واسمح بذلك.",
+}
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "lib", "l10n")
     for lang in LANGS:
         path = os.path.join(root, f"app_{lang}.arb")
         data = json.load(open(path, encoding="utf-8"))
         for key, (placeholders, texts) in S.items():
-            text = texts.get(lang) or texts.get("zh_Hant" if lang == "zh_Hant_HK" else "en")
+            text = AR[key] if lang == "ar" else texts.get(lang) or texts.get("zh_Hant" if lang == "zh_Hant_HK" else "en")
             data[key] = text
             if lang == "en" and placeholders:
                 data["@" + key] = {"placeholders": {n: {"type": t} for n, t in placeholders.items()}}

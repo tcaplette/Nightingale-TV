@@ -3,7 +3,8 @@ part of '../setup_server.dart';
 /// YouTube on the server (docker-youtube D2, D3, D5): signing in with the
 /// user's own Google client, the long wait for Google's answer, a new
 /// client on an existing server, picking subscriptions, and what's on a
-/// YouTube channel now for the Watch page. Tokens and client secrets never
+/// YouTube channel now for its player (the Watch page lists the channels,
+/// watch_api.dart). Tokens and client secrets never
 /// leave the server or reach its log.
 extension _YouTubeApi on SetupServer {
   List<ApiRoute> get _youTubeRoutes => [
@@ -18,7 +19,6 @@ extension _YouTubeApi on SetupServer {
             revision: Revision.none),
         ApiRoute('GET', 'profiles/{id}/servers/{key}/youtube/channels', Access.profileSettings, _youTubeSubscriptions),
         ApiRoute('PUT', 'profiles/{id}/servers/{key}/youtube/channels', Access.profileSettings, _youTubePicks),
-        ApiRoute('GET', 'profiles/{id}/youtube/channels', Access.profile, _youTubeWatchList),
         ApiRoute('GET', 'profiles/{id}/youtube/avatar', Access.profile, _youTubeAvatar, revision: Revision.none),
         ApiRoute('GET', 'profiles/{id}/youtube/{channel}/now', Access.profile, _youTubeNow),
       ];
@@ -291,11 +291,9 @@ extension _YouTubeApi on SetupServer {
     return sized.hasMatch(uri.path) ? uri.replace(path: uri.path.replaceFirst(sized, '=s88-c-k-c0x00ffffff-no-rj')) : uri;
   }
 
-  /// The profile's YouTube channels for the Watch page, with what's on now
-  /// and next, and what the TV says about each YouTube server.
-  Future<Object?> _youTubeWatchList(ApiRequest r) async {
-    final app = await _app(r['id']);
-    final now = clock();
+  /// What the TV says about each YouTube server: signed out, or at its
+  /// daily limit (Watch shows them).
+  List<Map<String, Object?>> _youTubeNotes(AppState app) {
     final notes = <Map<String, Object?>>[];
     for (final s in app.servers.all) {
       if (s.kind != ServerKind.youtube) continue;
@@ -310,34 +308,7 @@ extension _YouTubeApi on SetupServer {
         });
       }
     }
-    return {
-      'channels': [
-        for (final c in app.youTubeChannels)
-          {
-            'id': c.id,
-            'number': c.number,
-            'name': c.displayName,
-            if (c.icon.kind == ChannelIconKind.remote) 'avatar': c.icon.value,
-            'serverKey': c.youtube!.serverKey,
-            ...?_nowAndNext(app, c, now),
-          }
-      ],
-      'notes': notes,
-    };
-  }
-
-  /// What's on [c] at [now] and next, by title.
-  static Map<String, Object?>? _nowAndNext(AppState app, Channel c, DateTime now) {
-    final schedule = app.scheduleFor(c);
-    if (schedule == null) return null;
-    final on = schedule.playbackAt(now);
-    if (on.item == null) return null;
-    final next = schedule.playbackAt(on.end);
-    return {
-      'now': {'title': on.item!.title, 'start': on.start.toUtc().toIso8601String(), 'end': on.end.toUtc().toIso8601String()},
-      if (next.item != null)
-        'next': {'title': next.item!.title, 'start': next.start.toUtc().toIso8601String(), 'end': next.end.toUtc().toIso8601String()},
-    };
+    return notes;
   }
 
   /// What YouTube channel `{channel}` plays now, as the TV's tuner works it

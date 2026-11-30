@@ -16,6 +16,7 @@ import '../platform/install_info.dart';
 import '../profiles/household.dart';
 import '../theme/tv_theme.dart';
 import 'format.dart';
+import 'household_sync_screen.dart';
 import 'install_switching.dart';
 import 'menu_screen.dart' show confirm, showMessage;
 import 'widgets/screen_layout.dart';
@@ -184,7 +185,7 @@ class _BackupScreenState extends State<BackupScreen> {
       SizedBox(
         height: 64,
         child: Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: _busy
               ? SizedBox(width: 36, height: 36, child: CircularProgressIndicator(color: g.accent))
               : _error == null
@@ -205,7 +206,7 @@ class _BackupScreenState extends State<BackupScreen> {
       child: FocusTraversalGroup(
         child: ListView(
             padding:
-                layout.isPortrait ? layout.pagePadding(EdgeInsets.zero) : const EdgeInsets.fromLTRB(120, 40, 120, 32),
+                layout.isPortrait ? layout.pagePadding(EdgeInsets.zero) : const EdgeInsetsDirectional.fromSTEB(120, 40, 120, 32),
             children: children),
       ),
     );
@@ -226,7 +227,7 @@ Future<bool> confirmRestore(BuildContext context, BackupArchive archive, Restore
     context,
     title: title ?? tr.restoreTheBackup(formatMoment(archive.createdAt.toLocal())),
     message: [
-      tr.backupProfilesChannelsBlocks(s.profiles.join(tr.listSeparator), tr.countChannelsWord(s.channels), tr.countBlocksWord(s.blocks)),
+      tr.backupProfilesChannelsBlocks(joinList(s.profiles), tr.countChannelsWord(s.channels), tr.countBlocksWord(s.blocks)),
       if (plan.backsUpFirst)
         tr.itReplacesEverything
       else
@@ -330,7 +331,8 @@ class _TransferDialogState extends State<_TransferDialog> {
           style: g.body(28, color: g.textDim),
         ),
         const SizedBox(height: 16),
-        if (url != null) Text('$url', style: g.display(40, weight: FontWeight.w800)),
+        // physical: an address reads left to right in every language (arabic-language D6)
+        if (url != null) Text('$url', textDirection: TextDirection.ltr, style: g.display(40, weight: FontWeight.w800)),
         const SizedBox(height: 16),
         Text(
           tr.thereYouCan,
@@ -479,6 +481,16 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen> {
       onPressed: () => _go((h) async => BackupRestorer(h).restore(await h.backups!.store.read(b))),
     );
     final fresh = TvButton(label: tr.startFresh, onPressed: () => _go((h) => h.startFresh()));
+    // Or join the household's account (household-sync): its household comes
+    // down, and this backup stays until the first automatic check.
+    final sync = HouseholdScope.read(context).householdSync == null
+        ? null
+        : TvButton(
+            label: tr.householdSyncSignInTo,
+            icon: Icons.sync,
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => const HouseholdSyncScreen(signIn: true))),
+          );
     return TvPage(
       title: 'Nightingale TV',
       hints: tr.moveOkSelect,
@@ -498,11 +510,11 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen> {
                 Text(tr.theresABackup, style: g.body(30, color: g.textDim)),
                 const SizedBox(height: 16),
                 Text(
-                  [if (device.isNotEmpty) device, formatMoment(b.createdAt.toLocal())].join(' · '),
+                  [if (device.isNotEmpty) device, formatMoment(b.createdAt.toLocal())].joinShown(' · '),
                   style: g.display(44, weight: FontWeight.w700),
                 ),
                 Text(
-                  tr.channels(b.summary.profiles.join(tr.listSeparator), b.summary.channels),
+                  tr.channels(joinList(b.summary.profiles), b.summary.channels),
                   style: g.body(30),
                 ),
                 const SizedBox(height: 20),
@@ -512,13 +524,13 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen> {
                 ),
                 const SizedBox(height: 40),
                 if (portrait)
-                  Wrap(spacing: 20, runSpacing: 16, children: [restore, fresh])
+                  Wrap(spacing: 20, runSpacing: 16, children: [restore, ?sync, fresh])
                 else
-                  Row(children: [restore, const SizedBox(width: 20), fresh]),
+                  Wrap(spacing: 20, runSpacing: 16, children: [restore, ?sync, fresh]),
                 SizedBox(
                   height: 72,
                   child: Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: _busy
                         ? SizedBox(width: 36, height: 36, child: CircularProgressIndicator(color: g.accent))
                         : _error == null
@@ -589,9 +601,9 @@ class _HouseholdNoticeState extends State<HouseholdNotice> {
         widget.child,
         if (shown != null)
           // Where the TV screen's own messages show, clear of the banner.
-          Positioned(
-            left: side,
-            right: side,
+          PositionedDirectional(
+            start: side,
+            end: side,
             top: 40 + MediaQuery.paddingOf(context).top,
             child: IgnorePointer(
               child: Center(child: _NoticeBox(message: shown)),

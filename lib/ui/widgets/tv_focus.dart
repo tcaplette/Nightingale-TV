@@ -33,6 +33,13 @@ bool isEditingText() =>
 /// TV, focus only highlights the field, so the D-pad can pass through: OK or
 /// a click opens the keyboard. An [autofocus] field opens it straight away:
 /// typing is what the user came for.
+/// The safe-area inset (a camera cutout) on the side a line of text starts:
+/// the left, or the right in a right-to-left language (arabic-language D3).
+double startInset(BuildContext context) {
+  final padding = MediaQuery.paddingOf(context);
+  return Directionality.of(context) == TextDirection.rtl ? padding.right : padding.left;
+}
+
 class TvTextField extends StatefulWidget {
   const TvTextField({
     super.key,
@@ -44,11 +51,17 @@ class TvTextField extends StatefulWidget {
     this.onSubmitted,
     this.focusNode,
     this.keyboardType,
+    this.leftToRight = false,
   });
 
   final TextEditingController controller;
   final String label;
   final String? hint;
+
+  /// An address, URL, port, path, code or email: entered and shown left to
+  /// right in every language, its label and hint in the interface's
+  /// direction (arabic-language D6). Passwords ([obscure]) always are.
+  final bool leftToRight;
   final bool obscure;
   final bool autofocus;
   final ValueChanged<String>? onSubmitted;
@@ -185,6 +198,7 @@ class _TvTextFieldState extends State<TvTextField> with WidgetsBindingObserver {
     if (!PlatformInfo.isAndroid) return KeyEventResult.ignored;
     if (isSelectKey(key)) return _onSelect(event);
     // With nothing being typed there's no caret for Left and Right to move.
+    // Spatial: the neighbour on screen, whatever the direction.
     if (_tv && !_editing) {
       final direction = key == LogicalKeyboardKey.arrowLeft
           ? TraversalDirection.left
@@ -211,9 +225,16 @@ class _TvTextFieldState extends State<TvTextField> with WidgetsBindingObserver {
         focusNode: _node,
         autofocus: widget.autofocus,
         obscureText: widget.obscure,
+        // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+        textDirection: widget.leftToRight || widget.obscure ? TextDirection.ltr : null,
         readOnly: _tv && !_editing,
         autocorrect: false,
-        enableSuggestions: false,
+        // Suggestions off only where no words are typed (addresses, codes,
+        // passwords): Flutter turns them off on Android by declaring a
+        // visible-password field, and keyboards then offer only Latin
+        // letters, so a name couldn't be typed in Arabic, Japanese or
+        // Chinese (arabic-language D6).
+        enableSuggestions: !(widget.leftToRight || widget.obscure),
         keyboardType: widget.keyboardType,
         style: context.guide.body(30),
         decoration: InputDecoration(labelText: widget.label, hintText: widget.hint, hintMaxLines: 3),
@@ -561,8 +582,8 @@ class _TvPageState extends State<TvPage> {
               height: 110,
               color: g.header,
               // The button takes the margin's place, clear of a camera cutout.
-              padding: EdgeInsets.only(left: onBack != null ? MediaQuery.paddingOf(context).left : 80, right: 80),
-              alignment: Alignment.centerLeft,
+              padding: EdgeInsetsDirectional.only(start: onBack != null ? startInset(context) : 80, end: 80),
+              alignment: AlignmentDirectional.centerStart,
               child: Row(children: [
                 if (onBack != null) ...[
                   _BackButton(focusNode: _backNode, onPressed: onBack, height: 110, labelled: true),
@@ -604,7 +625,7 @@ class _TvPageState extends State<TvPage> {
         children: [
           Container(
             color: g.header,
-            padding: EdgeInsets.only(top: safe.top, left: safe.left, right: safe.right),
+            padding: EdgeInsets.only(top: safe.top, left: safe.left, right: safe.right),  // physical: safe-area insets are the screen's own edges
             child: SizedBox(
               height: 96,
               child: Row(
@@ -644,7 +665,7 @@ class _TvPageState extends State<TvPage> {
           ),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.only(left: safe.left, right: safe.right, bottom: safe.bottom),
+              padding: EdgeInsets.only(left: safe.left, right: safe.right, bottom: safe.bottom),  // physical: safe-area insets are the screen's own edges
               child: MediaQuery.removePadding(
                 context: context,
                 removeTop: true,
@@ -690,8 +711,7 @@ class _BackButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.guide;
     // The bar is already inset by a camera cutout's width.
-    final inset = MediaQuery.paddingOf(context).left;
-    final left = max(_margin - inset, _minEdge);
+    final start = max(_margin - startInset(context), _minEdge);
     return Semantics(
       button: true,
       label: tr.back,
@@ -727,7 +747,7 @@ class _BackButton extends StatelessWidget {
           return ConstrainedBox(
             constraints: BoxConstraints(minWidth: 140, minHeight: height),
             child: Padding(
-              padding: EdgeInsets.only(left: left, right: 16),
+              padding: EdgeInsetsDirectional.only(start: start, end: 16),
               child: Center(
                 widthFactor: 1,
                 child: AnimatedContainer(

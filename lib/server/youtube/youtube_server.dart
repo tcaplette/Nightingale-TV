@@ -109,6 +109,7 @@ class YouTubeProfile {
   /// Counts the units of every request this profile sends (1.3/9.6), for
   /// the Pacific day: kept in [meterFile] across restarts.
   late final meter = YouTubeQuotaMeter(now: _now, onCount: (m) {
+    if (_settling) return;
     _meterSaved = _meterLoaded.then((_) => storage.writeJson(meterFile, m.toJson()));
   });
 
@@ -121,6 +122,14 @@ class YouTubeProfile {
     }
   }();
   Future<void>? _meterSaved;
+  bool _settling = false;
+
+  /// The profile is closing: the count's last write lands, and a request
+  /// still in flight counts without writing (its files are let go).
+  Future<void> settle() async {
+    _settling = true;
+    await _meterSaved;
+  }
 
   /// Tests: the count read and the last one written.
   @visibleForTesting
@@ -285,11 +294,11 @@ class YouTubeServer implements MediaServer {
       if (e.failure == GoogleSignInFailure.invalidGrant || e.failure == GoogleSignInFailure.invalidClient) {
         catalog.signInLostAt ??= _profile.now();
         await _profile.saveCatalog(key, catalog);
-        throw ServerException('YouTube', statusCode: 401, detail: e.failure.name);
+        throw ServerException('YouTube', statusCode: 401, answer: e.failure.name);
       }
-      throw ServerException('YouTube', detail: e.failure.name);
+      throw ServerException('YouTube', answer: e.failure.name);
     } on YouTubeApiException catch (e) {
-      throw ServerException('YouTube', statusCode: e.statusCode, detail: e.detail);
+      throw ServerException('YouTube', statusCode: e.statusCode, answer: e.detail);
     }
   }
 
@@ -373,7 +382,7 @@ class YouTubeServer implements MediaServer {
         // A lost sign-in is the scan's failure; anything else (no network)
         // keeps what the catalog has, tried again at the next scan.
         if (e.statusCode == 401) rethrow;
-        PlaybackDiagnostics.note('YOUTUBE', 'refresh failed: ${e.detail ?? e.statusCode}');
+        PlaybackDiagnostics.note('YOUTUBE', 'refresh failed: ${e.answer ?? e.statusCode}');
       }
       changed = true;
     } else if (catalog.signInLostAt != null) {
@@ -430,6 +439,9 @@ class YouTubeServer implements MediaServer {
 
   @override
   Future<Duration> resumePoint(String itemId) async => Duration.zero;
+
+  @override
+  Future<Map<String, EpisodeProgress>> showProgress(String seriesId) async => const {};
 
   @override
   bool get transcodeKeepsSourceTime => false;

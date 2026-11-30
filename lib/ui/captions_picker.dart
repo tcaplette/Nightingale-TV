@@ -92,7 +92,7 @@ class _CaptionsDialog extends StatelessWidget {
     final g = context.guide;
     final on = tuner.captions;
     final rows = <Widget>[];
-    void row(Widget child) => rows.addAll([Align(alignment: Alignment.centerLeft, child: child), const SizedBox(height: 10)]);
+    void row(Widget child) => rows.addAll([Align(alignment: AlignmentDirectional.centerStart, child: child), const SizedBox(height: 10)]);
     void note(String text) => row(TvToggle(label: text, radio: true, on: false, onPressed: null));
 
     // Live and YouTube channels: their own captions, Off or On.
@@ -178,7 +178,7 @@ class _CaptionsDialog extends StatelessWidget {
                     SizedBox(
                       height: CaptionSize.extraLarge.px * 1.4 * sampleScale,
                       child: Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: Text(captionSampleText, style: captionTextStyle(inForce), textScaler: TextScaler.linear(sampleScale)),
                       ),
                     ),

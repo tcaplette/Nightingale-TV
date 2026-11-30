@@ -38,8 +38,8 @@ class FriendAvatarStack extends StatelessWidget {
                 child: Stack(
                   children: [
                     for (final (i, f) in faces.indexed)
-                      Positioned(
-                        left: step * i,
+                      PositionedDirectional(
+                        start: step * i,
                         child: Container(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,

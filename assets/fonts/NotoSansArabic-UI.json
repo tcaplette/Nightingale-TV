@@ -1,0 +1,19 @@
+{
+  "source": "Noto Sans Arabic UI NotoSansArabicUI-v2.011 (notofonts/arabic)",
+  "archiveSha256": "f775ee259557195721466e99ec0316bbcd897f0429e25955f5d9582ca1202ce7",
+  "version": {
+    "Regular": "Version 2.011",
+    "Bold": "Version 2.011"
+  },
+  "sha256": {
+    "Regular": "f4fe1866a64cba1e8b8d08a67cd29070f919edf778ca5de983c1f2a690fc953b",
+    "Bold": "efb903b545a00a557c9d2dd739725157c04bf44215ba31b8ca3a805f099fdc33"
+  },
+  "blocks": [
+    "U+0600-U+06FF",
+    "U+0750-U+077F",
+    "U+FB50-U+FDFF",
+    "U+FE70-U+FEFF"
+  ],
+  "characters": 1058
+}

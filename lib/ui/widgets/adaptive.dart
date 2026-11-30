@@ -15,7 +15,7 @@ class AdaptiveColumns extends StatelessWidget {
     required this.main,
     required this.side,
     required this.sideWidth,
-    this.mainPadding = const EdgeInsets.fromLTRB(80, 40, 40, 40),
+    this.mainPadding = const EdgeInsetsDirectional.fromSTEB(80, 40, 40, 40),
     this.sideFirst = false,
     this.controller,
   });
@@ -23,7 +23,7 @@ class AdaptiveColumns extends StatelessWidget {
   final List<Widget> main;
   final Widget side;
   final double sideWidth;
-  final EdgeInsets mainPadding;
+  final EdgeInsetsGeometry mainPadding;
   final bool sideFirst;
   final ScrollController? controller;
 
@@ -178,27 +178,26 @@ class _ListDetailState extends State<ListDetail> {
   }
 }
 
-/// Buttons in a row at the end, [spacing] apart (a dialog's Cancel and OK);
-/// upright they wrap onto more lines when they don't fit.
+/// Buttons in a row at the end, [spacing] apart (a dialog's Cancel and OK),
+/// wrapping onto more lines when they don't fit.
 class ButtonRow extends StatelessWidget {
   const ButtonRow({super.key, required this.children, this.spacing = 20});
 
   final List<Widget> children;
   final double spacing;
 
+  // Landscape too: a long action ("Delete household data") in a narrow
+  // dialog moves to a second line instead of overflowing.
+  // Inside a row (no width to wrap in) it stays one row, as before.
   @override
-  Widget build(BuildContext context) {
-    if (ScreenLayout.of(context).isPortrait) {
-      return SizedBox(
-        width: double.infinity,
-        child: Wrap(alignment: WrapAlignment.end, spacing: spacing, runSpacing: 16, children: children),
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) => constraints.hasBoundedWidth
+            ? SizedBox(
+                width: double.infinity,
+                child: Wrap(alignment: WrapAlignment.end, spacing: spacing, runSpacing: 16, children: children),
+              )
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final (i, child) in children.indexed) ...[if (i > 0) SizedBox(width: spacing), child],
+              ]),
       );
-    }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        for (final (i, child) in children.indexed) ...[if (i > 0) SizedBox(width: spacing), child],
-      ],
-    );
-  }
 }

@@ -8,6 +8,8 @@ import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../server/media_server.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
+import 'logical_keys.dart';
 
 /// Pick the folders a pool draws from, or what a channel plays: libraries
 /// on the left, the folders and videos of the opened library (or folder) on
@@ -249,7 +251,7 @@ class _FolderPickerScreenState extends State<FolderPickerScreen> {
                 width: 640,
                 child: FocusTraversalGroup(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(100, 32, 24, 32),
+                    padding: const EdgeInsetsDirectional.fromSTEB(100, 32, 24, 32),
                     children: librariesColumn,
                   ),
                 ),
@@ -267,7 +269,7 @@ class _FolderPickerScreenState extends State<FolderPickerScreen> {
     final lib = _library;
     if (lib == null) {
       return Padding(
-        padding: inline ? EdgeInsets.zero : const EdgeInsets.fromLTRB(24, 56, 100, 32),
+        padding: inline ? EdgeInsets.zero : const EdgeInsetsDirectional.fromSTEB(24, 56, 100, 32),
         child: Text(tr.pressOnA, style: g.body(26, color: g.textDim)),
       );
     }
@@ -278,7 +280,7 @@ class _FolderPickerScreenState extends State<FolderPickerScreen> {
         final top = snapshot.data;
         if (top == null) {
           return Padding(
-            padding: inline ? EdgeInsets.zero : const EdgeInsets.fromLTRB(24, 56, 100, 32),
+            padding: inline ? EdgeInsets.zero : const EdgeInsetsDirectional.fromSTEB(24, 56, 100, 32),
             child: Text(tr.loadingFolders, style: g.body(26, color: g.textDim)),
           );
         }
@@ -322,7 +324,7 @@ class _FolderPickerScreenState extends State<FolderPickerScreen> {
         ];
         if (inline) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
         return ListView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 100, 32),
+          padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 100, 32),
           children: rows,
         );
       },
@@ -437,7 +439,9 @@ class _FolderRowState extends State<_FolderRow> {
       },
       onKeyEvent: (node, event) {
         if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-        final key = event.logicalKey;
+        // Logical: Right opens a folder and Left backs up, as the chevron
+        // points; both swap in a right-to-left layout (D4).
+        final key = logicalKey(event.logicalKey, Directionality.of(context));
         if (isSelectKey(key) && event is KeyDownEvent) {
           w.onToggle();
           return KeyEventResult.handled;
@@ -504,7 +508,7 @@ class _FolderRowState extends State<_FolderRow> {
                       ),
                       if (w.detail != null) ...[
                         const SizedBox(width: 12),
-                        Text(w.detail!, style: g.body(22, color: g.textDim)),
+                        ServerText(w.detail!, style: g.body(22, color: g.textDim)),
                       ],
                       SizedBox(
                         width: 64,

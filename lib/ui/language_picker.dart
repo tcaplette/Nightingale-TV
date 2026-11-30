@@ -35,7 +35,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
   Widget _row(GuideTheme g, String label, String? language) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: TvToggle(
             label: label,
             radio: true,

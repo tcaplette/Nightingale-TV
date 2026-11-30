@@ -23,7 +23,9 @@ import 'widgets/new_tag.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/transport_bar.dart';
 import 'widgets/tv_focus.dart';
+import 'on_demand_screens.dart' show showProgramCard;
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
 
 /// The TV screen and the guide in one, for a phone or tablet held upright
 /// (portrait-layout): the player on top, what's on, the channel group tabs
@@ -46,7 +48,12 @@ class PortraitWatchScreen extends StatefulWidget {
     this.partyBar,
     this.party,
     this.watchersOf,
+    this.onDemand,
   });
+
+  /// More of this show or Watch on demand (on-demand D2), under the now
+  /// card.
+  final ({String label, VoidCallback onPressed})? onDemand;
 
   /// The TV screen's picture, drawn in the player.
   final Widget picture;
@@ -193,7 +200,7 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
 
   Future<void> _showSchedule(Channel ch) async {
     widget.onTouch?.call();
-    final watch = await showModalBottomSheet<bool>(
+    final picked = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       backgroundColor: context.guide.panel,
@@ -201,7 +208,13 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(context.guide.radius * 3))),
       builder: (_) => ChannelScheduleSheet(channel: ch, from: DateTime.now()),
     );
-    if (watch == true && mounted) widget.onTune(ch);
+    if (!mounted) return;
+    if (picked == true) widget.onTune(ch);
+    // A program's card (on-demand D3).
+    if (picked is ScheduledProgram) {
+      await showProgramCard(context,
+          channel: ch, program: picked, inParty: widget.party?.active ?? false, onWatchChannel: () => widget.onTune(ch));
+    }
   }
 
   @override
@@ -233,6 +246,22 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
               behind: tuner.shifted ? tuner.behind : null,
               watchers: widget.watchersOf?.call(tuned) ?? const [],
             ),
+          if (widget.onDemand case final od?)
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(layout.gutter, 4, layout.gutter, 12),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TvButton(
+                  key: const ValueKey('portrait-on-demand'),
+                  label: od.label,
+                  icon: Icons.video_library,
+                  onPressed: () {
+                    widget.onTouch?.call();
+                    od.onPressed();
+                  },
+                ),
+              ),
+            ),
           GuideTabRow(
             tabs: tabs,
             selected: tab.id,
@@ -248,7 +277,7 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
               height: 44,
               color: g.header,
               padding: EdgeInsets.symmetric(horizontal: layout.gutter),
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: GuideColorKey(entries: guideKeyEntries(app), fontSize: 20),
             ),
           Expanded(
@@ -285,10 +314,10 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
                     ),
                   ),
                 if (widget.toast case final toast?)
-                  Positioned(
+                  PositionedDirectional(
                     top: 16,
-                    left: layout.gutter,
-                    right: layout.gutter,
+                    start: layout.gutter,
+                    end: layout.gutter,
                     child: IgnorePointer(child: Center(child: TvToast(toast))),
                   ),
               ],
@@ -327,9 +356,9 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
                     children: [
                       widget.picture,
                       if (widget.numberEntry case final text?)
-                        Positioned(top: 60, right: 90, child: ChannelNumberOsd(text: text))
+                        PositionedDirectional(top: 60, end: 90, child: ChannelNumberOsd(text: text))
                       else if (tuner.paused && !_controls)
-                        const Positioned(top: 60, right: 90, child: PausedChip()),
+                        const PositionedDirectional(top: 60, end: 90, child: PausedChip()),
                     ],
                   ),
                 ),
@@ -353,15 +382,15 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
                       // Sleep, Menu and Captions fit the player's width on the
                       // narrowest phones: the row scales down rather than
                       // running off the left edge.
-                      Positioned(
+                      PositionedDirectional(
                         top: 12,
-                        right: 12,
-                        left: 12,
+                        end: 12,
+                        start: 12,
                         child: Align(
-                          alignment: Alignment.topRight,
+                          alignment: AlignmentDirectional.topEnd,
                           child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          alignment: Alignment.topRight,
+                          alignment: AlignmentDirectional.topEnd,
                           child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -406,7 +435,7 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
                         ),
                         ),
                       ),
-                      Positioned(
+                      Positioned(  // physical: beside the compact transport bar's seek bar, which stays left to right
                         bottom: 12,
                         right: 12,
                         child: _PlayerButton(
@@ -457,10 +486,10 @@ extension on PortraitWatchScreenState {
         ),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 4),
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
+          alignment: AlignmentDirectional.centerEnd,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (widget.numberEntry case final text?) ...[
               ChannelNumberOsd(text: text),
@@ -582,7 +611,7 @@ class PortraitNowPanel extends StatelessWidget {
     final next = on?.next;
     return Container(
       color: g.panel,
-      padding: EdgeInsets.fromLTRB(gutter, 20, gutter, 20),
+      padding: EdgeInsetsDirectional.fromSTEB(gutter, 20, gutter, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -591,13 +620,16 @@ class PortraitNowPanel extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
                 decoration: BoxDecoration(color: g.accent, borderRadius: BorderRadius.circular(g.radius)),
-                child: Text('${channel.number}', style: g.display(34, weight: FontWeight.w800, color: g.onFocus)),
+                // On demand has no number: its icon instead.
+                child: Tuner.isOnDemand(channel)
+                    ? Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Icon(Icons.video_library, size: 30, color: g.onFocus))
+                    : Text('${channel.number}', style: g.display(34, weight: FontWeight.w800, color: g.onFocus)),
               ),
               const SizedBox(width: 16),
               ChannelLogo(icon: channel.icon, size: 48, width: 84, fallbackText: channel.displayName),
               const SizedBox(width: 16),
               Expanded(
-                child: Text(channel.displayName.toUpperCase(),
+                child: ServerText(channel.displayName.toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: g.display(26, weight: FontWeight.w700, color: g.accent)),
@@ -615,20 +647,20 @@ class PortraitNowPanel extends StatelessWidget {
             children: [
               if (p?.isPremiere ?? false) ...[const NewTag(size: 26), const SizedBox(width: 12)],
               Expanded(
-                child: Text(p?.title ?? tr.tuning2,
+                child: ServerText(p?.title ?? tr.tuning2,
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(40, weight: FontWeight.w800)),
               ),
             ],
           ),
           if (p != null) ...[
-            Text(
+            ServerText(
               inBreak
                   ? commercialBreakLabel
                   : [
                       if (p.displayBlockTitle != null) p.displayBlockTitle!.toUpperCase(),
                       p.isMusicHour ? musicHourLine(p, now) : p.subtitle,
                       if (p.endsEarly) endsEarlyLabel,
-                    ].join('  ·  '),
+                    ].joinShown('  ·  '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: inBreak ? g.body(24, weight: FontWeight.w600, color: g.accent) : g.body(24, color: g.textDim),
@@ -708,10 +740,10 @@ class _ChannelRow extends StatelessWidget {
           final dim = focused ? g.onFocus : g.textDim;
           return Container(
             margin: const EdgeInsets.only(bottom: 3),
-            padding: EdgeInsets.fromLTRB(gutter - (tuned ? 8 : 0), 14, gutter, 14),
+            padding: EdgeInsetsDirectional.fromSTEB(gutter - (tuned ? 8 : 0), 14, gutter, 14),
             decoration: BoxDecoration(
               color: focused ? g.focus : (tuned ? g.cellBorder : tint?.cell ?? g.channelColumn),
-              border: tuned ? Border(left: BorderSide(color: g.accent, width: 8)) : null,
+              border: tuned ? BorderDirectional(start: BorderSide(color: g.accent, width: 8)) : null,
             ),
             child: Row(
               children: [
@@ -731,7 +763,7 @@ class _ChannelRow extends StatelessWidget {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(channel.displayName,
+                            child: ServerText(channel.displayName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: g.display(22, weight: FontWeight.w600, color: dim)),
@@ -748,7 +780,7 @@ class _ChannelRow extends StatelessWidget {
                         children: [
                           if (p?.isPremiere ?? false) ...[const NewTag(size: 18), const SizedBox(width: 8)],
                           Expanded(
-                            child: Text(
+                            child: ServerText(
                               p == null ? tr.noProgramming : (p.isMusicHour ? musicHourLine(p, now) : p.title),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -774,7 +806,7 @@ class _ChannelRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: g.body(22, weight: FontWeight.w700, color: focused ? g.onFocus : g.accent))
                       else if (on?.next case final next?)
-                        Text('${formatTime(next.start)}  ${next.title}',
+                        ServerText('${formatTime(next.start)}  ${next.title}',
                             maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(22, color: dim)),
                     ],
                   ),
@@ -809,7 +841,7 @@ class ChannelScheduleSheet extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(layout.gutter, 28, layout.gutter, 20),
+          padding: EdgeInsetsDirectional.fromSTEB(layout.gutter, 28, layout.gutter, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -819,7 +851,7 @@ class ChannelScheduleSheet extends StatelessWidget {
                   ChannelLogo(icon: channel.icon, size: 48, width: 84, fallbackText: channel.displayName),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: Text('${channel.number}  ${channel.displayName.toUpperCase()}',
+                    child: ServerText('${channel.number}  ${channel.displayName.toUpperCase()}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: g.display(30, weight: FontWeight.w800, color: g.accent)),
@@ -845,8 +877,13 @@ class ChannelScheduleSheet extends StatelessWidget {
                         shrinkWrap: true,
                         children: [
                           for (final p in programs)
-                            Container(
+                            // A program's card opens from its row (on-demand D3).
+                            TvFocusable(
+                              key: ValueKey('sheet:${p.start.toIso8601String()}'),
+                              onPressed: () => Navigator.pop(context, p),
+                              builder: (context, focused) => Container(
                               margin: const EdgeInsets.symmetric(vertical: 4),
+                              foregroundDecoration: focused ? BoxDecoration(border: Border.all(color: g.focus, width: 3)) : null,
                               // Each program in its server's colour (guide-server-colors).
                               padding: EdgeInsets.symmetric(vertical: 6, horizontal: app.guideColorsOn ? 8 : 0),
                               color: app.colorOf(channel, p)?.cell,
@@ -866,18 +903,18 @@ class ChannelScheduleSheet extends StatelessWidget {
                                           children: [
                                             if (p.isPremiere) ...[const NewTag(size: 18), const SizedBox(width: 8)],
                                             Expanded(
-                                              child: Text(p.title,
+                                              child: ServerText(p.title,
                                                   maxLines: 2,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: g.display(28, weight: FontWeight.w700)),
                                             ),
                                           ],
                                         ),
-                                        Text(
+                                        ServerText(
                                           [
                                             if (p.displayBlockTitle != null) p.displayBlockTitle!.toUpperCase(),
                                             p.isMusicHour ? tr.music : p.subtitle,
-                                          ].join('  ·  '),
+                                          ].joinShown('  ·  '),
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                           style: g.body(22, color: g.textDim),
@@ -887,6 +924,7 @@ class ChannelScheduleSheet extends StatelessWidget {
                                   ),
                                 ],
                               ),
+                            ),
                             ),
                         ],
                       ),

@@ -18,12 +18,13 @@ import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
 import '../l10n/generated_names.dart';
+import 'widgets/server_text.dart';
 
 String _clock(int minute) => formatClockMinute(minute);
 
 /// "8:00 PM · Every day · On"
 String describePremieres(PremiereSettings p) =>
-    [_clock(p.startMinute), describeDays(p.days), p.enabled ? tr.onLabel2 : tr.off].join('  ·  ');
+    [_clock(p.startMinute), describeDays(p.days), p.enabled ? tr.onLabel2 : tr.off].joinShown('  ·  ');
 
 /// When [b] next starts (or the airing in progress), within about a year.
 DateTime? nextAiring(ProgramBlock b, DateTime now) {
@@ -60,7 +61,7 @@ class BlocksScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(120, 40, 120, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 40, 120, 40)),
           children: [
             Text(
               tr.blocksTakeOver,
@@ -200,7 +201,7 @@ class _BlockRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(displayBlockTitle(block.title),
+                  ServerText(displayBlockTitle(block.title),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: g.display(38,
@@ -210,7 +211,7 @@ class _BlockRow extends StatelessWidget {
                       if (block.generated != null) fromTheLineupLabel,
                       describeBlock(block),
                       if (ch != null && ch.displayName != block.title) ch.displayName,
-                    ].join('  ·  '),
+                    ].joinShown('  ·  '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: g.body(24, color: g.textDim),
@@ -328,7 +329,7 @@ class _BlockEditorScreenState extends State<BlockEditorScreen> {
       onBack: () => Navigator.of(context).pop(),
       // Upright, what the block will air comes first.
       child: AdaptiveColumns(
-                mainPadding: const EdgeInsets.fromLTRB(100, 32, 40, 40),
+                mainPadding: const EdgeInsetsDirectional.fromSTEB(100, 32, 40, 40),
                 sideWidth: 640,
                 sideFirst: true,
                 side: _summary(context, app, channel, playlist, preview),
@@ -342,7 +343,7 @@ class _BlockEditorScreenState extends State<BlockEditorScreen> {
                   ),
                   _section(g, tr.channel),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: TvButton(
                       label: _newChannel
                           ? tr.aNewChannelJust
@@ -546,7 +547,7 @@ class _BlockEditorScreenState extends State<BlockEditorScreen> {
     final title = _title.text.trim();
     final portrait = ScreenLayout.of(context).isPortrait;
     return Container(
-      margin: portrait ? EdgeInsets.zero : const EdgeInsets.fromLTRB(0, 32, 80, 40),
+      margin: portrait ? EdgeInsets.zero : const EdgeInsetsDirectional.fromSTEB(0, 32, 80, 40),
       padding: EdgeInsets.all(portrait ? 28 : 36),
       decoration: BoxDecoration(
         color: g.panel,
@@ -593,12 +594,12 @@ class _BlockEditorScreenState extends State<BlockEditorScreen> {
                   ? [
                       tr.countSlots(_draft.lineup.length),
                       tr.shows(shows.length),
-                    ].join(' · ')
+                    ].joinShown(' · ')
                   : [
                       if (shows.isNotEmpty) tr.shows(shows.length),
                       if (movies > 0) tr.movies2(movies),
                       tr.inAll(formatMinutes(runtime)),
-                    ].join(' · '),
+                    ].joinShown(' · '),
               style: g.body(26),
             ),
             const SizedBox(height: 4),
@@ -606,7 +607,7 @@ class _BlockEditorScreenState extends State<BlockEditorScreen> {
               Text(_lineupFit(preview), style: g.body(22, color: g.textDim))
             else if (!_lineupMode)
               Text(
-                shows.take(6).join(tr.listSeparator) + (shows.length > 6 ? '…' : ''),
+                joinList(shows.take(6)) + (shows.length > 6 ? '…' : ''),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: g.body(22, color: g.textDim),
@@ -707,7 +708,7 @@ class _BlockEditorScreenState extends State<BlockEditorScreen> {
           ),
         ),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: TvButton(
           label: slots.isEmpty ? tr.addAShow2 : tr.addAnotherShow,
           icon: Icons.add,
@@ -862,7 +863,7 @@ class _PremiereEditorScreenState extends State<PremiereEditorScreen> {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             Text(
               tr.episodesAddedTo,
@@ -870,7 +871,7 @@ class _PremiereEditorScreenState extends State<PremiereEditorScreen> {
             ),
             _BlockEditorScreenState._section(g, tr.onTheAir),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvToggle(
                 label: _draft.enabled ? tr.premieresAreOn : tr.premieresAreOff,
                 on: _draft.enabled,
@@ -1057,7 +1058,7 @@ class _LineupRow extends StatelessWidget {
         children: [
           SizedBox(width: 48, child: Text('$number', style: g.display(32, weight: FontWeight.w800, color: g.accent))),
           Expanded(
-            child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(30, weight: FontWeight.w600)),
+            child: ServerText(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(30, weight: FontWeight.w600)),
           ),
           TvButton(label: '−', focusNode: focus.fewer, onPressed: onFewer),
           SizedBox(
@@ -1079,7 +1080,7 @@ class _LineupRow extends StatelessWidget {
 
   /// Upright: the show on a line of its own, its buttons wrapping below.
   Widget _portrait(GuideTheme g) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 20, 16),
         decoration: BoxDecoration(color: g.cell, borderRadius: BorderRadius.circular(g.radius)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1088,7 +1089,7 @@ class _LineupRow extends StatelessWidget {
               children: [
                 SizedBox(width: 48, child: Text('$number', style: g.display(32, weight: FontWeight.w800, color: g.accent))),
                 Expanded(
-                  child: Text(name,
+                  child: ServerText(name,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(30, weight: FontWeight.w600)),
                 ),
               ],
@@ -1132,7 +1133,7 @@ class _PreviewRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(program.title,
+                ServerText(program.title,
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(24, weight: FontWeight.w600)),
                 Text(program.subtitle,
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(20, color: g.textDim)),
@@ -1163,7 +1164,7 @@ class _ShowPickerScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(120, 32, 120, 32)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 32, 120, 32)),
           children: [
             for (final (i, s) in series.indexed)
               Padding(
@@ -1183,7 +1184,7 @@ class _ShowPickerScreen extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(s.year == null ? s.name : '${s.name} (${s.year})',
+                          child: ServerText(s.year == null ? s.name : '${s.name} (${s.year})',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: g.display(30, weight: FontWeight.w600)),
@@ -1224,10 +1225,10 @@ class _ChannelPickerScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(120, 32, 120, 32)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 32, 120, 32)),
           children: [
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvButton(
                 label: tr.aNewChannelJust,
                 icon: Icons.add,
@@ -1264,7 +1265,7 @@ class _ChannelPickerScreen extends StatelessWidget {
                         ChannelLogo(icon: ch.icon, size: 56, width: 90, fallbackText: ch.displayName),
                         const SizedBox(width: 18),
                         Expanded(
-                          child: Text(ch.displayName,
+                          child: ServerText(ch.displayName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: g.display(30, weight: FontWeight.w600)),

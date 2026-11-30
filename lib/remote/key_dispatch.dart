@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 
 /// Remote buttons and the keys they stand for. Each one is what the same
 /// button on a keyboard or air mouse sends, so every screen already knows
-/// what to do with it.
+/// what to do with it. The arrows are physical in every language: the TV
+/// side decides what Left means (arabic-language D4).
 const remoteKeys = <String, (LogicalKeyboardKey, PhysicalKeyboardKey)>{
   'up': (LogicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowUp),
   'down': (LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown),

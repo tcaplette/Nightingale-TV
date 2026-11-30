@@ -294,7 +294,7 @@ class _RetroLookScreenState extends State<RetroLookScreen> {
       Text(tr.thisDevice, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
       const SizedBox(height: 14),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: TvToggle(
           label: RetroLookScreen.switchLabel,
           on: device.on,
@@ -319,7 +319,7 @@ class _RetroLookScreenState extends State<RetroLookScreen> {
         builder: (context, _) {
           final list = FocusTraversalGroup(
             child: ListView(
-              padding: layout.pagePadding(const EdgeInsets.fromLTRB(100, 32, 40, 40)),
+              padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 40, 40)),
               children: _controls(app),
             ),
           );
@@ -338,7 +338,7 @@ class _RetroLookScreenState extends State<RetroLookScreen> {
             children: [
               Expanded(child: list),
               Padding(
-                padding: const EdgeInsets.fromLTRB(0, 32, 80, 0),
+                padding: const EdgeInsetsDirectional.fromSTEB(0, 32, 80, 0),
                 child: ExcludeFocus(child: SizedBox(width: 800, height: 450, child: preview)),
               ),
             ],
@@ -378,8 +378,8 @@ class RetroPreview extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   const CustomPaint(painter: _TestPicturePainter()),
-                  Positioned(top: 60, right: 90, child: ChannelNumberOsd(text: '$channelNumber')),
-                  Positioned(left: 90, bottom: 70, child: _SamplePanel()),
+                  PositionedDirectional(top: 60, end: 90, child: ChannelNumberOsd(text: '$channelNumber')),
+                  PositionedDirectional(start: 90, bottom: 70, child: _SamplePanel()),
                 ],
               ),
             ),
@@ -397,7 +397,7 @@ class _SamplePanel extends StatelessWidget {
     final g = OverlayStyle.of(context);
     return Container(
       width: 560,
-      padding: const EdgeInsets.fromLTRB(28, 20, 28, 24),
+      padding: const EdgeInsetsDirectional.fromSTEB(28, 20, 28, 24),
       decoration: g.panel,
       child: Column(
         mainAxisSize: MainAxisSize.min,

@@ -23,6 +23,14 @@ Everything else is set up in the web admin at `http://<server>:8484`, from a com
 - **Jellyfin / Emby:** Live TV → Tuner devices → add HD Homerun with that address, then add the XMLTV URL as the guide.
 - **IPTV apps:** use the M3U and XMLTV URLs.
 
+## Watching in the browser
+
+The web admin's **Watch** page lists every channel of the profile, and the **Guide** has **Watch** on each channel and on the program on now. Channels play in the page (Chrome, Edge, Firefox, Safari, iPhone and iPad) with pause, skip, **Restart**, **Live**, captions and a channel strip, and no internet. The browser gets the channel's export stream remuxed as HLS, so it shares the stream with Plex and Jellyfin: one encode per channel, counted once in the **stream limit**. Going back in time starts a stream of that viewer's own, which counts too; when the limit is full the player stays live and says so. Each channel playing in a browser keeps about 60 MB of 2-second segments in `/config/cache/com.coffeehauslabs.nightingale_tv/hls/`, deleted when it stops and when the server starts. YouTube channels keep YouTube's own player, which needs the browser to reach youtube.com.
+
+### On demand
+
+The web admin's **On Demand** page plays a profile's shows and movies in the browser from any point, each viewer in a stream of their own (counted in the stream limit), and reports where they stopped to the media server under the profile's **Update watch status**. **Play on Live TV** queues a show or movie on the profile's **On Demand** export channel (999, or the first free number above it), which Plex, Jellyfin and IPTV apps tune like any other channel. Its queue and the position reached are kept per profile in `/config`.
+
 ## Settings
 
 | Variable | Default | |
@@ -61,6 +69,14 @@ Anyone can change their own password (Change password). Five wrong passwords in 
 **Forgotten admin password:** add `NTV_RESET_PASSWORD: "1"` to the compose file and restart. Every session ends and a new setup link is logged; open it, pick the admin account and set its new password. Other accounts and their passwords stay as they are. Remove the variable again afterwards.
 
 The **Backups** page shows when the server last backed up, and offers **Download a backup**, **Restore from a file** and, after a restore, a lineup reset or a removed profile, **Undo** with **Restore** and **Download**. The server keeps one automatic backup and one undo point, not a list: for history, back up `/config` with the volume. Backups made here hold the account names, roles and profiles, never passwords. Restored on a new server, each account that isn't there yet is added and shows **Needs a password** until an admin sets one; the admin who restored stays an admin. The TV app ignores the accounts.
+
+## Household sync
+
+The server can join the household's [Household sync](../README.md#household-sync), so profiles, channels and settings made in the web admin show up on the household's TVs, and the reverse. It uses your own backend only: a Supabase project set up with steps 1 to 5 of [SELF_HOSTING.md](../SELF_HOSTING.md#household-sync-on-your-own-backend).
+
+Web admin (admins only) → **Household sync** → **Use my own backend**: enter the **Project address** and the **Publishable key** (never the secret key) and choose **Check and use**. Then sign in with the email your TVs use and the code it receives. If the server already has profiles, choose **Use the household from your account** or **Replace it with this server's setup**; an undo point is saved first either way (**Backups** → **Undo**). The page then shows the last sync, **Sync now**, **Devices**, **Backend**, **Sign out** and **Delete household data**.
+
+**What stays on the server:** its accounts and their passwords, which profiles each user is assigned, Live TV export, and every server and share sign-in. A profile that arrives from a TV asks to sign in to its servers once in the web admin. The sync sign-in is kept in `/config`, outside backups. The server stays connected to the backend while it runs, so it needs internet access to sync; everything else keeps working without it.
 
 ## Updating
 

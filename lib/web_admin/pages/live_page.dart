@@ -5,6 +5,7 @@ import '../api_client.dart';
 import '../app.dart';
 import '../widgets/common.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// Live TV sources: the server's Live TV, M3U playlists with XMLTV guides
 /// by URL or uploaded file; refresh, edit, remove, choose channels.
@@ -203,6 +204,8 @@ class _M3uDialogState extends State<_M3uDialog> {
             if (widget.editing != null)
               TextField(controller: _name, decoration: InputDecoration(labelText: tr.name)),
             TextField(
+              // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               controller: _playlist,
               enabled: _playlistUpload == null,
               keyboardType: TextInputType.url,
@@ -231,6 +234,8 @@ class _M3uDialogState extends State<_M3uDialog> {
             ]),
             const SizedBox(height: 8),
             TextField(
+              // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               controller: _guide,
               enabled: _guideUpload == null,
               keyboardType: TextInputType.url,
@@ -296,7 +301,7 @@ class _LiveChannelsPageState extends State<LiveChannelsPage> {
           return Column(children: [
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 16),
                 itemCount: shown.length + 2,
                 itemBuilder: (context, i) {
                   if (i == 0) {
@@ -318,8 +323,8 @@ class _LiveChannelsPageState extends State<LiveChannelsPage> {
                   final key = c['key'] as String;
                   return CheckboxListTile(
                     value: chosen.contains(key),
-                    title: Text('${c['number'] == null ? '' : '${c['number']}  '}${c['name']}'),
-                    subtitle: Text([if (c['group'] != null) c['group'], if (c['hasGuide'] != true) tr.noGuide].join(' · ')),
+                    title: ServerText('${c['number'] == null ? '' : '${c['number']}  '}${c['name']}'),
+                    subtitle: Text([if (c['group'] != null) c['group'], if (c['hasGuide'] != true) tr.noGuide].joinShown(' · ')),
                     onChanged: (on) => setState(() => on == true ? chosen.add(key) : chosen.remove(key)),
                   );
                 },

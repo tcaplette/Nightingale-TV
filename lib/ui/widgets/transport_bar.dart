@@ -16,6 +16,30 @@ import '../../l10n/tr.dart';
 /// A phone or tablet: the canvas is scaled down, and fingers need room.
 bool get _touchSized => PlatformInfo.isAndroid && !PlatformInfo.isTelevision;
 
+/// Media transport stays left to right in every language, as Material, Apple
+/// and YouTube keep it (arabic-language D3): rewind on the left, the seek bar
+/// filling rightward. [child] is laid out left to right; its text still reads
+/// in the interface's direction through [_InterfaceDirection].
+Widget _leftToRight(BuildContext context, Widget child) => _InterfaceDirection(
+      // Nested (the options inside the bar): the interface's, not the bar's.
+      direction: _InterfaceDirection.of(context),
+      // physical: media transport stays left to right (arabic-language D3)
+      child: Directionality(textDirection: TextDirection.ltr, child: child),
+    );
+
+/// The interface's own direction, inside the left-to-right transport.
+class _InterfaceDirection extends InheritedWidget {
+  const _InterfaceDirection({required this.direction, required super.child});
+
+  final TextDirection direction;
+
+  static TextDirection of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InterfaceDirection>()?.direction ?? Directionality.of(context);
+
+  @override
+  bool updateShouldNotify(_InterfaceDirection oldWidget) => direction != oldWidget.direction;
+}
+
 /// What's highlighted in the [TransportBar], left to right after the seek
 /// bar. The D-pad stops only on [dpadStops]; the pointer can highlight any.
 enum TransportFocus {
@@ -33,8 +57,9 @@ enum TransportFocus {
 
   /// The D-pad stop Left ([forward] false) or Right moves to from here,
   /// stopping at the ends; [skipQuality] when Quality can't be pressed.
-  TransportFocus step({required bool forward, bool skipQuality = false}) {
-    final stops = [for (final s in dpadStops) if (!(skipQuality && s == quality)) s];
+  /// [skipLive]: on demand, where there's no live point.
+  TransportFocus step({required bool forward, bool skipQuality = false, bool skipLive = false}) {
+    final stops = [for (final s in dpadStops) if (!(skipQuality && s == quality) && !(skipLive && s == live)) s];
     if (forward) return stops.firstWhere((s) => s.index > index, orElse: () => stops.last);
     return stops.lastWhere((s) => s.index < index, orElse: () => stops.first);
   }
@@ -121,7 +146,7 @@ class _TransportBarState extends State<TransportBar> {
     final transport = Transport(tuner, widget.party);
     final compact = widget.compact;
     final line = tuner.timeline;
-    final atLive = !tuner.paused && line.to.difference(line.position) < const Duration(seconds: 1);
+    final atLive = !tuner.onDemand && !tuner.paused && line.to.difference(line.position) < const Duration(seconds: 1);
     final start = line.programStart;
     final buttons = Row(
       mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
@@ -155,7 +180,8 @@ class _TransportBarState extends State<TransportBar> {
             focused: widget.focused == TransportFocus.forward30,
             onHover: _hover(TransportFocus.forward30),
             onPressed: () => _used(() => transport.skip(const Duration(seconds: 30)))),
-        _TransportButton(
+        // On demand there's no live point (on-demand).
+        if (!tuner.onDemand) _TransportButton(
             label: tr.live2,
             icon: Icons.circle,
             word: tr.live,
@@ -167,15 +193,18 @@ class _TransportBarState extends State<TransportBar> {
       ],
     );
     final size = compact ? 24.0 : 26.0;
+    final ui = _InterfaceDirection.of(context);
     final elapsed = Text(start == null ? '' : formatClockSpan(line.position.difference(start)),
         style: g.body(size, color: g.textDim));
     // The now panel says "behind" in portrait, where this row is narrow.
     final left = atLive
-        ? Text(tr.live, style: g.display(size, weight: FontWeight.w800, color: g.accent))
+        ? Text(tr.live, textDirection: ui, style: g.display(size, weight: FontWeight.w800, color: g.accent))
         : Text(
-            compact
+            // On demand: the time left in the item.
+            compact || tuner.onDemand
                 ? '-${formatClockSpan(line.to.difference(line.position))}'
                 : formatBehind(line.to.difference(line.position)),
+            textDirection: ui,
             style: g.body(size, color: g.textDim));
     final seek = _SeekBar(
       line: line,
@@ -183,8 +212,8 @@ class _TransportBarState extends State<TransportBar> {
       onSeek: (t) => _used(() => transport.seekTo(t)),
     );
     if (compact) {
-      return Container(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+      return _leftToRight(context, Container(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),  // physical: the transport bar stays left to right (arabic-language D3)
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
@@ -199,7 +228,7 @@ class _TransportBarState extends State<TransportBar> {
             const SizedBox(height: 8),
             // The Full screen button is beside it.
             Padding(
-              padding: const EdgeInsets.only(right: 270),
+              padding: const EdgeInsets.only(right: 270),  // physical: the transport bar stays left to right (arabic-language D3)
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [seek, Row(children: [elapsed, const Spacer(), left])],
@@ -207,14 +236,14 @@ class _TransportBarState extends State<TransportBar> {
             ),
           ],
         ),
-      );
+      ));
     }
-    return GestureDetector(
+    return _leftToRight(context, GestureDetector(
       behavior: HitTestBehavior.opaque,
       // A tap on the bar isn't a tap on the picture.
       onTap: widget.onInteract,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(90, 90, 90, 36),
+        padding: const EdgeInsets.fromLTRB(90, 90, 90, 36),  // physical: the transport bar stays left to right (arabic-language D3)
         // One overlay on a scrim, as video apps have it: the picture stays in
         // view around it.
         decoration: const BoxDecoration(
@@ -229,8 +258,8 @@ class _TransportBarState extends State<TransportBar> {
           children: [
             // The time of day, above the seek bar's right end.
             Align(
-              alignment: Alignment.centerRight,
-              child: Text(formatTime(DateTime.now()), style: g.display(32, weight: FontWeight.w700)),
+              alignment: Alignment.centerRight,  // physical: the transport bar stays left to right (arabic-language D3)
+              child: Text(formatTime(tuner.wallNow()), textDirection: ui, style: g.display(32, weight: FontWeight.w700)),
             ),
             Row(
               children: [
@@ -252,6 +281,7 @@ class _TransportBarState extends State<TransportBar> {
                 LayoutId(
                   id: _RowPart.title,
                   child: Text(tuner.program?.title ?? '',
+                      textDirection: textDirectionFor(tuner.program?.title ?? ''),
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(36, weight: FontWeight.w800)),
                 ),
                 LayoutId(id: _RowPart.transport, child: buttons),
@@ -280,7 +310,7 @@ class _TransportBarState extends State<TransportBar> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -341,7 +371,7 @@ class _SeekBar extends StatelessWidget {
           child: SizedBox(
             height: _touchSized ? 100 : 40,
             child: Stack(
-              alignment: Alignment.centerLeft,
+              alignment: Alignment.centerLeft,  // physical: the seek bar fills left to right in every language (arabic-language D3)
               clipBehavior: Clip.none,
               children: [
                 Container(
@@ -354,7 +384,7 @@ class _SeekBar extends StatelessWidget {
                   decoration: BoxDecoration(color: g.accent, borderRadius: BorderRadius.circular(6)),
                 ),
                 if (line.programStart case final start?)
-                  Positioned(
+                  Positioned(  // physical: the seek bar fills left to right in every language (arabic-language D3)
                     left: fraction(start) * width - 2,
                     child: Container(key: const ValueKey('transport-program-start'), width: 4, height: 28, color: g.textDim),
                   ),
@@ -471,7 +501,9 @@ class _TransportButtonState extends State<_TransportButton> {
                   Icon(widget.icon, size: widget.iconSize ?? (widget.word == null ? (widget.compact ? 42 : 48) : (widget.compact ? 16 : 20)), color: widget.iconColor ?? (on ? g.onAccent : Colors.white)),
                   if (widget.word case final word?) ...[
                     SizedBox(width: widget.compact ? 4 : 8),
-                    Text(word, style: g.display(widget.compact ? 24 : 30, weight: FontWeight.w800, color: on ? g.onAccent : Colors.white)),
+                    Text(word,
+                        textDirection: _InterfaceDirection.of(context),
+                        style: g.display(widget.compact ? 24 : 30, weight: FontWeight.w800, color: on ? g.onAccent : Colors.white)),
                   ],
                 ],
               ),
@@ -502,7 +534,8 @@ class PlayerOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final word = qualityButtonValue(tuner);
-    return Row(
+    // Captions then Quality, left to right as on the bar, wherever it shows.
+    return _leftToRight(context, Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         _TransportButton(
@@ -525,7 +558,7 @@ class PlayerOptions extends StatelessWidget {
           onPressed: onQuality,
         ),
       ],
-    );
+    ));
   }
 }
 

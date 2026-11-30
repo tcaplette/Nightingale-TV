@@ -30,6 +30,10 @@ import 'widgets/keep_focus_on_top.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/share_avatar.dart';
 import 'widgets/tv_focus.dart';
+import 'widgets/server_text.dart';
+import 'logical_keys.dart';
+import 'widgets/directional_icons.dart';
+import 'widgets/email_code_steps.dart';
 
 part 'share_channels_screen.dart';
 part 'watch_party_ui.dart';
@@ -63,10 +67,10 @@ class _SharingScreenState extends State<SharingScreen> {
   /// Shown under the current step.
   String? _error;
 
-  SignInAttempt? _attempt;
-  Timer? _ticker;
-  final _email = TextEditingController();
-  final _code = TextEditingController();
+  /// The email and code steps (shared with Household sync).
+  late final _signIn = EmailCodeAttempt(onTick: () {
+    if (mounted) setState(() {});
+  });
 
   ShareProfile? _me;
   FriendInvite? _invite;
@@ -113,9 +117,7 @@ class _SharingScreenState extends State<SharingScreen> {
   void dispose() {
     SharingScreen._open--;
     _service.pendingCode.removeListener(_pendingChanged);
-    _ticker?.cancel();
-    _email.dispose();
-    _code.dispose();
+    _signIn.dispose();
     _enterCodeFocus.dispose();
     _firstShareFocus.dispose();
     _shareChannelsFocus.dispose();
@@ -288,9 +290,9 @@ class _SharingScreenState extends State<SharingScreen> {
 
   Future<void> _sendCode() async {
     if (_busy) return;
-    final email = _email.text.trim();
-    if (!SignInAttempt.looksLikeEmail(email)) {
-      setState(() => _error = tr.sharingNotAnEmail);
+    final email = _signIn.typedEmail;
+    if (_signIn.emailProblem() case final problem?) {
+      setState(() => _error = problem);
       return;
     }
     await _run(() async {
@@ -302,33 +304,26 @@ class _SharingScreenState extends State<SharingScreen> {
         return;
       }
       if (!mounted) return;
-      _code.clear();
       setState(() {
-        _attempt = (_attempt?.email == email ? _attempt : SignInAttempt(email))!..sent();
+        _signIn.sent();
         _step = _Step.code;
-      });
-      _ticker?.cancel();
-      _ticker = Timer.periodic(const Duration(seconds: 1), (t) {
-        if (!mounted || (_attempt?.canResend ?? true)) t.cancel();
-        if (mounted) setState(() {});
       });
     });
   }
 
   Future<void> _verify() async {
     if (_busy) return;
-    final attempt = _attempt!;
+    final attempt = _signIn.attempt!;
     if (attempt.needsNewCode) return;
-    final code = _code.text.replaceAll(RegExp(r'\s'), '');
+    final code = _signIn.typedCode;
     await _run(() async {
-      final ok = RegExp(r'^\d{6}$').hasMatch(code) && await _client!.verifyCode(attempt.email, code);
+      final ok = code != null && await _client!.verifyCode(attempt.email, code);
       if (!mounted) return;
       if (!ok) {
-        final check = attempt.wrongCode();
-        setState(() => _error = check == CodeCheck.newCodeNeeded ? tr.sharingTooManyWrong : tr.sharingWrongCode);
+        setState(() => _error = _signIn.wrongCode());
         return;
       }
-      _ticker?.cancel();
+      _signIn.signedIn();
     });
     if (mounted && _client?.linked.value == true && _step == _Step.code) await _loadLinked();
   }
@@ -576,10 +571,8 @@ class _SharingScreenState extends State<SharingScreen> {
         _me = null;
         _invite = null;
         _friends = null;
-        _attempt = null;
         _error = null;
-        _email.clear();
-        _code.clear();
+        _signIn.reset();
       });
 
   // ---- Layout -----------------------------------------------------------------
@@ -597,7 +590,7 @@ class _SharingScreenState extends State<SharingScreen> {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: layout.pagePadding(const EdgeInsets.fromLTRB(120, 40, 120, 48)),
+          padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 40, 120, 48)),
           children: [
             if (_unavailable) ...[
               _Note(tr.sharingUnavailable, error: true),
@@ -657,63 +650,18 @@ class _SharingScreenState extends State<SharingScreen> {
     ];
   }
 
-  List<Widget> _emailStep() {
-    final g = context.guide;
-    return [
-      Text(tr.sharingEmailPrompt, style: g.body(30)),
-      const SizedBox(height: 24),
-      TvTextField(
-        controller: _email,
-        label: tr.sharingEmailLabel,
-        keyboardType: TextInputType.emailAddress,
-        autofocus: true,
-        onSubmitted: (_) => _sendCode(),
-      ),
-      if (_error != null) ...[const SizedBox(height: 16), _Note(_error!, error: true)],
-      const SizedBox(height: 28),
-      ButtonRow(children: [
-        TvButton(label: tr.sharingSendCode, icon: Icons.send, onPressed: _sendCode),
-        TvButton(label: tr.cancel, onPressed: _reset),
-      ]),
-    ];
-  }
+  List<Widget> _emailStep() =>
+      emailCodeEmailStep(context, _signIn, error: _error, onSend: _sendCode, onCancel: _reset);
 
-  List<Widget> _codeStep() {
-    final g = context.guide;
-    final attempt = _attempt!;
-    final wait = attempt.resendIn.inSeconds;
-    return [
-      Text(tr.sharingCodeSent(attempt.email), style: g.body(30)),
-      const SizedBox(height: 24),
-      if (!attempt.needsNewCode)
-        TvTextField(
-          controller: _code,
-          label: tr.sharingCodeLabel,
-          keyboardType: TextInputType.number,
-          autofocus: true,
-          onSubmitted: (_) => _verify(),
-        ),
-      if (_error != null) ...[const SizedBox(height: 16), _Note(_error!, error: true)],
-      const SizedBox(height: 28),
-      ButtonRow(children: [
-        if (!attempt.needsNewCode) TvButton(label: tr.signIn, icon: Icons.login, onPressed: _verify),
-        TvButton(
-          label: attempt.canResend ? tr.sharingSendNewCode : tr.sharingSendNewCodeIn(wait),
-          icon: Icons.refresh,
-          autofocus: attempt.needsNewCode,
-          onPressed: attempt.canResend ? _sendCode : null,
-        ),
-        TvButton(
-            label: tr.sharingOtherEmail,
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                      _step = _Step.email;
-                      _error = null;
-                    })),
-      ]),
-    ];
-  }
+  List<Widget> _codeStep() => emailCodeCodeStep(context, _signIn,
+      error: _error,
+      busy: _busy,
+      onVerify: _verify,
+      onSend: _sendCode,
+      onOtherEmail: () => setState(() {
+            _step = _Step.email;
+            _error = null;
+          }));
 
   /// Show what I'm watching? Friends is focused first.
   List<Widget> _presenceStep() {
@@ -771,7 +719,7 @@ class _SharingScreenState extends State<SharingScreen> {
         const SizedBox(width: 32),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(me.name, style: g.display(44, weight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ServerText(me.name, style: g.display(44, weight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
             Text('@${me.handle}', style: g.body(30, color: g.accent)),
             if (me.station.isNotEmpty) Text(tr.sharingStation(me.station), style: g.body(26, color: g.textDim)),
           ]),
@@ -847,7 +795,7 @@ class _SharingScreenState extends State<SharingScreen> {
       ],
       const SizedBox(height: 56),
       ButtonRow(children: [
-        TvButton(label: tr.signOut, icon: Icons.logout, onPressed: _signOut),
+        TvButton(label: tr.signOut, icon: DirectionalIcons.logout, onPressed: _signOut),
         TvButton(label: tr.sharingDeleteAccount, icon: Icons.delete_forever, danger: true, onPressed: _deleteAccount),
       ]),
     ];
@@ -879,7 +827,7 @@ extension on _SharingScreenState {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(o.channel == null ? o.share.name : '${o.channel!.number}  ${o.channel!.displayName}',
+                ServerText(o.channel == null ? o.share.name : '${o.channel!.number}  ${o.channel!.displayName}',
                     style: g.display(30, weight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
                 if (o.receivers.isNotEmpty)
                   Text(tr.sharingWith(joinNames([for (final r in o.receivers) r.name])), style: g.body(24, color: g.textDim)),
@@ -947,12 +895,12 @@ class _ShareCard extends StatelessWidget {
               const SizedBox(width: 12),
             ],
             Expanded(
-              child: Text(s.name,
+              child: ServerText(s.name,
                   style: g.display(32, weight: FontWeight.w800), maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ]),
           if (from != null)
-            Text(['${from.name}  @${from.handle}', if (station.isNotEmpty) station].join(' · '),
+            ServerText(['${from.name}  @${from.handle}', if (station.isNotEmpty) station].join(' · '),
                 style: g.body(24, color: g.textDim)),
           if (status != null)
             Text(status, style: g.body(26, weight: FontWeight.w600, color: canAdd ? g.accent : g.nowLine)),
@@ -1030,9 +978,11 @@ class _InviteCard extends StatelessWidget {
     final link = InviteCode.link(invite.code, host: host);
     final portrait = ScreenLayout.of(context).isPortrait;
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(InviteCode.display(invite.code), style: g.display(80, weight: FontWeight.w800, color: g.accent)),
+      // physical: a code reads left to right in every language (arabic-language D6)
+      Text(InviteCode.display(invite.code), textDirection: TextDirection.ltr, style: g.display(80, weight: FontWeight.w800, color: g.accent)),
       const SizedBox(height: 8),
-      Text(link, style: g.body(28)),
+      // physical: an address reads left to right in every language (arabic-language D6)
+      Text(link, textDirection: TextDirection.ltr, style: g.body(28)),
       const SizedBox(height: 12),
       Text(help ?? tr.sharingCodeHelp, style: g.body(24, color: g.textDim)),
     ]);
@@ -1211,7 +1161,7 @@ class _ProfileFormState extends State<_ProfileForm> {
       TvTextField(controller: _name, label: tr.sharingNameLabel, autofocus: widget.initial == null),
       if (_nameError != null) ...[const SizedBox(height: 8), _Note(_nameError!, error: true)],
       const SizedBox(height: 20),
-      TvTextField(controller: _handle, label: tr.sharingHandleLabel, hint: tr.sharingHandleRules),
+      TvTextField(controller: _handle, label: tr.sharingHandleLabel, hint: tr.sharingHandleRules, leftToRight: true),
       if (handleError != null) ...[const SizedBox(height: 8), _Note(handleError, error: true)],
       const SizedBox(height: 20),
       TvTextField(controller: _station, label: tr.sharingStationLabel),
@@ -1420,6 +1370,7 @@ class _CodeDialogState extends State<_CodeDialog> {
           const SizedBox(height: 24),
           TvTextField(
             controller: _code,
+            leftToRight: true,
             label: tr.sharingCodeFieldLabel,
             hint: InviteCode.display('AB3K9Q'),
             autofocus: true,

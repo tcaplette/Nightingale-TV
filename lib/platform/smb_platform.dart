@@ -32,6 +32,16 @@ abstract final class SmbPlatform {
     }
   }
 
+  /// The active network's default IPv4 gateways.
+  static Future<List<String>> gateways() async {
+    try {
+      return (await _channel.invokeListMethod<String>('gateways')) ?? const [];
+    } on Object catch (e) {
+      debugPrint('Gateways: $e');
+      return const [];
+    }
+  }
+
   /// The broadcast address of each network the device is on.
   static Future<List<String>> broadcastAddresses() async {
     try {

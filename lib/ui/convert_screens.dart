@@ -10,6 +10,7 @@ import 'channel_groups_screen.dart' show askName;
 import 'menu_screen.dart' show showMessage;
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
+import 'widgets/server_text.dart';
 
 /// Menu → Convert for other TVs, on the Linux app (smb-conversion D9):
 /// on or off, the pairing code, and the paired TVs.
@@ -29,12 +30,12 @@ class ConvertForOthersScreen extends StatelessWidget {
         onBack: () => Navigator.of(context).pop(),
         child: FocusTraversalGroup(
           child: ListView(
-            padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+            padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
             children: [
               Text(tr.convertForOthersHelp, style: g.body(24, color: g.textDim)),
               const SizedBox(height: 20),
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: TvToggle(label: tr.convertForOthers, on: helper.on, autofocus: true, onPressed: () => helper.setOn(!helper.on)),
               ),
               if (helper.code case final code? when helper.on) ...[
@@ -49,7 +50,7 @@ class ConvertForOthersScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Row(children: [
-                    Expanded(child: Text(p.name, style: g.body(28))),
+                    Expanded(child: ServerText(p.name, style: g.body(28))),
                     TvButton(label: tr.remove, icon: Icons.delete, danger: true, onPressed: () => helper.removePairing(p.id)),
                   ]),
                 ),
@@ -157,7 +158,7 @@ class _ConvertHelpersScreenState extends State<ConvertHelpersScreen> {
         onBack: () => Navigator.of(context).pop(),
         child: FocusTraversalGroup(
           child: ListView(
-            padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+            padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
             children: [
               Text(tr.convertHelpersHelp, style: g.body(24, color: g.textDim)),
               const SizedBox(height: 20),
@@ -170,7 +171,7 @@ class _ConvertHelpersScreenState extends State<ConvertHelpersScreen> {
                 if (!_helpers.helpers.any((h) => h.id == f.id))
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: TvButton(label: '${tr.convertPair}: ${f.name}', icon: Icons.link, onPressed: () => _pair(f.url, f.name)),
+                    child: TvButton(label: tr.labelValue(tr.convertPair, f.name), icon: Icons.link, onPressed: () => _pair(f.url, f.name)),
                   ),
               const SizedBox(height: 28),
               for (final h in _helpers.helpers)
@@ -182,8 +183,9 @@ class _ConvertHelpersScreenState extends State<ConvertHelpersScreen> {
                       borderRadius: BorderRadius.circular(g.radius * 2),
                       border: Border.all(color: g.cellBorder, width: 2)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(h.name, style: g.display(36, weight: FontWeight.w800)),
-                    Text('${h.url.host}:${h.url.port}', style: g.body(22, color: g.textDim)),
+                    ServerText(h.name, style: g.display(36, weight: FontWeight.w800)),
+                    // physical: an address reads left to right in every language (arabic-language D6)
+                    Text('${h.url.host}:${h.url.port}', textDirection: TextDirection.ltr, style: g.body(22, color: g.textDim)),
                     if (_down.contains(h.id)) Text(tr.convertNotAnswering(h.name), style: g.body(22, color: g.nowLine)),
                     for (final share in _missing[h.id] ?? const <String>[])
                       Text(tr.convertAddShareOn(share, h.name), style: g.body(22, color: g.accent)),

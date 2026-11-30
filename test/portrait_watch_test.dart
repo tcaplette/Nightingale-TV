@@ -256,12 +256,14 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
     });
 
-    tvTest('Exit full screen with only a D-pad: Right, Up, Right, Right, OK (dpad-buttons)', pixel8, (tester, h) async {
+    tvTest('Exit full screen with only a D-pad: Right, Up, Right, Right, Right, OK (dpad-buttons)', pixel8, (tester, h) async {
       await FullScreen.instance.enter();
       await tester.pump(const Duration(seconds: 6));
+      // Guide, Menu, More of this show (on-demand D2), Exit full screen.
       for (final k in [
         LogicalKeyboardKey.arrowRight,
         LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowRight,
         LogicalKeyboardKey.arrowRight,
         LogicalKeyboardKey.arrowRight,
         LogicalKeyboardKey.select,

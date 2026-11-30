@@ -35,22 +35,31 @@ class Smb1Share implements SmbShare {
     }
   }
 
-  static Future<(Smb1Client, int)> _open(SmbAddress address, SmbCredentials credentials) async {
-    final client = await _signIn(address, credentials);
-    try {
-      return (client, await client.connectTree(address.share, guest: credentials.isGuest));
-    } on Object {
-      await client.close();
-      rethrow;
-    }
-  }
+  static Future<(Smb1Client, int)> _open(SmbAddress address, SmbCredentials credentials) => _asTryOf(credentials, () async {
+        final client = await _signIn(address, credentials);
+        try {
+          return (client, await client.connectTree(address.share, guest: credentials.isGuest));
+        } on Object {
+          await client.close();
+          rethrow;
+        }
+      });
 
-  static Future<List<SmbShareInfo>> listShares(SmbAddress address, SmbCredentials credentials) async {
-    final client = await _signIn(address, credentials);
+  static Future<List<SmbShareInfo>> listShares(SmbAddress address, SmbCredentials credentials) => _asTryOf(credentials, () async {
+        final client = await _signIn(address, credentials);
+        try {
+          return await client.listShares(guest: credentials.isGuest);
+        } finally {
+          await client.close();
+        }
+      });
+
+  /// Runs [task], a failure told it was [credentials]' try.
+  static Future<T> _asTryOf<T>(SmbCredentials credentials, Future<T> Function() task) async {
     try {
-      return await client.listShares(guest: credentials.isGuest);
-    } finally {
-      await client.close();
+      return await task();
+    } on SmbException catch (e) {
+      throw e.asTryOf(credentials);
     }
   }
 

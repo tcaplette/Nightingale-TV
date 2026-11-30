@@ -67,7 +67,7 @@ abstract final class PlatformInfo {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'dpadArrow') dpadArrows.value++;
       // Android's memory-trim levels (crash-visibility D5).
-      if (call.method == 'trimMemory' && call.arguments is String) onTrimMemory?.call(call.arguments as String);
+      if (call.method == 'trimMemory' && call.arguments is String) trimMemory(call.arguments as String);
     });
     try {
       final name = (await _channel.invokeMethod<String>('deviceName'))?.trim();
@@ -180,9 +180,20 @@ abstract final class PlatformInfo {
     }
   }
 
-  /// Hears Android's memory-trim levels ("RUNNING_LOW"), set by error
-  /// reporting.
-  static void Function(String level)? onTrimMemory;
+  /// Who hears Android's memory-trim levels ("RUNNING_LOW"): error
+  /// reporting's crumbs and the memory-pressure hold
+  /// (smb-probe-cache-memory D5).
+  static final _trimListeners = <void Function(String level)>[];
+
+  static void addTrimListener(void Function(String level) listener) => _trimListeners.add(listener);
+  static void removeTrimListener(void Function(String level) listener) => _trimListeners.remove(listener);
+
+  /// Hands a memory-trim level to every listener (from Android, or a test).
+  static void trimMemory(String level) {
+    for (final l in [..._trimListeners]) {
+      l(level);
+    }
+  }
 
   /// Android's `ActivityManager.MemoryInfo` (availMem, totalMem, threshold,
   /// lowMemory); null elsewhere or when it can't be read.
@@ -207,6 +218,28 @@ abstract final class PlatformInfo {
     }
   }
 
+  /// This boot's identity (boot-time-exit-filter D1): `android:` and the
+  /// boot count on Android, `linux:` and the kernel's boot id on Linux and
+  /// in server mode. It changes at every boot and never otherwise. Null when it can't
+  /// be read.
+  static Future<String?> bootId() async {
+    if (debugBootId case final fake?) return fake();
+    try {
+      if (isAndroid) return await _channel.invokeMethod<String>('bootId');
+      final id = (await File(_linuxBootIdFile).readAsString()).trim();
+      return id.isEmpty ? null : 'linux:$id';
+    } on Object catch (e) {
+      debugPrint('Boot id unavailable: $e');
+      return null;
+    }
+  }
+
+  /// Stands in for [bootId], in tests.
+  @visibleForTesting
+  static Future<String?> Function()? debugBootId;
+
+  static const _linuxBootIdFile = '/proc/sys/kernel/random/boot_id';
+
   /// This launch's session id, which Android writes as its clean-exit mark
   /// when the activity finishes (crash-visibility D2).
   static Future<void> setSessionId(String id) async {
@@ -226,5 +259,6 @@ abstract final class PlatformInfo {
     _television = null;
     _renderer = null;
     _androidSdk = null;
+    debugBootId = null;
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:ui' show TextDirection;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/l10n/tr.dart';
 
@@ -72,8 +74,9 @@ void main() {
     expect(localeOf('zh-Hans').toLanguageTag(), 'zh-Hans');
     expect(localeOf('zh-Hant').toLanguageTag(), 'zh-Hant');
     expect(localeOf('zh-Hant-HK').toLanguageTag(), 'zh-Hant-HK');
+    expect(localeOf('ar').toLanguageTag(), 'ar');
     expect([for (final l in supportedLanguages) intlLocaleOf(l)],
-        ['en', 'de', 'fr', 'es', 'pt', 'it', 'ja', 'zh', 'zh_TW', 'zh_HK']);
+        ['en', 'de', 'fr', 'es', 'pt', 'it', 'ja', 'zh', 'zh_TW', 'zh_HK', 'ar']);
   });
 
   test('each Chinese tag reads its own ARB file', () {
@@ -90,5 +93,71 @@ void main() {
     expect(joinNames(['Sam', 'Alex', 'Kim']), 'Sam, Alex and Kim');
     expect(joinNames(['Sam', 'Alex']), 'Sam and Alex');
     expect(runInLanguage('ja', () => joinNames(['サム', 'アレックス', 'キム'])), 'サム、アレックスとキム');
+  });
+
+  test('Arabic of any region is Arabic (arabic-language D1)', () {
+    for (final tag in ['ar', 'ar-EG', 'ar_SA', 'ar-MA', 'ar-Latn', 'AR_eg']) {
+      expect(supportedLanguage(tag), 'ar', reason: tag);
+    }
+    expect(languageFromHeader('ar-SA,ar;q=0.9,en;q=0.8'), 'ar');
+    expect(languageNativeNames['ar'], 'العربية');
+    expect(supportedLanguages.last, 'ar', reason: 'no earlier picker entry moves');
+    expect(stringsFor('ar').localeName, 'ar');
+  });
+
+  test('only Arabic is right to left', () {
+    expect([for (final l in supportedLanguages) if (isRtl(l)) l], ['ar']);
+    expect(textDirectionOf('ar'), TextDirection.rtl);
+    expect(textDirectionOf('en'), TextDirection.ltr);
+    expect(textDirectionOf('zh-Hant-HK'), TextDirection.ltr);
+  });
+
+  test('text that isn\'t ours goes by its first strong character', () {
+    expect(textDirectionFor('Star Wars: Episode IV!'), TextDirection.ltr);
+    expect(runInLanguage('ar', () => textDirectionFor('Star Wars: Episode IV!')), TextDirection.ltr);
+    expect(textDirectionFor('حرب النجوم'), TextDirection.rtl);
+    expect(textDirectionFor('24 ساعة'), TextDirection.rtl, reason: 'a number first is neutral');
+    expect(textDirectionFor('1984 (Remastered)'), TextDirection.ltr);
+    expect(textDirectionFor('«${'\u2068'}Lost${'\u2069'}»'), TextDirection.ltr);
+    // No strong character: the current language's direction.
+    expect(textDirectionFor('!?…'), TextDirection.ltr);
+    expect(runInLanguage('ar', () => textDirectionFor('!?…')), TextDirection.rtl);
+    expect(textDirectionFor(''), TextDirection.ltr);
+    expect(runInLanguage('ar', () => textDirectionFor('')), TextDirection.rtl);
+    expect(runInLanguage('ar', () => textDirectionFor('2024')), TextDirection.rtl);
+  });
+
+  test('pieces of a line keep their own direction in Arabic, and English is a plain join', () {
+    final parts = ['S2 · E6 · Chapter 12', '12:17 – 12:48 PM'];
+    expect(parts.joinShown('    '), parts.join('    '));
+    expect(runInLanguage('ja', () => parts.joinShown(' · ')), parts.join(' · '));
+    expect(runInLanguage('ar', () => ['Chapter 12', '12:17 – 12:48 م'].joinShown(' · ')),
+        '\u2068Chapter 12\u2069 · \u206812:17 – 12:48 م\u2069');
+    expect(runInLanguage('ar', () => <Object?>['Jellyfin', 7].joinShown(' · ')), '\u2068Jellyfin\u2069 · \u20687\u2069');
+  });
+
+  test('a list of names reads in the interface\'s order in Arabic, each name in its own direction', () {
+    expect(joinList(['Kids', 'Movies']), 'Kids, Movies');
+    expect(runInLanguage('ja', () => joinList(['キッズ', '映画'])), 'キッズ、映画');
+    expect(runInLanguage('ar', () => joinList(['Kids', 'Movies'])), '\u200F\u2068Kids\u2069، \u2068Movies\u2069');
+    expect(runInLanguage('ar', () => joinList(const [])), '');
+  });
+
+  test('the signed-in user is marked in every language', () {
+    for (final language in supportedLanguages) {
+      final label = runInLanguage(language, () => tr.nameYou('Sam'));
+      expect(label, contains('Sam'), reason: language);
+      expect(label, isNot('Sam'), reason: language);
+    }
+    expect(tr.nameYou('Sam'), 'Sam (you)');
+    expect(runInLanguage('ar', () => tr.nameYou('Sam')), '\u2068Sam\u2069 (أنت)');
+  });
+
+  test('a role beside a name, and two sentences, in each script\'s punctuation', () {
+    expect(tr.nameRole('Sam', tr.partyHost), 'Sam (Host)');
+    expect(runInLanguage('ja', () => tr.nameRole('Sam', 'ホスト')), 'Sam（ホスト）');
+    expect(runInLanguage('ar', () => tr.nameRole('Sam', 'المضيف')), '\u2068Sam\u2069 (\u2068المضيف\u2069)');
+    expect(tr.twoSentences('Sam and Alex', 'In sync'), 'Sam and Alex. In sync');
+    expect(runInLanguage('zh-Hans', () => tr.twoSentences('A', 'B')), 'A。B');
   });
 }

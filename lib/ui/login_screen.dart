@@ -11,6 +11,7 @@ import '../server/youtube/youtube_client_config.dart';
 import '../server/smb/smb_share.dart' show smbJoin;
 import '../theme/tv_theme.dart';
 import 'backup_screen.dart';
+import 'household_sync_screen.dart';
 import 'guide_color_screen.dart' show GuideColorList;
 import 'widgets/nightingale_mark.dart';
 import 'widgets/folder_map_row.dart';
@@ -18,6 +19,8 @@ import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import 'youtube_screens.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
+import 'widgets/directional_icons.dart';
 
 /// What the address step found: a client for the server, and its info.
 export '../server/sign_in_flow.dart' show IdentifiedServer;
@@ -210,13 +213,13 @@ class _LoginScreenState extends State<LoginScreen> {
           Expanded(
             flex: 5,
             child: _fitAboveKeyboard(Padding(
-              padding: const EdgeInsets.fromLTRB(120, 80, 60, 80),
+              padding: const EdgeInsetsDirectional.fromSTEB(120, 80, 60, 80),
               // Taller than its half of the screen (a long translation):
               // smaller, never cut.
               child: LayoutBuilder(
                 builder: (context, box) => FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: SizedBox(
                       width: box.maxWidth,
                       child: _s.stage == SignInStage.youtubeCode ? const YouTubeConsent() : _intro(g)),
@@ -227,7 +230,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Expanded(
             flex: 4,
             child: _fitAboveKeyboard(Padding(
-              padding: const EdgeInsets.fromLTRB(40, 80, 120, 80),
+              padding: const EdgeInsetsDirectional.fromSTEB(40, 80, 120, 80),
               child: _formColumn(g),
             )),
           ),
@@ -248,7 +251,7 @@ class _LoginScreenState extends State<LoginScreen> {
       // centres itself, which would carry a heading in the list away).
       child: FocusTraversalGroup(
         child: Padding(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)).copyWith(bottom: 0),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)).resolve(Directionality.of(context)).copyWith(bottom: 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(tr.guideColorTitle(app.sourceName(key) ?? ''), style: g.display(44)),
             const SizedBox(height: 8),
@@ -256,7 +259,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 20),
             Expanded(
               child: ListView(
-                padding: EdgeInsets.only(bottom: ScreenLayout.of(context).pagePadding(const EdgeInsets.only(bottom: 40)).bottom),
+                padding: EdgeInsets.only(bottom: ScreenLayout.of(context).pagePadding(const EdgeInsets.only(bottom: 40)).resolve(Directionality.of(context)).bottom),
                 children: [
                   GuideColorList(sourceKey: key, enabled: !_s.busy, onChosen: (name) => unawaited(_flow.chooseColor(name))),
                 ],
@@ -390,6 +393,8 @@ class _LoginScreenState extends State<LoginScreen> {
           fit: BoxFit.scaleDown,
           child: Text(code,
               key: const ValueKey('code'),
+              // physical: a code reads left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               style: g.display(96, weight: FontWeight.w800, color: g.accent).copyWith(letterSpacing: 18)),
         ),
       );
@@ -404,6 +409,7 @@ class _LoginScreenState extends State<LoginScreen> {
             // Keyed by step, so a field never takes over another's focus.
             key: const ValueKey('server'),
             controller: _server,
+            leftToRight: true,
             label: tr.serverAddress,
             hint: 'https://media.example.org:8920',
             autofocus: true,
@@ -444,11 +450,25 @@ class _LoginScreenState extends State<LoginScreen> {
               expand: true,
               onPressed: _s.busy ? null : () => restoreOnFirstRun(context),
             ),
+            // …or join the household's account (household-sync).
+            if (HouseholdScope.read(context).householdSync != null) ...[
+              const SizedBox(height: 20),
+              TvButton(
+                key: const ValueKey('householdSync'),
+                label: tr.householdSyncSignInTo,
+                icon: Icons.sync,
+                expand: true,
+                onPressed: _s.busy
+                    ? null
+                    : () => Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => const HouseholdSyncScreen(signIn: true))),
+              ),
+            ],
           ],
         ];
       case SignInStage.method:
         return [
-          Text(_s.info!.name, style: g.display(44)),
+          ServerText(_s.info!.name, style: g.display(44)),
           Text('${_s.kind.label} ${_s.info!.version} · ${_s.info!.url}', style: g.body(24, color: g.textDim)),
           const SizedBox(height: 40),
           if (_s.quickConnectAvailable) ...[
@@ -489,7 +509,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 28),
           TvButton(
-              label: tr.signIn, icon: Icons.login, expand: true, onPressed: _s.busy ? null : _signInWithPassword),
+              label: tr.signIn, icon: DirectionalIcons.login, expand: true, onPressed: _s.busy ? null : _signInWithPassword),
           const SizedBox(height: 20),
           TvButton(label: tr.back, icon: Icons.arrow_back, expand: true, onPressed: _flow.back),
         ];
@@ -671,6 +691,7 @@ extension on _LoginScreenState {
       TvTextField(
         key: const ValueKey('smb-address'),
         controller: _smbAddress,
+        leftToRight: true,
         label: tr.smbAddress,
         hint: 'smb://nas/media',
         autofocus: smb.hosts.isEmpty,
@@ -714,7 +735,23 @@ extension on _LoginScreenState {
         const SizedBox(height: 14),
       ],
       const SizedBox(height: 14),
-      TvButton(label: tr.back, icon: Icons.arrow_back, expand: true, autofocus: smb.shares.isEmpty, onPressed: _flow.back),
+      // Read as a guest: a sign-in may show shares hidden from guests.
+      if (smb.listedAsGuest) ...[
+        TvButton(
+            key: const ValueKey('smb-shares-sign-in'),
+            label: tr.signIn,
+            icon: DirectionalIcons.login,
+            expand: true,
+            autofocus: smb.shares.isEmpty,
+            onPressed: _s.busy ? null : _flow.smbSignInToHost),
+        const SizedBox(height: 14),
+      ],
+      TvButton(
+          label: tr.back,
+          icon: Icons.arrow_back,
+          expand: true,
+          autofocus: smb.shares.isEmpty && !smb.listedAsGuest,
+          onPressed: _flow.back),
     ];
   }
 
@@ -740,9 +777,9 @@ extension on _LoginScreenState {
         onSubmitted: (_) => _smbSignInPressed(),
       ),
       const SizedBox(height: 18),
-      TvTextField(key: const ValueKey('smb-domain'), controller: _domain, label: tr.smbDomain),
+      TvTextField(key: const ValueKey('smb-domain'), controller: _domain, label: tr.smbDomain, leftToRight: true),
       const SizedBox(height: 24),
-      TvButton(label: tr.signIn, icon: Icons.login, expand: true, onPressed: _s.busy ? null : _smbSignInPressed),
+      TvButton(label: tr.signIn, icon: DirectionalIcons.login, expand: true, onPressed: _s.busy ? null : _smbSignInPressed),
       const SizedBox(height: 14),
       TvButton(label: tr.smbAsGuest, icon: Icons.person_outline, expand: true, onPressed: _s.busy ? null : _flow.smbAsGuest),
       const SizedBox(height: 14),
@@ -870,7 +907,7 @@ class _UserTile extends StatelessWidget {
                   style: g.display(40, color: focused ? g.onFocus : g.text)),
             ),
             const SizedBox(height: 12),
-            Text(user.title,
+            ServerText(user.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: g.body(24, color: focused ? g.onFocus : g.text)),
@@ -912,7 +949,7 @@ class _ServerRow extends StatelessWidget {
             children: [
               Icon(Icons.dns, color: fg),
               const SizedBox(width: 20),
-              Expanded(child: Text(server.label, style: g.body(28, color: fg))),
+              Expanded(child: ServerText(server.label, style: g.body(28, color: fg))),
               const SizedBox(width: 16),
               Text(added ? tr.added : server.online ? tr.online : tr.offline,
                   style: g.body(22, color: focused ? g.onFocus : (server.online ? g.accent : g.textDim))),

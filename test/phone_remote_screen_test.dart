@@ -1,10 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_scope.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
+import 'package:nightingale_tv/l10n/language_controller.dart';
+import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/profiles/household.dart';
 import 'package:nightingale_tv/remote/firewall_check.dart';
 import 'package:nightingale_tv/remote/remote_control.dart';
@@ -66,7 +70,7 @@ void main() {
   late Directory dir;
   late _FakeRemote remote;
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(WidgetTester tester, {String language = 'en'}) async {
     tester.view.physicalSize = const Size(3200, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -74,12 +78,19 @@ void main() {
       dir = await Directory.systemTemp.createTemp('nightingale_tv_phone_remote');
     });
     addTearDown(() => tester.runAsync(() => dir.delete(recursive: true)));
-    final household = Household(AppStorage.existing(dir));
+    final household = Household(AppStorage.existing(dir), language: LanguageController(deviceLanguages: () => [language]));
     remote = _FakeRemote(household);
     household.remote = remote;
     await tester.pumpWidget(HouseholdScope(
       household: household,
       child: MaterialApp(
+        locale: localeOf(language),
+        supportedLocales: [for (final l in supportedLanguages) localeOf(l)],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
         theme: GuideTheme.cableGuide.toThemeData(),
         home: Builder(
           builder: (context) => Center(
@@ -124,6 +135,25 @@ void main() {
     expect(opacityOf(tester, find.byType(QrImageView)), 1);
     expect(allText(tester).toLowerCase(), isNot(contains('router')));
     expect(find.text('No phones paired yet.'), findsOneWidget);
+  });
+
+  testWidgets('in Arabic the code reads left to right, as the phone wants it (arabic-language D6)', (tester) async {
+    addTearDown(() => activeLanguage = 'en');
+    await show(tester, language: 'ar');
+    activeLanguage = 'ar';
+    remote.on();
+    await tester.pump();
+    expect(find.textContaining(stringsFor('ar').andEnter.trim()), findsOneWidget, reason: 'the screen is in Arabic');
+    final code = remote.pairingCode!;
+    final shown = '${code.substring(0, 3)} ${code.substring(3)}';
+    final paragraph = tester
+        .renderObjectList<RenderParagraph>(find.byType(RichText))
+        .firstWhere((p) => p.text.toPlainText().contains(shown));
+    expect(paragraph.textDirection, TextDirection.rtl, reason: 'the line around it is Arabic');
+    final text = paragraph.text.toPlainText();
+    final first = text.indexOf(shown);
+    double x(int i) => paragraph.getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + 1)).single.left;
+    expect(x(first), lessThan(x(first + shown.length - 1)), reason: 'its first digit is drawn left of its last');
   });
 
   testWidgets('ufw on: the ufw command is the first step', (tester) async {

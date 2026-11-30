@@ -25,7 +25,7 @@ enum ServerKind {
 }
 
 class ServerException implements Exception {
-  ServerException(this.message, {this.statusCode, this.detail, this.cause});
+  ServerException(this.message, {this.statusCode, this.answer, this.detail = const {}, this.cause});
 
   final String message;
 
@@ -36,7 +36,11 @@ class ServerException implements Exception {
 
   /// The start of the server's answer, for telling causes apart (a busy
   /// tuner, say); never shown as it is.
-  final String? detail;
+  final String? answer;
+
+  /// Facts for a report about this failure, as tags (an SMB failure's
+  /// `smb`, `status` and `who`); never message text or names.
+  final Map<String, String> detail;
 
   /// The server couldn't be reached at all (no answer, timeout), as opposed
   /// to answering with an error.
@@ -471,6 +475,11 @@ enum ImageKind {
   logo,
 }
 
+/// One episode's watch status on its server (on-demand D5): watched, its
+/// resume point, and when it was last played (null when the server doesn't
+/// say).
+typedef EpisodeProgress = ({bool played, Duration resume, DateTime? last});
+
 /// A Jellyfin, Emby or Plex server, signed in or not: what the app asks of
 /// it. Every client keeps the same rules for when it's asked and what a
 /// failure means (media-servers spec).
@@ -561,6 +570,11 @@ abstract interface class MediaServer {
   /// Where [itemId] resumes for the signed-in user (its resume point, from
   /// any client); zero when it has none.
   Future<Duration> resumePoint(String itemId);
+
+  /// Each episode of show [seriesId] (by episode id) as the signed-in user
+  /// has watched it (on-demand D5): played, its resume point, and when it
+  /// was last played. Episodes the server says nothing about are left out.
+  Future<Map<String, EpisodeProgress>> showProgress(String seriesId);
 
   /// Whether a transcode's stream keeps the source's own times (Plex's HLS
   /// playlists cover the whole item, and the player starts at the join

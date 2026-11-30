@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../convert/conversion.dart';
 import '../../convert/conversion_jobs.dart';
+import '../http_body.dart';
 import 'smb_connection.dart';
 import 'smb_share.dart';
 
@@ -204,6 +205,54 @@ class _Target {
   Future<void> close() => Future.wait([playback.close(), background.close()]);
 }
 
+/// A response body from a read-ahead: [ended] completes once the
+/// read-ahead has stopped, whether it was read to the end, failed, or was
+/// cancelled because the reader left. A read that fails after the reader
+/// left is nobody's error.
+@visibleForTesting
+class ReadAheadBody {
+  ReadAheadBody(Stream<Uint8List> source) {
+    StreamSubscription<Uint8List>? sub;
+    late final StreamController<Uint8List> out;
+    out = StreamController<Uint8List>(
+      onListen: () {
+        _listened = true;
+        sub = source.listen(out.add, onError: out.addError, onDone: () {
+          _end();
+          unawaited(out.close());
+        });
+      },
+      onPause: () => sub?.pause(),
+      onResume: () => sub?.resume(),
+      onCancel: () => stop(),
+    );
+    stream = out.stream;
+    _cancel = () => sub?.cancel() ?? Future<void>.value();
+  }
+
+  late final Future<void> Function() _cancel;
+  Future<void>? _stopping;
+
+  /// Stops the read-ahead (the reader left): [ended] once its read on the
+  /// way is back. A read failing meanwhile is nobody's error.
+  Future<void> stop() {
+    if (_ended.isCompleted) return Future.value();
+    return _stopping ??= _cancel().then((_) {}, onError: (Object _) {}).whenComplete(_end);
+  }
+
+  late final Stream<Uint8List> stream;
+  final _ended = Completer<void>();
+  bool _listened = false;
+
+  /// The read-ahead has stopped (at once when [stream] was never listened
+  /// to); never fails.
+  Future<void> get ended => _listened ? _ended.future : Future.value();
+
+  void _end() {
+    if (!_ended.isCompleted) _ended.complete();
+  }
+}
+
 /// What runs in the gateway's isolate.
 @visibleForTesting
 class GatewayCore {
@@ -390,12 +439,18 @@ class GatewayCore {
           if (request.method == 'HEAD' || end == start) return;
           // Each chunk goes out as it arrives, at the reader's pace.
           response.bufferOutput = false;
-          // await for (not addStream): when the reader goes, the read-ahead
-          // ends here, its last read's error included, before the file
-          // closes; addStream would leave that error unhandled.
-          await for (final chunk in readAhead(reader, start, end)) {
-            response.add(chunk);
-            await response.flush();
+          // On the connection itself ([HttpBody]): a reader that hangs up
+          // mid-answer (ffprobe does, after a few KB) is noticed, so the
+          // file closes and its read-ahead goes (smb-probe-cache-memory).
+          final body = ReadAheadBody(readAhead(reader, start, end));
+          try {
+            final out = await HttpBody.start(response);
+            if (await out.send(body.stream)) await out.close();
+          } finally {
+            // The read-ahead has ended, its last read included, before the
+            // file closes.
+            await body.stop();
+            await body.ended;
           }
         } finally {
           await reader.close();

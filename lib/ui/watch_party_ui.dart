@@ -50,7 +50,7 @@ class PartyMembersChip extends StatelessWidget {
     };
     return ExcludeFocus(
       child: Semantics(
-        label: '${joinNames([for (final m in members) m.host ? '${m.profile.name} (${tr.partyHost})' : m.profile.name])}. $sync',
+        label: tr.twoSentences(joinNames([for (final m in members) m.host ? tr.nameRole(m.profile.name, tr.partyHost) : m.profile.name]), sync),
         excludeSemantics: true,
         child: Container(
           padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 18, vertical: compact ? 6 : 8),
@@ -65,8 +65,8 @@ class PartyMembersChip extends StatelessWidget {
               Stack(clipBehavior: Clip.none, children: [
                 ShareAvatar(avatar: m.profile.avatar, color: m.profile.avatarColor, size: size),
                 if (m.host)
-                  Positioned(
-                    right: -4,
+                  PositionedDirectional(
+                    end: -4,
                     bottom: -4,
                     child: Container(
                       padding: const EdgeInsets.all(3),
@@ -154,8 +154,8 @@ class _Rising extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: FloatingReaction.shownFor,
-      builder: (context, t, child) => Positioned(
-        right: 70.0 + lane * 70,
+      builder: (context, t, child) => PositionedDirectional(
+        end: 70.0 + lane * 70,
         bottom: 140 + t * 620,
         child: Opacity(opacity: t < 0.75 ? 1 : (1 - (t - 0.75) / 0.25).clamp(0.0, 1.0), child: child),
       ),
@@ -215,7 +215,8 @@ class _PartyInviteBannerState extends State<PartyInviteBanner> {
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
+    // Logical: Join then Not now along the row, which mirrors (D4).
+    final key = logicalKey(event.logicalKey, Directionality.of(context));
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
       setState(() => _at = key == LogicalKeyboardKey.arrowRight ? 1 : 0);
     } else if (isSelectKey(key)) {
@@ -300,7 +301,7 @@ Future<bool> confirmLeaveParty(BuildContext context, {required bool host}) async
             const SizedBox(height: 40),
             ButtonRow(children: [
               TvButton(label: tr.partyStay, autofocus: true, onPressed: () => Navigator.pop(context, false)),
-              TvButton(label: tr.partyLeave, icon: Icons.logout, danger: true, onPressed: () => Navigator.pop(context, true)),
+              TvButton(label: tr.partyLeave, icon: DirectionalIcons.logout, danger: true, onPressed: () => Navigator.pop(context, true)),
             ]),
           ]));
     },
@@ -476,7 +477,7 @@ class _WatchTogetherDialogState extends State<_WatchTogetherDialog> {
                         ShareAvatar(avatar: f.avatar, color: f.avatarColor, size: 52),
                         const SizedBox(width: 16),
                         Expanded(
-                          child: Text(f.name,
+                          child: ServerText(f.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: g.display(30, weight: FontWeight.w700, color: focused ? g.onFocus : g.text)),
@@ -531,7 +532,7 @@ class _WatchPartiesSection extends StatelessWidget {
                 const SizedBox(width: 20),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(i.host.name, style: g.display(30, weight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ServerText(i.host.name, style: g.display(30, weight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
                     Text(i.title.isEmpty ? i.channelName : tr.partyOn(i.title, i.channelName),
                         style: g.body(24, color: g.textDim), maxLines: 1, overflow: TextOverflow.ellipsis),
                   ]),

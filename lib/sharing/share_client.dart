@@ -10,6 +10,8 @@ import 'presence.dart';
 import 'share_session_store.dart';
 import 'watch_party.dart';
 
+export 'sign_in_attempt.dart';
+
 /// A share profile (share-accounts, "Share profile"). Never holds an email.
 @immutable
 class ShareProfile {
@@ -234,48 +236,6 @@ class ShareSignedOut implements Exception {
   const ShareSignedOut();
 }
 
-enum CodeCheck { ok, wrong, newCodeNeeded }
-
-/// The email-code step's rules (share-accounts, "Setting up sharing"):
-/// "Send a new code" after 60 seconds, a new code after 5 wrong ones.
-class SignInAttempt {
-  SignInAttempt(this.email, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
-
-  static const resendAfter = Duration(seconds: 60);
-  static const maxWrong = 5;
-
-  final String email;
-  final DateTime Function() _clock;
-  DateTime? _sentAt;
-  int _wrong = 0;
-
-  int get wrong => _wrong;
-  bool get needsNewCode => _wrong >= maxWrong;
-
-  void sent() {
-    _sentAt = _clock();
-    _wrong = 0;
-  }
-
-  /// How long until "Send a new code" is available (zero when it is).
-  Duration get resendIn {
-    final at = _sentAt;
-    if (at == null) return Duration.zero;
-    final left = resendAfter - _clock().difference(at);
-    return left.isNegative ? Duration.zero : left;
-  }
-
-  bool get canResend => resendIn == Duration.zero;
-
-  CodeCheck wrongCode() {
-    _wrong++;
-    return needsNewCode ? CodeCheck.newCodeNeeded : CodeCheck.wrong;
-  }
-
-  /// A plausible email address: something@something.something.
-  static bool looksLikeEmail(String s) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(s.trim());
-}
-
 /// One profile's share account (share-accounts D1, D4): the only place in
 /// the app that talks to the sharing backend.
 ///
@@ -382,6 +342,9 @@ class ShareClient implements PresenceBackend, PartyBackend {
     for (final room in _rooms.toList()) {
       await room.close();
     }
+    // Removing channels leaves Realtime's socket open; close it unless started
+    // again meanwhile (the next subscribe opens it).
+    if (!_started) await _sb.realtime.disconnect();
   }
 
   Future<void> dispose() async {
@@ -533,9 +496,22 @@ class ShareClient implements PresenceBackend, PartyBackend {
 
   /// This account's share profile; null before it's made.
   @override
+  /// The account's share profile. An account that had one and has none now
+  /// was deleted with Delete sharing account while the same account keeps a
+  /// household (household-sync D16): its sign-in stays valid for Household
+  /// sync, so Sharing signs out here instead, and shows setup.
   Future<ShareProfile?> profile() => _call(() async {
         final rows = await _sb.from('share_profiles').select().eq('user_id', _uid);
-        return rows.isEmpty ? null : ShareProfile.fromJson(rows.first);
+        final saved = _store[profileId];
+        if (rows.isEmpty) {
+          if (saved != null && saved.hadProfile) {
+            await _forget();
+            throw const ShareSignedOut();
+          }
+          return null;
+        }
+        if (saved != null && !saved.hadProfile) await _store.put(profileId, saved.withProfile());
+        return ShareProfile.fromJson(rows.first);
       });
 
   String get _uid => _sb.auth.currentUser?.id ?? userId ?? (throw const ShareSignedOut());
@@ -549,6 +525,7 @@ class ShareClient implements PresenceBackend, PartyBackend {
   Future<ShareProfile> saveProfile(ShareProfile p) => _call(() async {
         try {
           final row = await _sb.from('share_profiles').upsert(p.copyWith().toRow()..['user_id'] = _uid).select().single();
+          if (_store[profileId] case final saved? when !saved.hadProfile) await _store.put(profileId, saved.withProfile());
           return ShareProfile.fromJson(row);
         } on PostgrestException catch (e) {
           if (e.code == '23505') throw const HandleTaken();

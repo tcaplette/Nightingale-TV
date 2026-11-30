@@ -12,14 +12,21 @@ import 'package:nightingale_tv/theme/fonts.dart';
 /// bundled CJK font, through `locl` and the paragraph locale (cjk-languages
 /// D4): 直 and 骨 differ between Japanese, Simplified and Traditional, and 写
 /// between Japanese and Simplified.
+///
+/// Arabic letters join through the shaping features the bundled Arabic subset
+/// keeps (arabic-language D7).
 void main() {
   setUpAll(() async {
-    final loader = FontLoader(cjkFontFallback.single);
-    for (final weight in ['Regular', 'Bold']) {
-      final bytes = File('assets/fonts/NotoSansCJK-UI-$weight.otf').readAsBytesSync();
-      loader.addFont(Future.value(ByteData.sublistView(bytes)));
+    for (final (family, files) in [
+      ('NotoSansCJKUI', ['NotoSansCJK-UI-Regular.otf', 'NotoSansCJK-UI-Bold.otf']),
+      ('NotoSansArabicUI', ['NotoSansArabic-UI-Regular.ttf', 'NotoSansArabic-UI-Bold.ttf']),
+    ]) {
+      final loader = FontLoader(family);
+      for (final file in files) {
+        loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$file').readAsBytesSync())));
+      }
+      await loader.load();
     }
-    await loader.load();
   });
 
   Future<Uint8List> render(WidgetTester tester, String language, String text) async {
@@ -34,7 +41,7 @@ void main() {
             key: key,
             child: Container(
               color: const Color(0xFFFFFFFF),
-              child: Text(text, style: const TextStyle(fontFamily: 'Barlow', fontFamilyFallback: cjkFontFallback, fontSize: 96, color: Color(0xFF000000))),
+              child: Text(text, style: const TextStyle(fontFamily: 'Barlow', fontFamilyFallback: bundledFontFallback, fontSize: 96, color: Color(0xFF000000))),
             ),
           ),
         ),
@@ -64,5 +71,28 @@ void main() {
     expect(shapes['ja']!['写'], isNot(equals(shapes['zh-Hans']!['写'])), reason: '写: Japanese and Simplified');
     expect(shapes['zh-Hant']!['骨'], isNot(equals(shapes['zh-Hans']!['骨'])), reason: '骨: Taiwan and Simplified');
     expect(shapes['zh-Hant-HK']!['骨'], isNot(equals(shapes['zh-Hans']!['骨'])), reason: '骨: Hong Kong and Simplified');
+  });
+
+  test('Arabic letters join: a word is narrower than its letters drawn apart', () {
+    double width(String text, {FontWeight weight = FontWeight.normal}) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: TextStyle(fontFamily: 'Barlow', fontFamilyFallback: bundledFontFallback, fontSize: 96, fontWeight: weight)),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      final w = painter.width;
+      painter.dispose();
+      return w;
+    }
+
+    for (final weight in [FontWeight.normal, FontWeight.bold]) {
+      for (final word in ['سلسلة', 'مسلسل', 'بيت']) {
+        final apart = [for (final letter in word.split('')) width(letter, weight: weight)].fold(0.0, (a, b) => a + b);
+        expect(width(word, weight: weight), lessThan(apart * 0.9), reason: '$word ($weight) joins');
+        // A zero-width non-joiner between the letters stops the joining.
+        expect(width(word.split('').join('\u200C'), weight: weight), closeTo(apart, apart * 0.02), reason: '$word apart');
+      }
+    }
+    // The font drew them, not the test font's same-width boxes.
+    expect(width('ا'), lessThan(width('م') * 0.8));
   });
 }

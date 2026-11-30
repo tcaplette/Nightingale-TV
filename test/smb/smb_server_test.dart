@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/app_exit.dart';
 import 'package:nightingale_tv/commercials/commercial_pool.dart';
 import 'package:nightingale_tv/convert/ffmpeg_programs.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
@@ -10,6 +11,7 @@ import 'package:nightingale_tv/library/index_builder.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/smb/smb_gateway.dart';
 import 'package:nightingale_tv/server/smb/smb_library.dart';
+import 'package:nightingale_tv/server/smb/smb_probe.dart';
 import 'package:nightingale_tv/server/smb/smb_profile.dart';
 import 'package:nightingale_tv/server/smb/smb_server.dart';
 import 'package:nightingale_tv/server/smb/smb_share.dart';
@@ -23,6 +25,9 @@ void main() {
   late Directory dir;
   late FakeShare share;
   late SmbServer server;
+  late SmbProfile profile;
+  late AppStorage storage;
+  late ServerSession session;
   var refuse = false;
 
   setUpAll(() {
@@ -49,9 +54,9 @@ void main() {
       final nfo = '${p.substring(0, p.lastIndexOf('.'))}.nfo';
       share.files[nfo] = p.startsWith('TV') ? _ep(22) : p.startsWith('Ads') ? _nfo(1) : _nfo(170);
     }
-    final storage = await AppStorage.at(Directory('${dir.path}/p'), logosDir: Directory('${dir.path}/logos'));
+    storage = await AppStorage.at(Directory('${dir.path}/p'), logosDir: Directory('${dir.path}/logos'));
     refuse = false;
-    final profile = SmbProfile(storage,
+    profile = SmbProfile(storage,
         profileName: () => 'Mom',
         hold: ValueNotifier(false),
         onFilesReady: (_, {required last}) {},
@@ -68,8 +73,9 @@ void main() {
     ];
     final ref = await profile.secrets.put(const SmbCredentials(user: 'u', password: 'p'));
     await SmbGateway.ensureStarted();
-    server = profile.client(ServerSession(
-        kind: ServerKind.smb, serverUrl: 'smb://nas/media', serverName: 'media on nas', serverId: 'id1', userId: 'u', userName: 'u', accessToken: ref, deviceId: 'd'));
+    session = ServerSession(
+        kind: ServerKind.smb, serverUrl: 'smb://nas/media', serverName: 'media on nas', serverId: 'id1', userId: 'u', userName: 'u', accessToken: ref, deviceId: 'd');
+    server = profile.client(session);
   });
   tearDown(() async {
     server.close();
@@ -113,5 +119,62 @@ void main() {
     await expectLater(server.idsUnder(smbIdOf('Movies/')), completion(hasLength(1)));
     share.files.remove('Movies/Heat (1995)/Heat (1995).mkv');
     expect((await server.publicInfo()).name, 'media on nas');
+  });
+
+  group('saved file info (smb-probe-cache-memory)', () {
+    SmbProbe probe(int i) => SmbProbe(
+        size: 1000 + i,
+        modified: 2000 + i,
+        duration: Duration(minutes: 22, seconds: i),
+        container: 'matroska,webm',
+        video: const ProbeVideo(codec: 'h264', profile: 'High', width: 1920, height: 1080, fps: 23.976, bitDepth: 8, hdr: false),
+        audio: const [ProbeAudio(codec: 'ac3', channels: 6)],
+        chapters: const [Duration(minutes: 5)],
+        tags: {'title': 'الحلقة $i'});
+    final probeFile = 'smb_probe/${smbIdOf('id1')}.json';
+
+    test('a file read waits for the 2-minute save, and closing saves it', () async {
+      await server.fetchLibraryIndex();
+      await profile.settled();
+      final before = await storage.readJson(probeFile);
+      server.debugProbed('a', probe(1));
+      server.debugProbed('b', probe(2));
+      expect(server.debugProbeSavePending, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(await storage.readJson(probeFile), before);
+      server.close();
+      await profile.settled();
+      final saved = await storage.readJson(probeFile);
+      expect(saved, {'a': probe(1).toJson(), 'b': probe(2).toJson()});
+    });
+
+    test('quitting the app saves what was read since the last save', () async {
+      await server.libraries();
+      server.debugProbed('a', probe(1));
+      await runExitHooks();
+      expect(server.debugProbeSavePending, isFalse);
+      expect(await storage.readJson(probeFile), {'a': probe(1).toJson()});
+      server.close();
+      await profile.settled();
+      expect(exitHooks, isEmpty, reason: 'a closed share leaves no exit hook behind');
+    });
+
+    test('a cache saved by the previous writer loads to the same probes', () async {
+      server.close();
+      await profile.settled();
+      final probes = {for (var i = 0; i < 50; i++) 'f$i': probe(i)};
+      // What the 10 s writer saved: one map of every probe's JSON, as a string.
+      final file = File(storage.pathOf(probeFile))..createSync(recursive: true);
+      file.writeAsStringSync(jsonEncode({for (final e in probes.entries) e.key: e.value.toJson()}));
+      final oldBytes = file.readAsBytesSync();
+      server = profile.client(session);
+      await server.libraries();
+      expect({for (final e in server.debugProbes.entries) e.key: e.value.toJson()}, {for (final e in probes.entries) e.key: e.value.toJson()});
+      // The new writer saves the same bytes.
+      server.close();
+      await profile.settled();
+      await storage.writeJson('copy.json', probes);
+      expect(File(storage.pathOf('copy.json')).readAsBytesSync(), oldBytes);
+    });
   });
 }

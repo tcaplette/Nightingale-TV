@@ -6,13 +6,16 @@ import '../ui/widgets/nightingale_mark.dart';
 import 'api_client.dart';
 import 'language.dart';
 import 'pages/backups_page.dart';
+import 'pages/household_sync_page.dart';
 import 'pages/blocks_page.dart';
 import 'pages/channels_page.dart';
 import 'pages/commercials_page.dart';
 import 'pages/export_page.dart';
 import 'pages/groups_page.dart';
 import 'pages/guide_page.dart';
+import 'pages/on_demand_page.dart';
 import 'pages/live_page.dart';
+import 'pages/player_page.dart';
 import 'pages/profiles_page.dart';
 import 'pages/server_page.dart';
 import 'pages/servers_page.dart';
@@ -22,6 +25,7 @@ import 'pages/watch_page.dart';
 import 'session.dart';
 import 'widgets/common.dart';
 import '../l10n/tr.dart';
+import '../ui/widgets/directional_icons.dart';
 
 /// The web admin: the session, the router and the shell around the pages.
 class WebAdminApp extends StatefulWidget {
@@ -95,7 +99,7 @@ ThemeData webAdminTheme(Brightness brightness) => ThemeData(
       brightness: brightness,
       colorSchemeSeed: const Color(0xFFFFD23F),
       fontFamily: 'Barlow',
-      fontFamilyFallback: cjkFontFallback,
+      fontFamilyFallback: bundledFontFallback,
       visualDensity: VisualDensity.standard,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       inputDecorationTheme: const InputDecorationThemeData(helperMaxLines: 3, errorMaxLines: 3),
@@ -192,13 +196,28 @@ class WebRouter extends RouterDelegate<Uri> with ChangeNotifier, PopNavigatorRou
         _afterSignIn = null;
         go(next == null || next.path == '/sign-in' ? '/' : next.toString());
       });
+    } else if (segments case ['profiles', final id, 'ondemand', 'play', final item]) {
+      // On demand in the web player (on-demand D8), outside the shell.
+      if (session.profileId != id && session.profileById(id) != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => session.select(id));
+      }
+      final q = location.queryParameters;
+      page = ProfileGate(
+          profileId: id,
+          child: PlayerPage.onDemand(
+              key: ValueKey('ondemand/$id/$item/${q['at']}'),
+              profileId: id,
+              onDemand: (item: item, at: double.tryParse(q['at'] ?? '') ?? 0, back: q['back'] ?? '/profiles/$id/ondemand')));
     } else if (segments case ['profiles', final id, 'watch', final cid]) {
-      // A YouTube channel in the whole window, outside the shell.
+      // A channel in the whole window, outside the shell: YouTube's player
+      // or the web player.
       if (session.profileId != id && session.profileById(id) != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => session.select(id));
       }
       page = ProfileGate(
-          profileId: id, child: WatchPlayerPage(key: ValueKey('watch/$id/$cid'), profileId: id, channelId: cid));
+          profileId: id,
+          child: WatchChannelPage(
+              key: ValueKey('watch/$id/$cid'), profileId: id, channelId: cid, from: location.queryParameters['from'] ?? 'watch'));
     } else {
       page = Shell(location: location, child: _pageFor(segments));
     }
@@ -229,6 +248,8 @@ class WebRouter extends RouterDelegate<Uri> with ChangeNotifier, PopNavigatorRou
         return const ExportPage();
       case ['backups']:
         return const BackupsPage();
+      case ['household-sync'] when session.isAdmin:
+        return const HouseholdSyncPage();
       case ['users']:
         return const UsersPage();
       case ['password']:
@@ -252,6 +273,9 @@ class WebRouter extends RouterDelegate<Uri> with ChangeNotifier, PopNavigatorRou
             ['library'] => LibraryPage(key: key, profileId: id),
             ['servers'] => ServersPage(key: key, profileId: id),
             ['watch'] => WatchPage(key: key, profileId: id),
+            ['ondemand'] => OnDemandPage(key: key, profileId: id),
+            ['ondemand', 'show'] => OnDemandShowPage(key: key, profileId: id, showKey: location.queryParameters['key'] ?? ''),
+            ['ondemand', 'item', final iid] => OnDemandMoviePage(key: key, profileId: id, itemId: iid),
             _ => const NotFound(),
           },
         );
@@ -276,8 +300,9 @@ class _Destination {
 
 List<_Destination> get _destinations => [
   _Destination(tr.channels5, null, 'channels', profile: true),
-  _Destination(tr.guide2, Icons.view_timeline_outlined, 'guide', profile: true),
+  _Destination(tr.guide2, DirectionalIcons.viewTimelineOutlined, 'guide', profile: true),
   _Destination(tr.watch, Icons.smart_display_outlined, 'watch', profile: true),
+  _Destination(tr.onDemandTitle, Icons.video_library_outlined, 'ondemand', profile: true),
   _Destination(tr.programmingBlocks, Icons.event_note_outlined, 'blocks', profile: true),
   _Destination(tr.channelGroups, Icons.folder_outlined, 'groups', profile: true),
   _Destination(tr.commercials, Icons.campaign_outlined, 'commercials', profile: true),
@@ -288,6 +313,7 @@ List<_Destination> get _destinations => [
   _Destination(tr.serverAndSign, Icons.dns_outlined, '/setup'),
   _Destination(tr.liveTvExport2, Icons.cast_outlined, '/export', admin: true),
   _Destination(tr.backups2, Icons.backup_outlined, '/backups', admin: true),
+  _Destination(tr.householdSync, Icons.sync, '/household-sync', admin: true),
   _Destination(tr.users, Icons.manage_accounts_outlined, '/users', admin: true),
   _Destination(tr.changePassword, Icons.password, '/password'),
     ];
@@ -309,7 +335,12 @@ class Shell extends StatelessWidget {
     return ListenableBuilder(
       listenable: session,
       builder: (context, _) {
-        final shown = [for (final d in _destinations) if (!d.admin || session.isAdmin) if (!d.profile || session.profileId != null) d];
+        final shown = [
+          for (final d in _destinations)
+            if (!d.admin || session.isAdmin)
+              if (!d.profile || session.profileId != null)
+                if (d.path != 'watch' || session.profile?.hasChannels == true) d,
+        ];
         final segments = location.pathSegments;
         final selected = shown.indexWhere((d) => d.profile
             ? segments.length >= 3 && segments[0] == 'profiles' && segments[2] == d.path
@@ -330,14 +361,14 @@ class Shell extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 20, 16, 4),
                   child: Row(children: [
                     NightingaleMark(height: 24, color: scheme.primary),
                     const SizedBox(width: 12),
                     Flexible(child: Text('Nightingale TV', style: Theme.of(context).textTheme.titleLarge)),
                   ]),
                 ),
-                const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 8), child: ProfileSwitcher()),
+                const Padding(padding: EdgeInsetsDirectional.fromSTEB(4, 8, 4, 8), child: ProfileSwitcher()),
                 for (final (i, d) in shown.indexed) ...[
                   if (i > 0 && shown[i - 1].profile && !d.profile) const Divider(indent: 16, endIndent: 16),
                   ListTile(
@@ -356,7 +387,7 @@ class Shell extends StatelessWidget {
                 const Divider(indent: 16, endIndent: 16),
                 const WebLanguageButton(asTile: true),
                 ListTile(
-                  leading: const Icon(Icons.logout),
+                  leading: const Icon(DirectionalIcons.logout),
                   title: Text(tr.signOut3(session.userName)),
                   shape: const StadiumBorder(),
                   onTap: () async {
@@ -386,7 +417,7 @@ class Shell extends StatelessWidget {
           return Scaffold(
             appBar: AppBar(
               title: Text(selected < 0 ? 'Nightingale TV' : shown[selected].label),
-              actions: const [Padding(padding: EdgeInsets.only(right: 8), child: ProfileSwitcher(compact: true))],
+              actions: const [Padding(padding: EdgeInsetsDirectional.only(end: 8), child: ProfileSwitcher(compact: true))],
             ),
             drawer: nav,
             body: content,

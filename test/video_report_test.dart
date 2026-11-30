@@ -104,6 +104,7 @@ class _FakePlatform extends VideoReportPlatform {
         'decoder_output': output,
         'layer': layer,
         'hdr': 'sdr stream',
+        'hdr_to_sdr': true,
         'effects': 'off',
       };
 
@@ -362,7 +363,7 @@ void main() {
     expect(layer['layer'], [0, 0, 64, 36]);
     expect(layer['hole'], [0, 0, 64, 36]);
     expect(layer['hole_asked'], [0, 0, 64, 36]);
-    expect(layer['hdr'], 'sdr stream');
+    expect(layer['hdr'], {'stream': 'sdr stream', 'converts': true, 'marked': false});
     expect(layer['effects'], 'off');
     expect(jsonEncode(contexts), isNot(contains('rgba')), reason: 'no pixels, only measurements');
     final logcat = (event['extra'] as Map)['logcat'] as String;
@@ -466,5 +467,20 @@ void main() {
     }
     final events = await sent.events();
     expect(events.where((e) => (e.json['tags'] as Map)['area'] != 'video_report'), hasLength(30));
+  });
+
+  group('the hdr field (hdr-sdr-fallback D5)', () {
+    test('Android 13+ with no mark converts', () {
+      expect(VideoReportBuilder.hdrField({'hdr': 'asked for sdr', 'hdr_to_sdr': true}, marked: false),
+          {'stream': 'asked for sdr', 'converts': true, 'marked': false});
+    });
+    test('a marked device does not, whatever its Android version', () {
+      expect(VideoReportBuilder.hdrField({'hdr': 'asked for sdr', 'hdr_to_sdr': true}, marked: true),
+          {'stream': 'asked for sdr', 'converts': false, 'marked': true});
+    });
+    test('Android 12 or earlier, or an older native side, does not', () {
+      expect(VideoReportBuilder.hdrField({'hdr': 'shown as hdr', 'hdr_to_sdr': false}, marked: false)['converts'], false);
+      expect(VideoReportBuilder.hdrField({}, marked: false), {'stream': 'unknown', 'converts': false, 'marked': false});
+    });
   });
 }

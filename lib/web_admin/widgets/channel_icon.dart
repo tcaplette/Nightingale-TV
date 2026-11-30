@@ -91,7 +91,7 @@ class StationBadge extends StatelessWidget {
         child: Text(text.toUpperCase(),
             maxLines: 1,
             style: TextStyle(
-                fontFamily: 'BarlowCondensed', fontFamilyFallback: cjkFontFallback, fontSize: size * 0.42, fontWeight: FontWeight.w800, color: onColor)),
+                fontFamily: 'BarlowCondensed', fontFamilyFallback: bundledFontFallback, fontSize: size * 0.42, fontWeight: FontWeight.w800, color: onColor)),
       ),
     );
   }
@@ -229,7 +229,7 @@ class _IconPickerState extends State<_IconPicker> {
       length: 4,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 8, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 8, 0),
           child: Row(children: [
             Expanded(child: Text(tr.chooseAnIcon, style: text.titleLarge)),
             IconButton(tooltip: tr.close, icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),
@@ -328,7 +328,7 @@ class _IconPickerState extends State<_IconPicker> {
               Row(children: [
                 FilledButton.icon(
                     icon: const Icon(Icons.upload), label: Text(tr.uploadImage), onPressed: _uploading ? null : _upload),
-                if (_uploading) Padding(padding: EdgeInsets.only(left: 12), child: Busy(text: tr.uploading)),
+                if (_uploading) Padding(padding: EdgeInsetsDirectional.only(start: 12), child: Busy(text: tr.uploading)),
               ]),
               const SizedBox(height: 16),
               if (_custom != null)

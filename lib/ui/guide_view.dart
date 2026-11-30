@@ -28,6 +28,8 @@ import 'widgets/nightingale_mark.dart';
 import 'widgets/new_tag.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
+import 'logical_keys.dart';
 
 /// The program guide: info panel + live preview on top, channel grid below.
 class GuideView extends StatefulWidget {
@@ -38,9 +40,19 @@ class GuideView extends StatefulWidget {
       required this.onMenu,
       this.onSleep,
       this.onUpFromTop,
+      this.onProgramCard,
+      this.onOnDemand,
       this.clock = DateTime.now});
 
   final ValueChanged<Channel> onWatch;
+
+  /// Opens a program's card (on-demand D3): selecting a later program, or
+  /// holding Select, Info, I, a long press or a right-click on any.
+  final void Function(Channel channel, ScheduledProgram program)? onProgramCard;
+
+  /// Opens the On Demand screen (the first header button); null in a watch
+  /// party.
+  final VoidCallback? onOnDemand;
   final VoidCallback onClose;
   final VoidCallback onMenu;
 
@@ -119,8 +131,15 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
   int? _headerFocus;
   bool get _menuFocused => _headerFocus != null;
 
-  /// The header's buttons, left to right.
-  List<VoidCallback> get _headerButtons => [widget.onMenu, ?widget.onSleep, widget.onClose];
+  /// The header's buttons, left to right: On Demand first (on-demand D3).
+  List<VoidCallback> get _headerButtons => [?widget.onOnDemand, widget.onMenu, ?widget.onSleep, widget.onClose];
+
+  /// Select held this long opens the program's card.
+  static const holdForCard = Duration(milliseconds: 500);
+  Timer? _selectHold;
+
+  /// The held Select opened the card: its release does nothing more.
+  bool _selectHeld = false;
 
   /// The tab row has the keyboard highlight (Up from the first channel gets
   /// there), and the tab whose channels the grid shows.
@@ -156,7 +175,9 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
   /// like a cable guide; else the first channel.
   void _focusTuned(List<Channel> channels) {
     final tuner = AppScope.tunerOf(context);
-    final current = channels.indexWhere((c) => c.id == tuner.channel?.id);
+    // On demand, the channel left for it.
+    final on = tuner.onDemand ? tuner.onDemandReturn : tuner.channel;
+    final current = channels.indexWhere((c) => c.id == on?.id);
     _firstRow = 0;
     _setRow(current < 0 ? 0 : current, channels.length);
     if (current >= 0) _firstRow = (_row - 1).clamp(0, (channels.length - _rows).clamp(0, channels.length));
@@ -202,6 +223,7 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
   void dispose() {
     _presence?.removeListener(_presenceChanged);
     _clock?.cancel();
+    _selectHold?.cancel();
     _fling.dispose();
     _focus.dispose();
     super.dispose();
@@ -295,14 +317,56 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
     });
   }
 
+  /// Select on the focused program: one on now tunes its channel; a later
+  /// one opens its card (on-demand D3).
   void _select(List<Channel> channels) {
     if (channels.isEmpty) return;
-    widget.onWatch(channels[_row]);
+    final p = _focusedProgram(channels);
+    if (p != null) {
+      _onProgram(channels[_row], p);
+    } else {
+      widget.onWatch(channels[_row]);
+    }
+  }
+
+  void _onProgram(Channel ch, ScheduledProgram p, {bool card = false}) {
+    final open = widget.onProgramCard;
+    if (open != null && (card || p.start.isAfter(_now))) {
+      open(ch, p);
+    } else {
+      widget.onWatch(ch);
+    }
+  }
+
+  /// The focused program's card.
+  void _card(List<Channel> channels) {
+    final p = _focusedProgram(channels);
+    if (p != null && channels.isNotEmpty) _onProgram(channels[_row], p, card: true);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event, List<Channel> channels, List<GuideTab> tabs) {
+    // Logical: Right is the next header button, the next tab and later in
+    // time, which in a right-to-left guide are on the left (arabic-language D4).
+    final key = logicalKey(event.logicalKey, Directionality.of(context));
+    // Select in the grid acts on release; held, it opens the card.
+    if (isSelectKey(key) && _headerFocus == null && !_tabsFocused && widget.onProgramCard != null) {
+      if (event is KeyDownEvent) {
+        _selectHeld = false;
+        _selectHold?.cancel();
+        _selectHold = Timer(holdForCard, () {
+          _selectHeld = true;
+          if (mounted) _card(channels);
+        });
+      } else if (event is KeyUpEvent) {
+        final held = _selectHeld || !(_selectHold?.isActive ?? false);
+        _selectHold?.cancel();
+        _selectHold = null;
+        if (!held) _select(channels);
+        _selectHeld = false;
+      }
+      return KeyEventResult.handled;
+    }
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
     void row(int delta) => setState(() => _setRow(_row + delta, channels.length));
     // The remote's Guide button closes it again (Android).
     if (PlatformInfo.isAndroid && key == LogicalKeyboardKey.guide) {
@@ -341,9 +405,10 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
       } else if (key == LogicalKeyboardKey.arrowRight) {
         _stepTab(tabs, 1);
       } else if (key == LogicalKeyboardKey.arrowUp) {
+        // Up lands on Menu; On Demand is to its left.
         setState(() {
           _tabsFocused = false;
-          _headerFocus = 0;
+          _headerFocus = widget.onOnDemand == null ? 0 : 1;
         });
       } else if (key == LogicalKeyboardKey.arrowDown || isSelectKey(key) || isBackKey(key)) {
         setState(() {
@@ -375,6 +440,8 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
       _moveTime(-1, channels);
     } else if (isSelectKey(key)) {
       _select(channels);
+    } else if (key == LogicalKeyboardKey.keyI || key == LogicalKeyboardKey.info) {
+      _card(channels);
     } else if (isBackKey(key) || key == LogicalKeyboardKey.keyG) {
       widget.onClose();
     } else if (key == LogicalKeyboardKey.keyM || key == LogicalKeyboardKey.contextMenu) {
@@ -397,6 +464,7 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
     for (final c in channels) {
       final painter = TextPainter(
         text: TextSpan(text: '${c.number}', style: _GuideRow.numberStyle(g)),
+        // physical: channel numbers are left-to-right runs in every language (arabic-language D3)
         textDirection: TextDirection.ltr,
         locale: localeOf(currentLanguage),
       )..layout();
@@ -450,6 +518,7 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
                           : (color: app.serverColors[focusedSource], name: app.sourceName(focusedSource) ?? ''),
                       now: _now,
                       headerFocus: _headerFocus,
+                      onOnDemand: widget.onOnDemand,
                       onMenu: widget.onMenu,
                       onSleep: widget.onSleep,
                       onBack: widget.onClose,
@@ -460,7 +529,7 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 36, 60, 24),
+                    padding: const EdgeInsetsDirectional.fromSTEB(0, 36, 60, 24),
                     child: _Preview(onTap: widget.onClose),
                   ),
                 ],
@@ -471,6 +540,13 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
               selected: shownGuideTab(tabs, _tab).id,
               focused: _tabsFocused,
               height: _tabRowHeight,
+              // The date and time, beside the time ruler, as a cable guide
+              // shows them: they keep their full size in every language.
+              trailing: Text(
+                '${formatDate(_now)}   ${formatTime(_now)}',
+                maxLines: 1,
+                style: g.display(28, weight: FontWeight.w600),
+              ),
               onSelect: (tab) {
                 setState(() {
                   _headerFocus = null;
@@ -548,6 +624,8 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
                               });
                             },
                             onTap: () => widget.onWatch(channels[i]),
+                            onProgramTap: (p) => _onProgram(channels[i], p),
+                            onProgramCard: (p) => _onProgram(channels[i], p, card: true),
                           ),
                       ],
                     ),
@@ -624,6 +702,7 @@ class _InfoPanel extends StatelessWidget {
     this.source,
     required this.now,
     required this.headerFocus,
+    this.onOnDemand,
     required this.onMenu,
     required this.onSleep,
     required this.onBack,
@@ -640,6 +719,7 @@ class _InfoPanel extends StatelessWidget {
   /// The highlighted header button: 0 Menu, then Sleep, if it's there, and
   /// Back.
   final int? headerFocus;
+  final VoidCallback? onOnDemand;
   final VoidCallback onMenu;
   final VoidCallback? onSleep;
   final VoidCallback onBack;
@@ -650,9 +730,11 @@ class _InfoPanel extends StatelessWidget {
     final g = context.guide;
     final ch = channel;
     final p = program;
-    final back = onSleep == null ? 1 : 2;
+    // On Demand, when it's there, comes before Menu.
+    final first = onOnDemand == null ? 0 : 1;
+    final back = first + (onSleep == null ? 1 : 2);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(60, 28, 48, 16),
+      padding: const EdgeInsetsDirectional.fromSTEB(60, 28, 48, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -660,13 +742,14 @@ class _InfoPanel extends StatelessWidget {
             children: [
               NightingaleMark(height: 28, color: g.accent),
               const SizedBox(width: 14),
-              // The buttons keep their size whatever the font; the title and
-              // the date share what's left, and shrink to fit it.
+              // The buttons keep their size and their labels whatever the
+              // language; the title has what's left. It may tighten a little
+              // to fit, and where even that isn't enough the mark stands
+              // alone rather than the title going too small to read. The date
+              // and time are in the tab row (GuideTabRow.trailing).
               Expanded(
-                flex: 5,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
+                child: _FitOrHide(
+                  minScale: 0.85,
                   child: Text(
                     tr.nightingaleTvGuide,
                     maxLines: 1,
@@ -674,40 +757,45 @@ class _InfoPanel extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 14),
-              Flexible(
-                flex: 4,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${formatDate(now)}   ${formatTime(now)}',
-                    style: g.display(30, weight: FontWeight.w600),
-                  ),
-                ),
-              ),
               const SizedBox(width: 28),
+              if (onOnDemand case final onDemand?) ...[
+                TvPointerButton(
+                    label: tr.onDemandTitle,
+                    icon: Icons.video_library,
+                    highlighted: headerFocus == 0,
+                    onHover: () => onHover(0),
+                    onPressed: onDemand),
+                const SizedBox(width: 16),
+              ],
               TvPointerButton(
                   label: tr.menu,
                   icon: Icons.settings,
-                  highlighted: headerFocus == 0,
-                  onHover: () => onHover(0),
+                  highlighted: headerFocus == first,
+                  onHover: () => onHover(first),
                   onPressed: onMenu),
               if (onSleep != null) ...[
                 const SizedBox(width: 16),
                 TvPointerButton(
                     label: tr.sleep,
                     icon: Icons.bedtime,
-                    highlighted: headerFocus == 1,
-                    onHover: () => onHover(1),
+                    highlighted: headerFocus == first + 1,
+                    onHover: () => onHover(first + 1),
                     onPressed: onSleep!),
               ],
               const SizedBox(width: 16),
-              TvPointerButton(
-                  label: tr.back,
-                  icon: Icons.arrow_back,
-                  highlighted: headerFocus == back,
-                  onHover: () => onHover(back),
-                  onPressed: onBack),
+              // The arrow alone, as in the portrait title bar: the header
+              // has On Demand, Menu and Sleep beside it (on-demand D3).
+              Semantics(
+                label: tr.back,
+                button: true,
+                excludeSemantics: true,
+                child: TvPointerButton(
+                    label: '',
+                    icon: Icons.arrow_back,
+                    highlighted: headerFocus == back,
+                    onHover: () => onHover(back),
+                    onPressed: onBack),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -716,7 +804,7 @@ class _InfoPanel extends StatelessWidget {
               children: [
                 ChannelLogo(icon: ch.icon, size: 48, width: 84, fallbackText: ch.displayName),
                 const SizedBox(width: 18),
-                Text(
+                ServerText(
                   '${ch.number}  ${ch.displayName.toUpperCase()}',
                   style: g.display(30, weight: FontWeight.w600, color: g.textDim),
                 ),
@@ -728,7 +816,7 @@ class _InfoPanel extends StatelessWidget {
               children: [
                 if (p.isPremiere) ...[const NewTag(size: 32), const SizedBox(width: 18)],
                 Expanded(
-                  child: Text(
+                  child: ServerText(
                     p.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -750,7 +838,7 @@ class _InfoPanel extends StatelessWidget {
                 p.isMusicHour ? musicHourLine(p, now) : p.subtitle,
                 formatRange(p.start, p.end),
                 if (p.endsEarly) endsEarlyLabel,
-              ].join('    '),
+              ].joinShown('    '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: g.body(28, weight: FontWeight.w600, color: g.accent),
@@ -765,7 +853,7 @@ class _InfoPanel extends StatelessWidget {
                       // YouTube's daily limit, on its channels (D11).
                       if (_youTubeLimited(context, ch)) tr.youTubeDailyLimitShort,
                       p.isMusicHour ? musicHourSongs(p, now) : p.item?.overview ?? '',
-                    ].where((s) => s.isNotEmpty).join('\n'),
+                    ].where((s) => s.isNotEmpty).joinShown('\n'),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: g.body(25, color: g.textDim),
@@ -775,7 +863,7 @@ class _InfoPanel extends StatelessWidget {
                 if (p.item case final item? when item.kind == MediaKind.youtubeVideo)
                   if (AppScope.read(context).servers.clientFor(item.id) case final client?)
                     Padding(
-                      padding: const EdgeInsets.only(left: 20),
+                      padding: const EdgeInsetsDirectional.only(start: 20),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(g.radius),
                         child: Image.network(
@@ -795,6 +883,35 @@ class _InfoPanel extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// [child], a single line, at its own size where it fits, scaled down to no
+/// less than [minScale] where it doesn't, and left out (kept for screen
+/// readers) where even that isn't enough: text never goes too small to read.
+class _FitOrHide extends StatelessWidget {
+  const _FitOrHide({required this.minScale, required this.child});
+
+  final double minScale;
+  final Text child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final painter = TextPainter(
+        text: TextSpan(text: child.data, style: DefaultTextStyle.of(context).style.merge(child.style)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final (width, height) = (painter.width, painter.height);
+      painter.dispose();
+      if (width * minScale > constraints.maxWidth) {
+        // The empty slot, the line's height, still says what it is.
+        return Semantics(container: true, label: child.data, child: SizedBox(width: constraints.maxWidth, height: height));
+      }
+      return FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: child);
+    });
   }
 }
 
@@ -954,6 +1071,7 @@ class GuideTabRow extends StatefulWidget {
     required this.onSelect,
     this.sidePadding = 60,
     this.fontSize = 22,
+    this.trailing,
   });
 
   final List<GuideTab> tabs;
@@ -965,6 +1083,9 @@ class GuideTabRow extends StatefulWidget {
   final ValueChanged<GuideTab> onSelect;
   final double sidePadding;
   final double fontSize;
+
+  /// Shown at the row's end, outside the scrolling tabs: the guide's clock.
+  final Widget? trailing;
 
   @override
   State<GuideTabRow> createState() => _GuideTabRowState();
@@ -993,17 +1114,31 @@ class _GuideTabRowState extends State<GuideTabRow> {
     return Container(
       height: widget.height,
       width: double.infinity,
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       color: g.channelColumn,
-      child: SingleChildScrollView(
+      child: Row(children: [
+        Expanded(
+          child: Align(alignment: AlignmentDirectional.centerStart, child: _tabs(g)),
+        ),
+        if (widget.trailing case final trailing?)
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: 12, end: widget.sidePadding),
+            child: trailing,
+          ),
+      ]),
+    );
+  }
+
+  Widget _tabs(GuideTheme g) {
+    return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: widget.sidePadding, vertical: 8),
+        padding: EdgeInsetsDirectional.fromSTEB(widget.sidePadding, 8, widget.trailing == null ? widget.sidePadding : 12, 8),
         child: Row(
           children: [
             for (final tab in widget.tabs)
               Padding(
                 key: _keys.putIfAbsent(tab.id, GlobalKey.new),
-                padding: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsetsDirectional.only(end: 12),
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,
                   onEnter: (_) => setState(() => _hovered = tab.id),
@@ -1016,7 +1151,6 @@ class _GuideTabRowState extends State<GuideTabRow> {
               ),
           ],
         ),
-      ),
     );
   }
 
@@ -1033,7 +1167,7 @@ class _GuideTabRowState extends State<GuideTabRow> {
         borderRadius: BorderRadius.circular(g.radius * 2),
         border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 3),
       ),
-      child: Text(
+      child: ServerText(
         tab.name.toUpperCase(),
         style: g.display(widget.fontSize, weight: FontWeight.w800, color: selected || focused ? g.onFocus : g.text),
       ),
@@ -1080,10 +1214,10 @@ class _TimeHeader extends StatelessWidget {
           for (var i = 0; i < slots; i++)
             Container(
               width: gridWidth / slots,
-              padding: const EdgeInsets.only(left: 16),
-              alignment: Alignment.centerLeft,
+              padding: const EdgeInsetsDirectional.only(start: 16),
+              alignment: AlignmentDirectional.centerStart,
               decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: g.cellBorder, width: 2)),
+                border: BorderDirectional(start: BorderSide(color: g.cellBorder, width: 2)),
               ),
               child: Text(
                 formatTime(windowStart.add(slot * i)),
@@ -1113,9 +1247,14 @@ class _GuideRow extends StatelessWidget {
     required this.now,
     required this.onHoverProgram,
     required this.onTap,
+    this.onProgramTap,
+    this.onProgramCard,
     this.watchers = const [],
     this.colorOf,
   });
+
+  /// A program cell tapped (clicked), and long-pressed or right-clicked.
+  final ValueChanged<ScheduledProgram>? onProgramTap, onProgramCard;
 
   /// Each program's server colour; null when the guide shows none.
   final ServerColor? Function(ScheduledProgram program)? colorOf;
@@ -1217,7 +1356,7 @@ class _GuideRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
+                      child: ServerText(
                         channel.displayName,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -1241,24 +1380,24 @@ class _GuideRow extends StatelessWidget {
                 if (programs.isEmpty)
                   Positioned.fill(
                     child: Container(
-                      margin: const EdgeInsets.only(bottom: 3, left: 3),
+                      margin: const EdgeInsetsDirectional.only(bottom: 3, start: 3),
                       color: g.cellAlt,
-                      padding: const EdgeInsets.only(left: 20),
-                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsetsDirectional.only(start: 20),
+                      alignment: AlignmentDirectional.centerStart,
                       child: Text(tr.noProgramming, style: g.display(28, color: g.textDim)),
                     ),
                   ),
                 if (shownEnd != null && shownEnd.isBefore(windowEnd))
-                  Positioned(
-                    left: x(shownEnd),
-                    right: 0,
+                  PositionedDirectional(
+                    start: x(shownEnd),
+                    end: 0,
                     top: 0,
                     bottom: 0,
-                    child: Container(margin: const EdgeInsets.only(bottom: 3, left: 3), color: g.cellAlt),
+                    child: Container(margin: const EdgeInsetsDirectional.only(bottom: 3, start: 3), color: g.cellAlt),
                   ),
                 for (final (i, p) in programs.indexed)
-                  Positioned(
-                    left: x(p.start),
+                  PositionedDirectional(
+                    start: x(p.start),
                     width: (x(p.end) - x(p.start)).clamp(0.0, gridWidth),
                     top: 0,
                     bottom: 0,
@@ -1272,22 +1411,23 @@ class _GuideRow extends StatelessWidget {
                       inBlock: p.blockTitle != null,
                       watching: watchers.isNotEmpty && p.isOnAt(now) ? watchingLabel(watchers) : null,
                       onHover: () => onHoverProgram(p),
-                      onTap: onTap,
+                      onTap: onProgramTap == null ? onTap : () => onProgramTap!(p),
+                      onCard: onProgramCard == null ? null : () => onProgramCard!(p),
                     ),
                   ),
                 for (final band in bands)
-                  Positioned(
-                    left: x(band.start),
+                  PositionedDirectional(
+                    start: x(band.start),
                     width: (x(band.end) - x(band.start)).clamp(0.0, gridWidth),
                     top: 0,
                     height: _ProgramCell.bandHeight,
                     child: IgnorePointer(
                       child: Container(
-                        margin: const EdgeInsets.only(left: 3),
+                        margin: const EdgeInsetsDirectional.only(start: 3),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         color: g.accent,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: ServerText(
                           band.title.toUpperCase(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1316,9 +1456,13 @@ class _ProgramCell extends StatelessWidget {
     required this.inBlock,
     required this.onHover,
     required this.onTap,
+    this.onCard,
     this.watching,
     this.tint,
   });
+
+  /// A long press or right-click: the program's card (on-demand D3).
+  final VoidCallback? onCard;
 
   /// The colour of the server it plays from (guide-server-colors).
   final ServerColor? tint;
@@ -1349,8 +1493,10 @@ class _ProgramCell extends StatelessWidget {
       onHover: (_) => onHover(),
       child: GestureDetector(
         onTap: onTap,
+        onLongPress: onCard,
+        onSecondaryTap: onCard,
         child: Container(
-          margin: EdgeInsets.only(bottom: 3, left: 3, top: inBlock ? bandHeight : 0),
+          margin: EdgeInsetsDirectional.only(bottom: 3, start: 3, top: inBlock ? bandHeight : 0),
           decoration: BoxDecoration(
             color: focused
                 ? g.focus
@@ -1359,7 +1505,7 @@ class _ProgramCell extends StatelessWidget {
                     : (alternate ? g.cellAlt : g.cell),
             border: focused ? Border.all(color: Colors.white, width: 3) : null,
           ),
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: LayoutBuilder(
             builder: (context, box) {
               // Very short programs get a bare cell; short ones lose the arrows.
@@ -1389,7 +1535,7 @@ class _ProgramCell extends StatelessWidget {
                 children: [
                   if (program.isPremiere && roomy) ...[const NewTag(size: 16), const SizedBox(width: 8)],
                   Flexible(
-                    child: Text(
+                    child: ServerText(
                       program.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1408,7 +1554,7 @@ class _ProgramCell extends StatelessWidget {
                   style: g.body(inBlock ? 17 : 20, weight: FontWeight.w700, color: focused ? g.onFocus : g.accent),
                 )
               else
-                Text(
+                ServerText(
                   program.detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1431,8 +1577,8 @@ class _NowLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Positioned(
-      left: left - 2,
+    return PositionedDirectional(
+      start: left - 2,
       top: 0,
       bottom: 0,
       width: 4,
@@ -1517,7 +1663,8 @@ class GuideColorKey extends StatelessWidget {
     final style = g.body(fontSize, weight: FontWeight.w600, color: g.text);
     return LayoutBuilder(builder: (context, box) {
       double widthOf(String t) {
-        final painter = TextPainter(text: TextSpan(text: t, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+        // Server names keep their own direction (arabic-language D6).
+        final painter = TextPainter(text: TextSpan(text: t, style: style), textDirection: textDirectionFor(t), maxLines: 1)..layout();
         final w = painter.width;
         painter.dispose();
         return w;
@@ -1532,7 +1679,7 @@ class GuideColorKey extends StatelessWidget {
               const SizedBox(width: _dotGap),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: cap.isFinite ? cap : double.infinity),
-                child: Text(entries[i].name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style),
+                child: ServerText(entries[i].name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style),
               ),
               const SizedBox(width: _gap),
             ],

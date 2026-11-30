@@ -248,6 +248,7 @@ extension _CoreApi on SetupServer {
           'shares': [for (final s in step.smb.shares) {'name': s.name, 'comment': s.comment}],
           'share': step.smb.share,
           'smb1': step.smb.smb1,
+          'listedAsGuest': step.smb.listedAsGuest,
           'user': step.smb.user,
           'folder': step.smb.folder,
           'folders': step.smb.folders,
@@ -368,6 +369,9 @@ extension _CoreApi on SetupServer {
         await flow.smbSignIn(body.string('user') ?? '', password, domain: body.string('domain') ?? '');
       case 'smbGuest':
         await flow.smbAsGuest();
+      // A list read as a guest: sign in and read it again.
+      case 'smbSignInStep':
+        flow.smbSignInToHost();
       case 'smbFolder':
         await flow.openSmbFolder(body.string('path') ?? '');
       case 'smbMap':

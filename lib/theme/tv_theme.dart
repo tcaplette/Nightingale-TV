@@ -74,7 +74,7 @@ class GuideTheme extends ThemeExtension<GuideTheme> {
   TextStyle display(double size, {FontWeight weight = FontWeight.w700, Color? color}) =>
       TextStyle(
         fontFamily: displayFont,
-        fontFamilyFallback: cjkFontFallback,
+        fontFamilyFallback: bundledFontFallback,
         fontSize: size,
         fontWeight: weight,
         color: color ?? text,
@@ -83,7 +83,7 @@ class GuideTheme extends ThemeExtension<GuideTheme> {
 
   TextStyle body(double size, {FontWeight weight = FontWeight.w500, Color? color}) => TextStyle(
         fontFamily: bodyFont,
-        fontFamilyFallback: cjkFontFallback,
+        fontFamilyFallback: bundledFontFallback,
         fontSize: size,
         fontWeight: weight,
         color: color ?? text,
@@ -111,7 +111,7 @@ class GuideTheme extends ThemeExtension<GuideTheme> {
       useMaterial3: true,
       colorScheme: scheme,
       fontFamily: bodyFont,
-      fontFamilyFallback: cjkFontFallback,
+      fontFamilyFallback: bundledFontFallback,
       scaffoldBackgroundColor: backgroundBottom,
       extensions: [this],
       // Any platform not named has Flutter's default for Android and Linux.

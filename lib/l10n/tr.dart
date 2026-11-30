@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:ui' show Locale;
+import 'dart:ui' show Locale, TextDirection;
 
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart' show Bidi;
 
 import 'app_localizations.dart';
 
@@ -9,8 +10,9 @@ export 'app_localizations.dart' show AppLocalizations;
 
 /// The app's languages (app-languages), as language tags. Portuguese is
 /// Brazilian (app-languages D1); `zh-Hans` is the base `zh` ARB file
-/// (cjk-languages D1).
-const supportedLanguages = ['en', 'de', 'fr', 'es', 'pt', 'it', 'ja', 'zh-Hans', 'zh-Hant', 'zh-Hant-HK'];
+/// (cjk-languages D1). Arabic is last, so no earlier picker entry moves
+/// (arabic-language D1).
+const supportedLanguages = ['en', 'de', 'fr', 'es', 'pt', 'it', 'ja', 'zh-Hans', 'zh-Hant', 'zh-Hant-HK', 'ar'];
 
 /// Each language by its own name, whatever language is showing.
 const languageNativeNames = {
@@ -24,6 +26,7 @@ const languageNativeNames = {
   'zh-Hans': '简体中文',
   'zh-Hant': '繁體中文',
   'zh-Hant-HK': '繁體中文（香港）',
+  'ar': 'العربية',
 };
 
 /// The app's language where no zone names one (design D3). Only the app's
@@ -73,6 +76,25 @@ String intlLocaleOf(String language) => switch (language) {
 /// Whether [language] is written in Japanese or Chinese characters.
 bool isCjk(String language) => language == 'ja' || language.startsWith('zh');
 
+/// The languages written right to left (arabic-language D1).
+const _rtlLanguages = {'ar'};
+
+/// Whether [language] is written right to left.
+bool isRtl(String language) => _rtlLanguages.contains(language);
+
+/// [language]'s writing direction.
+TextDirection textDirectionOf(String language) => isRtl(language) ? TextDirection.rtl : TextDirection.ltr;
+
+/// The direction of text that isn't ours (a title, a name) from its first
+/// strong character; when it has none, such as digits or punctuation only,
+/// [fallback] or else the current language's direction (arabic-language D1,
+/// D6).
+TextDirection textDirectionFor(String text, {TextDirection? fallback}) {
+  if (Bidi.startsWithRtl(text)) return TextDirection.rtl;
+  if (Bidi.startsWithLtr(text)) return TextDirection.ltr;
+  return fallback ?? textDirectionOf(currentLanguage);
+}
+
 /// The first supported language of an `Accept-Language` header; null for none.
 String? languageFromHeader(String? header) {
   if (header == null) return null;
@@ -106,9 +128,34 @@ AppLocalizations get tr => stringsFor(currentLanguage);
 /// asks for it too, so code that has no entry point can't miss it.
 final Future<void> languageDataReady = initializeDateFormatting();
 
+/// Pieces of one line shown together: a title, a time, a label.
+extension JoinShown on Iterable<Object?> {
+  /// [join], for the screen: in a right-to-left language each piece is
+  /// wrapped in directional isolates, so a title keeps its own order and
+  /// punctuation and the line reads in the interface's order. Other languages
+  /// get exactly [join] (arabic-language D6). Show the result in the
+  /// interface's direction (a plain `Text`).
+  String joinShown(String separator) =>
+      isRtl(currentLanguage) ? map((p) => '\u2068$p\u2069').join(separator) : join(separator);
+}
+
+/// "Kids, Movies", "キッズ、映画": names (profiles, shows, channels) listed
+/// with the language's separator.
+///
+/// Right to left, each name keeps its own direction and the list reads from
+/// the right: the names are isolated, and the list starts with a
+/// right-to-left mark so that, put in a message's isolate, it still reads
+/// right to left (arabic-language D6). Other languages get a plain join.
+String joinList(Iterable<Object?> names) {
+  if (!isRtl(currentLanguage)) return names.join(tr.listSeparator);
+  return names.isEmpty ? '' : '\u200F${names.map((n) => '\u2068$n\u2069').join(tr.listSeparator)}';
+}
+
 /// "Sam", "Sam and Alex", "Sam, Alex and Kim"; "サム、アレックスとキム".
-String joinNames(List<String> names) => switch (names.length) {
-      0 => '',
-      1 => names.single,
-      _ => tr.and(names.sublist(0, names.length - 1).join(tr.listSeparator), names.last),
-    };
+///
+/// Right to left, as [joinList]; the last name is isolated by the message
+/// itself.
+String joinNames(List<String> names) {
+  if (names.length < 2) return names.isEmpty ? '' : names.single;
+  return tr.and(joinList(names.sublist(0, names.length - 1)), names.last);
+}

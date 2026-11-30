@@ -114,12 +114,12 @@ class _ChannelLogoBugState extends State<ChannelLogoBug> {
       width: box.maxWidth,
       fallbackText: widget.fallbackText,
       app: widget.app,
-      alignment: Alignment.centerRight,
+      alignment: AlignmentDirectional.centerEnd,
     );
     if (style.logoPlate case final plate?) logo = DecoratedBox(decoration: plate, child: logo);
     if (style.monoLogo) logo = ColorFiltered(colorFilter: const ColorFilter.matrix(_mono), child: logo);
-    return Positioned(
-      right: box.right,
+    return PositionedDirectional(
+      end: box.right,
       bottom: box.bottom,
       child: IgnorePointer(
         child: ExcludeFocus(

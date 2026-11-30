@@ -117,6 +117,10 @@ class KeyedServer implements MediaServer {
   Future<Duration> resumePoint(String itemId) => inner.resumePoint(_raw(itemId));
 
   @override
+  Future<Map<String, EpisodeProgress>> showProgress(String seriesId) async =>
+      {for (final e in (await inner.showProgress(_raw(seriesId))).entries) _global(e.key): e.value};
+
+  @override
   bool get transcodeKeepsSourceTime => inner.transcodeKeepsSourceTime;
 
   @override

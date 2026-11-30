@@ -29,6 +29,8 @@ It's built for the couch, so everything works with a TV remote, an air mouse, a 
 - [Phone remote](#phone-remote)
 - [Backup and restore](#backup-and-restore)
   - [Moving to a new device](#moving-to-a-new-device)
+- [Household sync](#household-sync)
+  - [Which backend](#which-backend)
 - [Sharing](#sharing)
   - [Sharing channels](#sharing-channels)
   - [Friends watching](#friends-watching)
@@ -43,6 +45,7 @@ It's built for the couch, so everything works with a TV remote, an air mouse, a 
   - [YouTube](#youtube)
   - [Sharing accounts](#sharing-accounts)
   - [What friends can see](#what-friends-can-see)
+  - [Household sync accounts](#household-sync-accounts)
   - [Error reports](#error-reports)
 - [Reporting a problem](#reporting-a-problem)
 - [License](#license)
@@ -67,11 +70,13 @@ It's built for the couch, so everything works with a TV remote, an air mouse, a 
 
 - **Program guide.** A scrolling cable-style grid with a live preview window, programming blocks labeled across their time slots, and an "Up next" card near the end of each show. It reaches 8 hours ahead, or 3 or 5 (**Guide range** in Channels & icons).
 - **Guide tabs and channel groups.** Tabs at the top of the guide show **All**, **Favorites**, **Movies**, **Music** and **Kids** channels, plus groups you make yourself in Menu → **Channel groups**. Channel up and down still go through every channel, and exported M3U playlists use your groups as categories.
+- **Program cards.** Selecting a program on now tunes its channel, as always. Selecting a program later in the guide opens its card instead: its title, episode, time, channel and description, with **Watch channel**, **Play this episode** (or **Play movie**) and **More of this show**. Hold OK, or press Info (I), long-press or right-click to open the card of any program, the one on now included. Live TV, YouTube and music programs offer only **Watch channel**.
 - **A phone layout.** Held upright, a phone shows the picture on top, what's on now and next below it, and a scrolling channel list under the tabs. **Full screen** turns it sideways into the TV layout.
 
 ### Watching
 
 - **Pause and rewind.** Pause what's on, skip back 10 seconds or forward 30, **Restart** the program, or go back to **Live**, from the transport bar (◀ or ▶ while watching) or the remote's Play/Pause, Rewind and Fast-forward buttons. You can go back to the start of the program on now, or 30 minutes, whichever is earlier. Nothing is recorded: the channel's schedule is simply played a little later for you. Turn it off in Menu → **Playback** to keep every channel on the clock. Live channels can't be paused.
+- **On demand.** Liked an episode on a channel? **More of this show** on the button row (◀ or ▶, then ▲) opens that show's page with its next episode ready, so one more OK plays it, and the episodes after it follow by themselves. For 10 minutes after an episode ends, the button still offers the show you just watched (**More of *Cheers***). For a movie it's **Watch on demand**. The Up next card has a **Next episode** button too, for touch and the pointer, when the channel isn't playing that show's next episode next. **On Demand**, the first button in the guide's header and at the top of the Menu, lists **Continue watching**, **Shows** and **Movies** from your Jellyfin, Emby and Plex servers and SMB shares, with genre, decade and search filters. A show's page has its seasons, with a tick on watched episodes and a bar on part-watched ones, and **Play next** or **Resume**; a movie's page has **Play** or **Resume** and **Play from the start**. On demand there are no commercials, you can pause for as long as you like and seek anywhere in the program, and captions, quality and the retro look work as on channels. Back returns to the page you came from, and Back again to your channel at its live point; changing channels leaves on demand too. With **Update watch status** on, your server hears where you stopped, so other apps resume there; Continue watching keeps your last 20 on this device either way, saved in backups. Kid profiles see only what their rating allows. YouTube videos, Live TV channels and music aren't on demand, and Watch together is for channels only.
 - **Sleep timer.** Stop playback after 15 minutes to 2 hours, or at the end of the program on now, and let the TV sleep. Press S, or choose **Sleep timer** in the menu.
 - **Are you still watching?** After 4 hours with no button pressed, the app asks, and stops playback if nobody answers within a minute, so your server stops streaming. Change it to 2 or 8 hours, or turn it off, in Menu → **Playback**.
 - **Captions.** Pick a subtitle track with the **Captions** button or the remote's Captions key, in four sizes (Small to Extra large, in the Captions list or Menu → **Playback**). See [Captions](#captions).
@@ -98,13 +103,14 @@ Make TV feel like TV again, with ads between and during shows. Being experimenta
 
 ### Your household
 
-- **Ten languages.** English, Deutsch, Français, Español, Português (Brasil), Italiano, 日本語, 简体中文, 繁體中文 (Taiwan) and 繁體中文（香港）, set per profile under Menu → Language. Automatic follows the device. The web admin follows the browser and has its own Language menu.
+- **Eleven languages.** English, Deutsch, Français, Español, Português (Brasil), Italiano, 日本語, 简体中文, 繁體中文 (Taiwan), 繁體中文（香港） and العربية, set per profile under Menu → Language. Automatic follows the device. The web admin follows the browser and has its own Language menu. In Arabic, screens, the guide, the web admin and the phone remote's page lay out right to left; the transport bar and the remote's arrow keys stay left to right, and titles from your servers keep their own direction.
 - **Jellyfin, Emby and Plex.** Sign in to any of them. Every feature works on all three. The one exception: a Plex server that doesn't list its artists' music videos gets no music video channels.
 - **SMB shares, no media server needed.** Add a NAS, a Windows shared folder or a Samba share as a server (Add a server → **SMB share**): pick it from the computers the app finds on the network, or type `smb://computer/share` or `\\computer\share`. Sign in with a user name and password, or as a guest, then say what each folder holds: TV shows, movies, music, music videos, home videos, commercials or bumpers. Titles, seasons and episodes come from the file and folder names (and `.nfo` files and artwork next to them, when there are any). SMB 2 and 3 are used, and old SMB1-only devices still work. See [SMB shares](#smb-shares).
 - **Several servers in one lineup.** Add more servers to a profile in Menu → **Servers**, in any mix (Jellyfin at home and a friend's Plex, say). Their libraries become one, and something on two servers appears once and plays from the first in your **Play from** order that answers. Give a slow remote server its own **Quality limit**. If one server is down, the others keep playing. With **Server colours in the guide** on (Menu → Servers), every programme in the guide is tinted with the colour of the server it plays from, with a key under the guide; each server's **Guide colour** can be changed.
 - **Profiles.** Everyone gets their own channels, blocks and settings. Kid profiles only see content rated for their age. Grown-up profiles and settings can be locked with a PIN.
 - **Phone remote.** Turn it on in the menu, scan the QR code, and your phone's browser becomes the remote. There's nothing to install. See [Phone remote](#phone-remote).
 - **Sharing with friends.** Add friends who also use Nightingale TV, with a 6-character code, a link or a QR code, and share channels you built: they arrive as a recipe your friend's app rebuilds from their own servers. In the official builds, or in your own builds with your own backend. See [Sharing](#sharing).
+- **Household sync.** Sign in once with your email, and every TV, phone, computer and Docker server in the house keeps the same profiles, channels, settings and Continue watching. Optional: without signing in, everything stays on the device. See [Household sync](#household-sync).
 - **Backup and restore.** Your whole setup is backed up by itself whenever it changes, and the last big change (a restore, a lineup reset, a deleted profile) can be undone. Save a backup to a file, or move your setup to another device through your phone or computer. See [Backup and restore](#backup-and-restore).
 
 ### Watch on your other screens
@@ -141,7 +147,7 @@ One app covers Android TVs, phones and tablets (Android 7.0 or newer). Each rele
 | `nightingale-tv_<version>_universal.apk` | Any of them, if you're not sure. It's several times larger. |
 | `nightingale-tv_<version>_x86_64.apk` | Android Studio emulators on a PC |
 
-`<version>` is the release's version and build number, such as `1.2.7+5009`.
+`<version>` is the release's version and build number, such as `1.2.8+5010`.
 
 On a phone or tablet, open the APK on the device and allow *Install unknown apps* when asked. On a TV, turn on *Developer options* and *USB debugging* (or *Network debugging*), then run `adb install nightingale-tv_<version>_arm64-v8a.apk` from your computer, or copy the APK over with a file manager app and open it there. To update, install the next release's APK over the old one; your profiles stay.
 
@@ -163,7 +169,7 @@ The desktop version runs on 64-bit (x86-64) Linux. Each release has two download
 | `nightingale-tv_<version>.<build time>_amd64.deb` | Ubuntu 24.04 or newer, Debian 13 or newer, and distributions based on them (Linux Mint 22, Pop!_OS 24.04…) |
 | `nightingale-tv-linux-x64-<x.y.z>.tar.gz` | Other distributions (Arch, Fedora, openSUSE…) from 2024 or newer |
 
-For 1.2.7 these are `nightingale-tv_1.2.7+5009.20261125021121_amd64.deb` and `nightingale-tv-linux-x64-1.2.7.tar.gz`.
+For 1.2.8 these are `nightingale-tv_1.2.8+5010.20261125112413_amd64.deb` and `nightingale-tv-linux-x64-1.2.8.tar.gz`.
 
 **The .deb:** in the folder it's in, run `sudo apt install ./nightingale-tv_*_amd64.deb` (the `./` matters: without it apt looks online). apt also installs the libraries Nightingale TV needs, ffmpeg included. Then open **Nightingale TV** from your app menu, or run `nightingale-tv`. To update, install the next release's `.deb` the same way; your profiles and settings stay. It needs Ubuntu 24.04 or newer because it uses libmpv version 2, and Ubuntu 22.04 only has version 1. On 22.04, build it yourself.
 
@@ -235,8 +241,8 @@ Release builds include Nightingale TV's Google client. Its file is never in the 
 | ◀ ▶ | Open the pause and rewind controls (the banner on a live channel, or with Pause and rewind off) | Move through time (on the tab row, pick a tab) |
 | Play/Pause (P), Play, Pause | Pause or resume | |
 | Rewind, Fast-forward | Back 10 seconds, forward 30 (hold to go faster) | |
-| Info (I) | Show the banner | |
-| OK (Enter) | Open the guide (resume, while paused) | Watch that channel |
+| Info (I) | Show the banner | Open the program's card |
+| OK (Enter) | Open the guide (resume, while paused) | Watch that channel (a later program: open its card; hold OK for any program's card) |
 | Guide (G) | Open the guide | Back to TV |
 | Back (Esc) | See below | Back to TV |
 | 0–9 | Go to a channel number | |
@@ -246,7 +252,7 @@ Release builds include Nightingale TV's Google client. Its file is never in the 
 | Menu (M, right-click) | Menu | Menu |
 | (F11) | Full screen on/off, on a computer | |
 
-**Back** works as Esc does on every screen, except on the TV picture itself on Android: there it shows "Press Back again to exit", and a second Back within 3 seconds closes the app. On a computer, Esc on the TV picture opens the guide.
+**Back** works as Esc does on every screen. While watching on demand, Back (or Esc) goes back to the show's or movie's page, and Back there returns to your channel. Otherwise, on the TV picture itself on Android, there it shows "Press Back again to exit", and a second Back within 3 seconds closes the app. On a computer, Esc on the TV picture opens the guide.
 
 **With an air mouse:** move the pointer while watching, and **Guide** and **Menu** buttons appear in the top-left corner, with **Captions** and **Quality** at the bottom right. In the guide, click a channel to watch it, click a tab to filter the channels, or click **Menu** at the top.
 
@@ -292,6 +298,32 @@ Menu → **Backup & restore** (grown-ups only, when there are kid profiles) show
 - **Any device, Android TVs included:** on the old device, Backup & restore → **Use your phone or computer**, scan the code and tap **Download backup**. On the new one, choose **Restore from a backup** → **Use your phone or computer**, scan its code and tap **Restore from a file**. The phone and both devices need to be on the same Wi-Fi.
 - **Android's own backup:** with Google backup on, Android keeps the automatic backup in your Google account (never the undo point), and a reinstall offers to **Restore it**. Picked guide files aren't in it.
 - **Live TV export moves with the backup.** The restored computer answers as the same tuners, so Plex and Jellyfin keep their setup. Turn export off on the old one.
+
+## Household sync
+
+Menu → **Household sync** (grown-ups only, when there are kid profiles) keeps the household's devices in step: make a channel on the living room TV and it's on the bedroom TV a few seconds later. It's for the whole household on the device, not one profile. On the [server](#running-it-as-a-server), it's in the web admin for admins.
+
+- **Signing in.** Enter your email and type the 6-digit code that arrives by email. There's no password. Sign in on every device with the same email. A new device with no profiles takes the household straight away. A device that already has its own setup asks **Use the household from your account** or **Replace it with this TV's setup**, showing each side's profiles and channel counts. Either way it saves an undo point first, so Backup & restore can undo it.
+- **What syncs:** every profile with its PIN, settings, channels, blocks, groups, pools, break plans, Live TV sources and picked playlists, custom logos and offline images, and each profile's Continue watching (the newest 20 items, with plays and resume points on SMB shares). Changes show on the household's open devices within seconds, without interrupting what's playing. Devices that were off or offline catch up when they open, and changes made offline are sent when the backend can be reached again.
+- **Each device signs in to your servers itself.** Server and share addresses and user names sync, so a profile that arrives on a new device has them filled in, but it asks for the password or sign-in once on each device, as after a restore.
+- **It never syncs** server or Plex tokens, SMB passwords, Google sign-ins or client secrets, device ids, paired phones and conversion helpers, the library index, media analysis, guide data or logs. No video is ever sent.
+- **Each device keeps its own:** Live TV export, the phone remote setting and pairings, the language of the screens before a profile is picked (each profile's own language syncs), each profile's last channel and guide tab, picked guide files over 5 MB, and the server's accounts.
+- **When two devices change the same thing**, the later change wins on every device, one setting or one channel at a time. Two new channels on the same number keep the number on the one made first; the other moves to the next free number. Before a change from another device deletes a profile, resets a lineup or removes more than 5 channels, the device saves an undo point (**Undo deleting Kids**, **Undo lineup reset**) in Backup & restore.
+- **Status.** Household sync shows the email, the backend and when it last synced, with **Sync now**, **Devices**, **Backend**, **Sign out** and **Delete household data**. **Devices** lists every signed-in device (up to 10) and when it last synced; **Remove** signs one out.
+- **Sign out** stops syncing on this device only. It keeps its setup, and the other devices keep syncing.
+- **Delete household data** deletes the household's profiles, channels, settings, watch state, logos and devices from the backend. Every device signs out and keeps its own setup. If the email has no sharing account, the account goes too.
+
+**Not signing in keeps everything on the device**, exactly as without Household sync: the app never contacts a sync backend. The sync sign-in and the chosen backend stay on the device; they're never in profiles or backups. The app only talks to the backend while it's on screen and awake (the server stays connected while it runs).
+
+### Which backend
+
+- **Official builds** (Google Play, the APKs and `.deb` on Releases) use Nightingale TV's backend, or **Use my own backend**.
+- **Builds from source** with a `sharing.env` use the backend in it, or your own. Every other build, debug builds included, offers only **Use my own backend**.
+- **The Docker server** uses only your own backend.
+
+Your own backend is a [Supabase](https://supabase.com) project set up with steps 1 to 5 of [SELF_HOSTING.md](SELF_HOSTING.md), whose [Household sync section](SELF_HOSTING.md#household-sync-on-your-own-backend) says which address and key to enter (the publishable key, never the secret key). On a TV, **Use your phone or computer** lets you paste them on a phone. Changing the backend signs this device out of the old one and deletes nothing there.
+
+The same email on the same backend is one account for Sharing and Household sync, but each signs in on its own: signing out of one doesn't sign out of the other.
 
 ## Sharing
 
@@ -412,6 +444,7 @@ Good to know:
 - If the computer's firewall is on, allow the profile's port, and port 1900 so Plex can find it: `sudo ufw allow 5004/tcp` and `sudo ufw allow 1900/udp`.
 - Plex and Jellyfin remember the address, so give this computer a fixed address in your router (a "DHCP reservation").
 - Plex and Jellyfin refresh the guide on their own schedule. After changing channels or blocks, refresh the guide there to see it sooner. What plays is always up to date.
+- **The On Demand channel.** Each exported lineup ends with an **On Demand** channel, number 999 (or the first free number above it, shown on the Live TV export screen). It never shows in the app's own guide. On a show's or movie's page, **Play on Live TV** queues that episode and the ones after it, or that movie; tune the On Demand channel in Plex, Jellyfin, Emby or an IPTV app and it plays the queue from the start, one episode after another, with no breaks. Stop partway and the next tune picks up where you left off. With nothing queued it shows "Pick something in On Demand". Its XMLTV guide lists what's queued. Everyone watching a profile's On Demand channel shares one queue, and its viewing isn't reported to your media server.
 
 ## Running it as a server
 
@@ -419,7 +452,11 @@ Live TV export on a desktop needs that computer to stay on with the app open. Th
 
 Everything is set up in its **web admin**, in a browser on a computer or phone at `http://<server>:8484`: profiles, channels and icons, programming blocks, channel groups, commercials, Live TV sources, servers, export and backups. It works with no internet connection. Each person signs in with their own account: **admins** can do everything, and **users** see only the profiles an admin gives them.
 
+**Watching in the browser.** The web admin's **Watch** page lists every channel of a profile, with the guide's tabs as filters, and the **Guide** page has **Watch** on each channel and on the program on now. A channel plays right in the page, in Chrome, Edge, Firefox or Safari on a computer, phone or tablet (iPhone and iPad included), from where it is on the schedule, breaks and all. Pause, back 10 seconds, forward 30, **Restart** and **Live** work as on the TV, within the same rewind window; going back replays the schedule in a stream of its own, and nothing is recorded. Captions show for text subtitle tracks, there's a channel strip and channel up and down, and it all works with a keyboard, a mouse or touch, with no internet. The browser gets the same stream Plex and Jellyfin get, so a channel watched in both is encoded once, and browser viewers share the export's stream limit. Each channel playing in a browser keeps about 60 MB of short video segments in the server's cache, deleted when it stops. Watching in the browser isn't reported to your media server. YouTube channels keep YouTube's own player.
+
 **YouTube** works on the server with [your own Google client](#your-own-google-client) only, never Nightingale TV's, so a profile there has no limit on YouTube channels. Set it up in the web admin: the profile's Servers → Add a server → **YouTube**, enter your client's Client ID and Client secret (or upload the JSON file Google downloads), then the code at google.com/device, your channels and a colour. YouTube's terms allow its videos only in YouTube's own player, so they aren't in Plex, Jellyfin, Emby or IPTV players: watch them on the web admin's **Watch** page, which plays each channel in YouTube's player at the scheduled point, one video after another. A restored backup keeps its YouTube channels; YouTube then shows **Needs sign-in**, and **Sign in again** asks for your own client.
+
+**On demand in the browser.** The web admin's **On Demand** page has Continue watching, Shows and Movies, with the same filters, show pages and movie pages as the TV. **Play** plays in the browser with no breaks: seek anywhere in the program, and the next episode follows by itself. With **Update watch status** on, your media server hears where you stopped. While the profile is exported, **Play on Live TV** queues it on the profile's [On Demand channel](#live-tv-export).
 
 To start, restore a backup from the Nightingale TV app, or start fresh and sign in to your Jellyfin, Emby or Plex server, or add an SMB share. The server can also convert SMB files for your TVs (see [SMB shares](#smb-shares)). Setup, settings and updating are in [docker/README.md](docker/README.md). The Linux `.tar.gz` on [Releases](https://github.com/tcaplette/Nightingale-TV/releases) (`nightingale-tv-linux-x64-<x.y.z>.tar.gz`, which includes the web admin) also runs as a server without Docker: start it with `./nightingale_tv --server`, or `xvfb-run -a ./nightingale_tv --server` on a machine with no screen.
 
@@ -491,7 +528,7 @@ tool/build_deb.sh           # only build the package in dist/
 
 ## Privacy
 
-Nightingale TV talks to your own media servers and SMB shares and, if you set them up, your Live TV sources, [YouTube](#youtube-channels) and [Sharing](#sharing). It has no ads or tracking of its own, and its only accounts are the optional sharing accounts.
+Nightingale TV talks to your own media servers and SMB shares and, if you set them up, your Live TV sources, [YouTube](#youtube-channels), [Household sync](#household-sync) and [Sharing](#sharing). It has no ads or tracking of its own, and its only accounts are the optional Household sync and sharing accounts.
 
 ### YouTube
 
@@ -520,6 +557,15 @@ Nothing else: no episode titles, server names or addresses, item ids, live strea
 **In a watch party** the other members also receive what the host's channel is playing, as described under [Watching together](#watching-together), the members' names and avatars, and their reactions and pause or skip presses. Nothing is sent outside a party.
 
 **It's removed** within seconds when you stop watching, close the app, send it to the background (Home on a TV), the app goes to sleep, you switch profiles, sign out of sharing, turn on **Watch privately** or set the setting to **Off**. If the device loses power, friends' apps ignore it after 5 minutes. Deleting your sharing account deletes it. Kid profiles never share it. The app only talks to the sharing backend while it's on screen and awake.
+
+### Household sync accounts
+
+A Household sync account exists only if you sign in under Menu → **Household sync**. In the official builds, with Nightingale TV's backend:
+
+- **[Supabase](https://supabase.com)** stores your email, and your household's setup as described under [What syncs](#household-sync): profiles (names, settings, and PINs as salted hashes), channels, blocks, groups, pools, Live TV sources, custom logos and images, each profile's Continue watching, your servers' and shares' addresses, names and user names (never a password or token), and the household's device names and kinds with when each last synced. Only devices signed in to your account can read it. It's sent encrypted.
+- **[Resend](https://resend.com)** delivers the sign-in emails, as for sharing accounts: your email address and the code, nothing else.
+
+**Delete household data** (Menu → Household sync) deletes all of it from the backend, and the account too when it has no sharing data; **Delete sharing account** deletes the sharing data and leaves a household that still uses the account. With [your own backend](#which-backend), it's all stored in your own Supabase project instead, and never reaches the official one.
 
 ### Error reports
 

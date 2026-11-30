@@ -421,6 +421,32 @@ void main() {
     expect(PlexClient.profileExtra(null), contains('type=musicProfile'));
   });
 
+  group('video range (hdr-sdr-fallback D4)', () {
+    String extra({bool converts = false, Set<String> display = const {}}) => PlexClient.profileExtra(androidDeviceProfile(
+        DeviceCapabilities(
+            video: const [VideoDecoderCaps(codec: 'hevc', profiles: ['main', 'main 10'], bitDepth: 10, maxWidth: 3840, maxHeight: 2160)],
+            audio: const {'aac'},
+            hdrToSdr: converts,
+            hdrTypes: display)));
+    const colorTrc = 'type=notMatch&name=video.colorTrc';
+
+    test('a device that can\'t convert, on an SDR display: PQ and HLG are converted, for every codec', () {
+      final e = extra();
+      expect(e, contains('add-limitation(scope=videoCodec&scopeName=hevc&$colorTrc&list=smpte2084|arib-std-b67)'));
+      expect(e, contains('add-limitation(scope=videoCodec&scopeName=h264&$colorTrc&list=smpte2084|arib-std-b67)'));
+    });
+
+    test('the display\'s formats stay', () {
+      expect(extra(display: {'hdr10'}), contains('scopeName=hevc&$colorTrc&list=arib-std-b67)'));
+      expect(extra(display: {'hlg'}), contains('scopeName=hevc&$colorTrc&list=smpte2084)'));
+      expect(extra(display: {'hdr10', 'hlg'}), isNot(contains(colorTrc)));
+    });
+
+    test('a device that converts gets no limitation', () {
+      expect(extra(converts: true), isNot(contains(colorTrc)));
+    });
+  });
+
   test('a conversion with no cap is held to what keeps the picture, in kbps on Plex', () {
     final t = Uri.parse('http://p/video/:/transcode/universal/start.m3u8?maxVideoBitrate=20000&path=x');
     expect(limitConversion(t, sourceBitrate: 2200000, sourceCodec: 'hevc').queryParameters['maxVideoBitrate'], '4400');

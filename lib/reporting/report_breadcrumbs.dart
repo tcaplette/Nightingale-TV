@@ -73,5 +73,6 @@ void reportServerResult(String action, ServerKind? kind, [Object? error]) {
     final ServerException e => 'error ${e.statusCode}',
     _ => 'error ${error.runtimeType}',
   };
-  ErrorReports.breadcrumb('server', '$action: $result', data: {'kind': kind?.name ?? 'unknown', 'result': result});
+  ErrorReports.breadcrumb('server', '$action: $result',
+      data: {'kind': kind?.name ?? 'unknown', 'result': result, ...ErrorReports.tagsOf(error)});
 }

@@ -8,6 +8,7 @@ import 'format.dart';
 import 'menu_screen.dart' show confirm;
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
 
 /// Turn the phone remote on or off, pair phones, and show whether phones can
 /// reach it (remote-setup). Phones can pair only while this screen is open.
@@ -71,7 +72,7 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
           hints: tr.moveOkSelectEsc,
           onBack: () => Navigator.of(context).pop(),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(120, 48, 120, 48),
+            padding: const EdgeInsetsDirectional.fromSTEB(120, 48, 120, 48),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -125,13 +126,16 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                                   Text(tr.onYourPhoneOpen,
                                       style: g.display(26, weight: FontWeight.w800, color: g.accent)),
                                   const SizedBox(height: 8),
-                                  Text('$url', style: g.display(64, weight: FontWeight.w800)),
+                                  // physical: an address reads left to right in every language (arabic-language D6)
+                                  Text('$url', textDirection: TextDirection.ltr, style: g.display(64, weight: FontWeight.w800)),
                                   if (code != null) ...[
                                     const SizedBox(height: 12),
                                     Text.rich(TextSpan(children: [
                                       TextSpan(text: tr.andEnter, style: g.body(28, color: g.textDim)),
                                       TextSpan(
-                                          text: '${code.substring(0, 3)} ${code.substring(3)}',
+                                          // Left to right in every language: in a right-to-left
+                                          // line its two groups would swap (arabic-language D6).
+                                          text: '\u2066${code.substring(0, 3)} ${code.substring(3)}\u2069',
                                           style: g.display(48, weight: FontWeight.w800, color: g.accent)),
                                     ])),
                                   ],
@@ -346,7 +350,7 @@ class _PairedPhones extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(28, 14, _rowInset - 2, 14),
+                padding: const EdgeInsetsDirectional.fromSTEB(28, 14, _rowInset - 2, 14),
                 decoration: BoxDecoration(
                   color: g.cell,
                   borderRadius: BorderRadius.circular(g.radius * 2),
@@ -355,7 +359,7 @@ class _PairedPhones extends StatelessWidget {
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(p.name, style: g.display(32, weight: FontWeight.w700)),
+                      ServerText(p.name, style: g.display(32, weight: FontWeight.w700)),
                       Text(tr.pairedLastUsed(formatMoment(p.paired), formatRecent(p.lastUsed)),
                           style: g.body(24, color: g.textDim)),
                     ]),
@@ -371,9 +375,9 @@ class _PairedPhones extends StatelessWidget {
           // Lined up under the Remove buttons (same width, same edges), so
           // ▼ walks down one column from anywhere above.
           Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: Padding(
-              padding: const EdgeInsets.only(right: _rowInset),
+              padding: const EdgeInsetsDirectional.only(end: _rowInset),
               child: SizedBox(
                 width: _actionWidth,
                 child: TvButton(label: tr.removeAll, danger: true, expand: true, onPressed: onRemoveAll),

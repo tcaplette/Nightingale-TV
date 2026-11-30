@@ -41,9 +41,11 @@ import 'live/live_source.dart';
 import 'live/live_source_files.dart';
 import 'live/live_source_client.dart';
 import 'live/live_tv_manager.dart';
+import 'platform/memory_pressure.dart';
 import 'platform/platform_info.dart';
 import 'playback/android_device_profile.dart';
 import 'playback/caption_size.dart';
+import 'playback/hdr_mark.dart';
 import 'playback/playback_diagnostics.dart';
 import 'server/live_tv.dart';
 import 'server/media_server.dart';
@@ -67,6 +69,9 @@ import 'sharing/recipe_cache.dart';
 import 'sharing/recipe_matcher.dart';
 import 'reporting/report_breadcrumbs.dart';
 import 'reporting/startup_trail.dart';
+import 'ondemand/on_demand_history.dart';
+import 'ondemand/on_demand_queue.dart';
+import 'ondemand/on_demand_schedule.dart';
 
 /// A choice for the maximum streaming bitrate: Original (no [kbps]) or a
 /// fixed cap.
@@ -387,7 +392,9 @@ class AppSettings {
     Set<String>? removedLineupBlocks,
     Map<String, String>? serverColors,
     this.guideServerColors = true,
+    OnDemandHistory? onDemandHistory,
   })  : serverColors = serverColors ?? {},
+        onDemandHistory = onDemandHistory ?? OnDemandHistory(),
         commercialPools = commercialPools ?? [],
         groups = groups ?? [],
         guideTabs = guideTabs ?? [...GuideTabs.defaultOrder],
@@ -451,6 +458,9 @@ class AppSettings {
   /// Server colours in the guide; on unless turned off.
   bool guideServerColors;
 
+  /// What was watched on demand on this device (on-demand D5).
+  OnDemandHistory onDemandHistory;
+
   /// The pool settings from before break plans became, with an id that's
   /// the same every time the upgrade runs.
   static const legacyPoolId = 'pool-commercials';
@@ -482,6 +492,7 @@ class AppSettings {
         // Only when chosen, so one-server profiles save what they always did.
         if (serverColors.isNotEmpty) 'serverColors': serverColors,
         if (!guideServerColors) 'guideServerColors': false,
+        if (!onDemandHistory.isEmpty) 'onDemandHistory': onDemandHistory.toJson(),
       };
 
   /// Jellyfin device IDs start with this.
@@ -496,7 +507,10 @@ class AppSettings {
       : id;
 
   factory AppSettings.fromJson(Map<String, Object?> j) {
-    final installId = migrateDeviceId(j['installId'] as String);
+    // A profile that came by Household sync has no device id here (it never
+    // leaves a device): this device makes its own, and start() saves it.
+    final saved = j['installId'];
+    final installId = saved is String ? migrateDeviceId(saved) : AppSettings.fresh().installId;
     final lastChannelId = j['lastChannelId'] as String?;
     final playback = PlaybackSettings.fromJson(j['playback']);
     final groups = [
@@ -517,7 +531,8 @@ class AppSettings {
         for (final e in ((j['serverColors'] as Map?) ?? const {}).entries)
           if (e.value is String) '${e.key}': e.value as String
       }
-      ..guideServerColors = j['guideServerColors'] != false;
+      ..guideServerColors = j['guideServerColors'] != false
+      ..onDemandHistory = OnDemandHistory.fromJson(j['onDemandHistory']);
     if (j['commercialPlan'] case final Map<String, Object?> plan) {
       return withExtras(AppSettings(
         installId: installId,
@@ -571,11 +586,15 @@ class AppState extends ChangeNotifier {
       this.saveUndoPoint,
       bool Function()? sharingLinked,
       String Function()? profileName,
+      MemoryPressure? memoryPressure,
       @visibleForTesting this._sessionClient})
       : sharingLinked = sharingLinked ?? _notLinked,
         _profileName = profileName ?? _noName,
+        memoryPressure = memoryPressure ?? MemoryPressure.instance,
         icons = CustomIconStore(storage.logosDir) {
     analysisAllowed?.addListener(_onAnalysisAllowed);
+    this.memoryPressure.short.addListener(_updateSmbHold);
+    _updateSmbHold();
     playbackActivity.addListener(_pushBudget);
     playingBitrate.addListener(_pushBudget);
     playbackBusy.addListener(_updateAnalysisBusy);
@@ -657,6 +676,13 @@ class AppState extends ChangeNotifier {
 
   /// Reading shares' files holds off while the TV tunes and while asleep.
   final _smbHold = ValueNotifier(false);
+
+  /// Android says memory is short (smb-probe-cache-memory D5).
+  final MemoryPressure memoryPressure;
+
+  /// Tests: what background SMB work waits for.
+  @visibleForTesting
+  ValueListenable<bool> get smbHold => _smbHold;
 
   /// The profile's YouTube sign-ins: catalogs, daily limit, tokens
   /// (youtube-subscriptions). Tokens share the SMB secret store.
@@ -998,6 +1024,8 @@ class AppState extends ChangeNotifier {
 
   ProgramSchedule? scheduleFor(Channel c) {
     if (c.isLive) return live.scheduleFor(c);
+    // The On Demand export channel plays its queue (on-demand D9).
+    if (c.id == OnDemandQueue.channelId) return _onDemandStreaming ?? _onDemandQueue?.scheduleAt(library, DateTime.now());
     final premieres = premierePlan;
     return _schedules.putIfAbsent(c.id, () {
       // Built before: what follows may differ from what aired (timeshift D6).
@@ -1496,8 +1524,12 @@ class AppState extends ChangeNotifier {
 
   void _updateAnalysisBusy() {
     _analysisBusy.value = _busyNow;
-    _smbHold.value = playbackBusy.value || _asleep;
+    _updateSmbHold();
   }
+
+  /// What background SMB work waits for: tuning, sleep, or the device short
+  /// of memory (smb-probe-cache-memory D5).
+  void _updateSmbHold() => _smbHold.value = playbackBusy.value || _asleep || memoryPressure.short.value;
 
   @visibleForTesting
   ValueListenable<bool> get analysisBusy => _analysisBusy;
@@ -1579,7 +1611,7 @@ class AppState extends ChangeNotifier {
   set asleep(bool value) {
     if (value == _asleep) return;
     _asleep = value;
-    _smbHold.value = playbackBusy.value || _asleep;
+    _updateSmbHold();
     _pushBudget();
   }
 
@@ -1705,13 +1737,35 @@ class AppState extends ChangeNotifier {
   /// volume leveling is on; elsewhere null, for the Linux profile.
   Future<Map<String, Object?>?> deviceProfile(int? capKbps) async {
     if (!PlatformInfo.isAndroid) return null;
-    final caps = await (_capabilities ??= _queryCapabilities()) ?? DeviceCapabilities.fallback;
+    var caps = await (_capabilities ??= _queryCapabilities());
+    // A new TV or HDMI mode shows other HDR formats: ask the device again
+    // (hdr-sdr-fallback D1).
+    if (caps != null) {
+      final types = await DeviceCapabilities.displayHdrTypes();
+      if (types != null && !setEquals(types, caps.hdrTypes)) {
+        forgetDeviceProfile('display HDR formats changed to ${types.isEmpty ? 'none' : types.join(',')}');
+        caps = await (_capabilities ??= _queryCapabilities());
+      }
+    }
+    caps ??= DeviceCapabilities.fallback;
     return androidDeviceProfile(caps,
         maxBitrate: capKbps == null ? null : capKbps * 1000, leveling: settings.playback.volumeLeveling);
   }
 
+  /// Forgets the device's capabilities and this session's decisions, so the
+  /// next decision asks the device again: its display changed, or its
+  /// decoder was seen ignoring the request for SDR (hdr-sdr-fallback D1, D3).
+  void forgetDeviceProfile(String why) {
+    _capabilities = null;
+    _decisions.clear();
+    PlaybackDiagnostics.note('DEVICE', 'profile asked again: $why');
+  }
+
   static Future<DeviceCapabilities?> _queryCapabilities() async {
-    final caps = await DeviceCapabilities.query();
+    final asked = await DeviceCapabilities.query();
+    // A decoder seen ignoring the request for SDR: the server converts HDR
+    // for this device (hdr-sdr-fallback D3).
+    final caps = asked != null && HdrMark.instance.marked ? asked.withoutHdrToSdr() : asked;
     // What shares' files are checked against before anything plays.
     SmbServer.deviceProfileNow = androidDeviceProfile(caps ?? DeviceCapabilities.fallback);
     if (PlaybackDiagnostics.enabled) {
@@ -1777,6 +1831,7 @@ class AppState extends ChangeNotifier {
     // now so the launch's decision doesn't wait for it.
     if (PlatformInfo.isAndroid) _capabilities ??= _queryCapabilities();
     final settingsJson = await storage.readJson(_settingsFile);
+    _onDemandQueue = OnDemandQueue.fromJson(await storage.readJson(_onDemandQueueFile));
     settings = settingsJson is Map<String, Object?>
         ? AppSettings.fromJson(settingsJson)
         : AppSettings.fresh();
@@ -2018,6 +2073,62 @@ class AppState extends ChangeNotifier {
       PlaybackDiagnostics.note('LINEUP', 'renamed ${ch.number} ${ch.name} (${ch.id}) to ${moved.name} ($target)');
     }
     return orphans;
+  }
+
+  // ---- Household sync (household-sync design D8) ------------------------------
+
+  /// Household sync wrote [files] of this profile: the state changes in place,
+  /// on the same load paths [start] takes, without a restart. Synced channels
+  /// keep the anchors the other device saved, so nothing is rebased and every
+  /// device airs the same program. What's playing plays on; the guide shows
+  /// the new lineup at once, and the new schedule applies at the next tune.
+  Future<void> reloadSynced(Set<String> files) async {
+    if (_closed) return;
+    var lineup = false;
+    if (files.contains(_settingsFile)) {
+      final json = await storage.readJson(_settingsFile);
+      if (json is Map<String, Object?>) {
+        final before = settings.playback;
+        settings = AppSettings.fromJson(json);
+        if (!settings.playback.decidesLike(before)) _decisions.clear();
+        volumeLeveling.value = settings.playback.volumeLeveling;
+        _updateCaptionSize();
+        _pushBudget();
+        lineup = true;
+      }
+    }
+    if (files.contains(_blocksFile)) {
+      await _loadBlocks();
+      lineup = true;
+    }
+    if (files.contains(LiveSourceStore.fileName) && liveEnabled) {
+      await live.load();
+      lineup = true;
+    }
+    if (files.contains(ServerSet.file)) {
+      servers.load(await storage.readJson(ServerSet.file), (s, key) => _sessionClient?.call(s) ?? clientForSession(s, key: key));
+    }
+    if (files.contains(SmbProfile.file)) await smb.reload();
+    if (files.any((f) => f.startsWith('smb_history/'))) {
+      for (final s in servers.all) {
+        if (s.client case final SmbServer smbServer) await smbServer.history.reloadHousehold();
+      }
+    }
+    if (files.contains(_channelsFile) || lineup) {
+      final json = await storage.readJson(_channelsFile);
+      if (phase == AppPhase.ready && json is List) {
+        _updateCatalog(rebase: false);
+        _schedules.clear();
+        _scheduleBuilt.clear();
+        _setChannels([for (final c in json.cast<Map<String, Object?>>()) Channel.fromJson(c)]);
+      } else if (phase != AppPhase.ready) {
+        // Not on the air yet (signed out, or the first scan): the next start
+        // or scan reads the files.
+        notifyListeners();
+      }
+    } else {
+      notifyListeners();
+    }
   }
 
   Future<void> _loadBlocks() async {
@@ -3655,6 +3766,55 @@ class AppState extends ChangeNotifier {
     await _saveChannels();
   }
 
+  // ---- The On Demand export channel (on-demand D9) -----------------------------------
+
+  static const _onDemandQueueFile = 'on_demand_queue.json';
+  OnDemandQueue? _onDemandQueue;
+
+  /// The queue as its stream plays it, anchored when the stream started.
+  OnDemandSchedule? _onDemandStreaming;
+
+  /// What Play on Live TV queued last, at the position reached.
+  OnDemandQueue? get onDemandQueue => _onDemandQueue;
+
+  /// The export lineup's On Demand channel, numbered among [lineup].
+  Channel onDemandExportChannel(Iterable<Channel> lineup) =>
+      OnDemandQueue.channelFor(lineup, name: tr.onDemandChannelName);
+
+  /// Queues [start] (and what follows it) on the On Demand channel. Only
+  /// what this profile's index holds (a kid profile's limit); null
+  /// otherwise. A stream on now moves to it at its next segment.
+  Future<OnDemandQueue?> queueOnDemand(MediaEntry start) async {
+    final entry = library[start.id];
+    if (entry == null || (entry.kind != MediaKind.episode && entry.kind != MediaKind.movie)) return null;
+    final queue = _onDemandQueue = OnDemandQueue.from(library, entry);
+    if (_onDemandStreaming != null) _onDemandStreaming = queue.scheduleAt(library, DateTime.now());
+    notifyListeners();
+    await storage.writeJson(_onDemandQueueFile, queue.toJson());
+    return queue;
+  }
+
+  /// Its stream starts: the queue plays from its position at [now] (when
+  /// the picture is expected, after the tuning card).
+  void startOnDemandExport(DateTime now) => _onDemandStreaming = _onDemandQueue?.scheduleAt(library, now);
+
+  /// Its stream stopped at [now]: the position reached is kept for the next
+  /// tune.
+  Future<void> stopOnDemandExport(DateTime now) async {
+    final playing = _onDemandStreaming;
+    _onDemandStreaming = null;
+    if (playing == null) return;
+    _onDemandQueue = OnDemandQueue.reached(playing, now);
+    notifyListeners();
+    await storage.writeJson(_onDemandQueueFile, _onDemandQueue?.toJson() ?? const <String, Object?>{});
+  }
+
+  /// This profile's on-demand history on this device (on-demand D5).
+  OnDemandHistory get onDemandHistory => settings.onDemandHistory;
+
+  /// Writes the on-demand history (with the rest of the settings).
+  Future<void> saveOnDemandHistory() => _saveSettings();
+
   Future<void> setLastChannel(Channel ch) async {
     if (settings.lastChannelId == ch.id) return;
     settings.lastChannelId = ch.id;
@@ -3881,6 +4041,7 @@ class AppState extends ChangeNotifier {
     playbackActivity.removeListener(_onLaunchActivity);
     playbackBusy.removeListener(_updateAnalysisBusy);
     exportBusy?.removeListener(_updateAnalysisBusy);
+    memoryPressure.short.removeListener(_updateSmbHold);
     await _stopAnalysis();
     _syncAnalysisIdle();
     _analysis?.removeListener(_onAnalysis);
@@ -3896,8 +4057,10 @@ class AppState extends ChangeNotifier {
     for (final server in servers.all) {
       server.client?.close();
     }
-    // A share's last writes land before the profile's files are let go.
+    // A share's last writes, and the YouTube count's, land before the
+    // profile's files are let go.
     await smb.settled();
+    await youtube.settle();
   }
 
   // ---- Commercial pools ----------------------------------------------------

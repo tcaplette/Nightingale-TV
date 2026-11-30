@@ -25,7 +25,7 @@ class GuideColorScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             Text(tr.guideColorHelp, style: g.body(24, color: g.textDim)),
             const SizedBox(height: 20),
@@ -106,7 +106,7 @@ class GuideColorsToggle extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: TvToggle(
             label: tr.serverColorsSetting,
             on: app.settings.guideServerColors,

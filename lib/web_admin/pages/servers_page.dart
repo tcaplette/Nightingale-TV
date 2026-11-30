@@ -75,7 +75,7 @@ class _ServersPageState extends State<ServersPage> {
         Text(tr.serverKindsHelp, key: const ValueKey('server-kinds-help')),
         const SizedBox(height: 12),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: FilledButton.icon(
             icon: const Icon(Icons.add),
             label: Text(tr.addAServer),
@@ -173,7 +173,7 @@ class _ServerCard extends StatelessWidget {
       Text([
         if (server['url'] != null) server['url'],
         if (server['user'] != null) tr.signedInAs('${server['user']}'),
-      ].join(' · ')),
+      ].joinShown(' · ')),
       if (kind == 'youtube')
         Text(tr.youTubeChannelCount((server['youtubeChannels'] as num? ?? 0).toInt()))
       else
@@ -181,7 +181,7 @@ class _ServerCard extends StatelessWidget {
               tr.countEpisodes((server['episodes'] as num).toInt()),
               tr.countMovies((server['movies'] as num).toInt()),
               if (server['songs'] != 0) tr.countSongs((server['songs'] as num).toInt()),
-            ].join(' · ')),
+            ].joinShown(' · ')),
       if (main) Text(tr.signingOutOf),
       // A share's own settings (smb-sources).
       if (kind == 'smb' && state != 'needsSignIn') ShareSettings(profileId: profileId, serverKey: '${server['key']}'),

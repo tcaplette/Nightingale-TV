@@ -25,6 +25,25 @@ object HdrRule {
         else -> false
     }
 
+    /** [types] (a display's HDR types) by name, for the device profile
+     *  (hdr-sdr-fallback D1). */
+    fun typeNames(types: List<Int>) = types.mapNotNull {
+        when (it) {
+            1 -> "dolbyvision"
+            HDR10 -> "hdr10"
+            HLG -> "hlg"
+            HDR10_PLUS -> "hdr10plus"
+            else -> null
+        }
+    }.distinct()
+
+    /** Whether a decoder asked for SDR still put out HDR, by the transfer
+     *  in its output format (a `MediaFormat.COLOR_TRANSFER_*`):
+     *  hdr-sdr-fallback D3. */
+    fun ignoredSdr(outputTransfer: Int?) =
+        outputTransfer == android.media.MediaFormat.COLOR_TRANSFER_ST2084 ||
+            outputTransfer == android.media.MediaFormat.COLOR_TRANSFER_HLG
+
     /** Whether the decoder is asked for SDR output. */
     fun asksForSdr(colorTransfer: Int?, types: List<Int>, sdk: Int) =
         sdk >= 33 && isHdr(colorTransfer) && !shows(colorTransfer, types)

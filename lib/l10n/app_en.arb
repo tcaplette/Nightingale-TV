@@ -442,6 +442,39 @@
       }
     }
   },
+  "nameYou": "{name} (you)",
+  "@nameYou": {
+    "description": "A user in the web admin's list of users: the one signed in.",
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "nameRole": "{name} ({role})",
+  "@nameRole": {
+    "description": "Someone and their part, as screen readers say it: 'Sam (Host)'.",
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "role": {
+        "type": "Object"
+      }
+    }
+  },
+  "twoSentences": "{first}. {second}",
+  "@twoSentences": {
+    "description": "Two sentences read one after the other.",
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
+      }
+    }
+  },
   "cantReach": "Can't reach {name}",
   "@cantReach": {
     "placeholders": {
@@ -4966,5 +4999,272 @@
   "youTubeServerOwnClient": "Server mode uses your own Google client.",
   "uploadJsonFile": "Upload JSON file",
   "continueStep": "Continue",
-  "watchNoChannels": "This profile has no YouTube channels. Add YouTube in Servers."
+  "allStreamsInUse": "All streams are in use",
+  "allStreamsWatchingLive": "All streams are in use. Watching live.",
+  "channelIsntPlaying": "This channel isn't playing right now",
+  "notAvailableInBrowser": "Not available in the browser",
+  "mute": "Mute",
+  "unmute": "Unmute",
+  "volume": "Volume",
+  "channelUp": "Channel up",
+  "channelDown": "Channel down",
+  "onDemand": "On demand",
+  "onDemandTitle": "On Demand",
+  "moreOfThisShow": "More of this show",
+  "moreOfShow": "More of {show}",
+  "@moreOfShow": {
+    "placeholders": {
+      "show": {
+        "type": "String"
+      }
+    }
+  },
+  "watchOnDemand": "Watch on demand",
+  "nextEpisode": "Next episode",
+  "watchChannel": "Watch channel",
+  "playThisEpisode": "Play this episode",
+  "playMovie": "Play movie",
+  "playNextCode": "Play next {code}",
+  "@playNextCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "resumeCode": "Resume {code}",
+  "@resumeCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "resume": "Resume",
+  "playFromTheStart": "Play from the start",
+  "continueWatching": "Continue watching",
+  "anyGenre": "Any genre",
+  "anyDecade": "Any decade",
+  "seasonNumber": "Season {number}",
+  "@seasonNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "specials": "Specials",
+  "nextUpOnDemand": "Next: {episode}",
+  "@nextUpOnDemand": {
+    "placeholders": {
+      "episode": {
+        "type": "String"
+      }
+    }
+  },
+  "nothingOnDemand": "Nothing to watch on demand yet.",
+  "nothingMatches": "Nothing matches.",
+  "watched": "Watched",
+  "allWatched": "All watched",
+  "searchTitles": "Search shows and movies",
+  "playOnLiveTv": "Play on Live TV",
+  "onDemandSameQueue": "Everyone watching this profile's On Demand channel sees the same queue.",
+  "queuedOnDemandChannel": "Queued on the On Demand channel, {number}.",
+  "@queuedOnDemandChannel": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "pickSomethingOnDemand": "Pick something in On Demand",
+  "onDemandChannelName": "On Demand",
+  "minutesLeft": "{minutes} min left",
+  "@minutesLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "onDemandChannelLine": "On Demand channel: {number}",
+  "@onDemandChannelLine": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "undoJoiningTheHousehold": "Undo joining the household",
+  "undoChangesFrom": "Undo changes from {device}",
+  "@undoChangesFrom": {
+    "placeholders": {
+      "device": {
+        "type": "Object"
+      }
+    }
+  },
+  "householdSync": "Household sync",
+  "householdSyncSignInTo": "Sign in to Household sync",
+  "householdSyncIntroTitle": "Keep every TV in step",
+  "householdSyncIntroWhat": "Sign in once, and this household's profiles, channels, settings and Continue watching stay the same on every TV, phone and computer signed in to it.",
+  "householdSyncIntroStored": "Stored on {backend}: your email, and this household's setup and watch state.",
+  "@householdSyncIntroStored": {
+    "placeholders": {
+      "backend": {
+        "type": "Object"
+      }
+    }
+  },
+  "householdSyncIntroNever": "No video, password or server sign-in is ever stored. Each device signs in to your servers itself.",
+  "householdSyncOptOut": "Not signing in keeps everything on this device, as it is now.",
+  "householdSyncOfficialBackend": "Nightingale TV's backend",
+  "householdSyncBackend": "Backend",
+  "householdSyncBackendIs": "Backend: {name}",
+  "@householdSyncBackendIs": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "householdSyncUseOwnBackend": "Use my own backend",
+  "householdSyncUseBuild": "Use {name}",
+  "@householdSyncUseBuild": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "householdSyncNoBackend": "This build has no backend for Household sync. Use your own Supabase project: SELF_HOSTING.md says how to set one up.",
+  "householdSyncOwnBackendIntro": "Enter your Supabase project's address and its publishable key.",
+  "householdSyncBackendTitle": "Household sync backend",
+  "householdSyncBackendPageIntro": "Paste your Supabase project's address and publishable key. Your TV checks them before it keeps them.",
+  "householdSyncBackendAddress": "Project address",
+  "householdSyncBackendKey": "Publishable key",
+  "householdSyncBackendSend": "Send to the TV",
+  "householdSyncBackendMissing": "Fill in both the address and the key.",
+  "householdSyncCheckTv": "Check your TV to finish",
+  "householdSyncCheckBackend": "Check and use",
+  "householdSyncChecking": "Checking…",
+  "householdSyncSecretKey": "Use the publishable key, never the secret key.",
+  "householdSyncNotSetUp": "This backend isn't set up for Household sync. SELF_HOSTING.md says how.",
+  "householdSyncUnreachable": "Couldn't reach a Supabase project at this address.",
+  "householdSyncNeedsUpdate": "This backend needs updating.",
+  "householdSyncNeedsUpdateOwn": "Run supabase/deploy.sh migrations.",
+  "householdSyncChangeBackendTitle": "Change the backend?",
+  "householdSyncChangeBackendBody": "This device stops syncing with the current backend and keeps its setup. Nothing is deleted there.",
+  "householdSyncJoinTitle": "This TV has its own setup",
+  "householdSyncJoinBody": "Your account already holds a household. Choose which one this TV keeps. Either way, Backup & restore can undo it.",
+  "householdSyncJoinAccount": "Use the household from your account",
+  "householdSyncJoinReplace": "Replace it with this TV's setup",
+  "householdSyncSide": "{profiles} · {count, plural, =1{1 channel} other{{count} channels}}",
+  "@householdSyncSide": {
+    "placeholders": {
+      "profiles": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "householdSyncJoinUndoNote": "Undoing it brings this TV's setup back and signs it out of Household sync. Each profile then signs in to its servers again.",
+  "householdSyncSignedInAs": "Signed in as {email}",
+  "@householdSyncSignedInAs": {
+    "placeholders": {
+      "email": {
+        "type": "Object"
+      }
+    }
+  },
+  "householdSyncSynced": "Synced {when}",
+  "@householdSyncSynced": {
+    "placeholders": {
+      "when": {
+        "type": "Object"
+      }
+    }
+  },
+  "householdSyncNotYet": "Not synced yet",
+  "householdSyncSending": "Sending {count, plural, =1{1 change} other{{count} changes}}…",
+  "@householdSyncSending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "householdSyncCantReach": "Can't reach the backend. {count, plural, =0{Nothing is waiting.} =1{1 change will be sent when it's back.} other{{count} changes will be sent when it's back.}}",
+  "@householdSyncCantReach": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "householdSyncFullFiles": "Household sync is full: logos and files.",
+  "householdSyncFullRecords": "Household sync is full: channels and settings.",
+  "householdSyncFullDevices": "This household has 10 devices. Remove one in Devices first.",
+  "householdSyncWaitingUndo": "Changes from another device are waiting: an undo point couldn't be saved first.",
+  "householdSyncSignedOutRefused": "Signed out. Sign in again to keep syncing.",
+  "householdSyncRemoved": "This device was removed from Household sync. Its setup is kept.",
+  "householdSyncSyncNow": "Sync now",
+  "householdSyncDevices": "Devices",
+  "householdSyncThisDevice": "This device",
+  "householdSyncLastSynced": "Last synced {when}",
+  "@householdSyncLastSynced": {
+    "placeholders": {
+      "when": {
+        "type": "Object"
+      }
+    }
+  },
+  "householdSyncKindTv": "Android TV",
+  "householdSyncKindPhone": "Phone",
+  "householdSyncKindLinux": "Linux",
+  "householdSyncKindServer": "Docker server",
+  "householdSyncRemoveTitle": "Remove {name}?",
+  "@householdSyncRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "householdSyncRemoveBody": "It stops syncing the next time it connects, and keeps its setup.",
+  "householdSyncSignOutTitle": "Sign out of Household sync?",
+  "householdSyncSignOutBody": "This device stops syncing and keeps its setup. The household's other devices keep syncing.",
+  "householdSyncSignOutWaiting": "{count, plural, =1{1 change made here hasn't been sent and will be lost.} other{{count} changes made here haven't been sent and will be lost.}}",
+  "@householdSyncSignOutWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "householdSyncDelete": "Delete household data",
+  "householdSyncDeleteTitle": "Delete household data?",
+  "householdSyncDeleteBody": "This deletes the household's profiles, channels, settings, watch state, logos and devices from the backend. Every device signs out of Household sync and keeps its own setup.",
+  "householdSyncDeleted": "Household data deleted. Every device keeps its own setup.",
+  "householdSyncJustNow": "just now",
+  "householdSyncMinutesAgo": "{count, plural, =1{1 minute ago} other{{count} minutes ago}}",
+  "@householdSyncMinutesAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "householdSyncHoursAgo": "{count, plural, =1{1 hour ago} other{{count} hours ago}}",
+  "@householdSyncHoursAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "householdSyncJoinReplaceServer": "Replace it with this server's setup",
+  "householdSyncServerIntro": "Keep this server's profiles, channels and settings in step with the household's TVs. The server's accounts and their profiles stay on the server."
 }

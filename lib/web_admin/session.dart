@@ -18,6 +18,9 @@ class ProfileInfo {
   /// Signed in to its media server.
   bool get signedIn => json['signedIn'] == true;
 
+  /// It has channels to watch (or is signed in, so it will).
+  bool get hasChannels => json['hasChannels'] != false;
+
   /// A non-admin must give its PIN first.
   bool get locked => json['locked'] == true;
 

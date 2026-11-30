@@ -1,8 +1,10 @@
 package com.coffeehauslabs.nightingale_tv
 
 import android.app.UiModeManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -44,6 +46,16 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             findViewById<View>(FLUTTER_VIEW_ID)?.defaultFocusHighlightEnabled = false
         }
+        // The device is shutting down: Android kills the process next without
+        // pausing the activity, so the session is marked clean here
+        // (boot-time-exit-filter D3). A system broadcast, so no export flag.
+        registerReceiver(shutdown, IntentFilter(Intent.ACTION_SHUTDOWN))
+    }
+
+    private val shutdown = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            CrashVisibility.markCleanExit(this@MainActivity, sessionId, shutdown = true)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -56,6 +68,7 @@ class MainActivity : FlutterActivity() {
         // Quitting (Back, or the system finishing the activity) is a clean
         // exit: the next launch reports nothing (crash-visibility D2).
         if (leaving && isFinishing) CrashVisibility.markCleanExit(this, sessionId)
+        unregisterReceiver(shutdown)
         players?.disposeAll()
         youTube?.dispose()
         smb.close()
@@ -236,12 +249,14 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     // Crash visibility (crash-visibility D2, D5): memory
-                    // samples, the previous process's exit reason, and the
-                    // session the clean-exit mark names.
+                    // samples, the previous process's exit reason, this
+                    // boot's identity, and the session the clean-exit mark
+                    // names.
                     "memoryInfo" -> result.success(CrashVisibility.memoryInfo(this))
                     "exitReason" -> result.success(
                         CrashVisibility.exitReason(this, (call.arguments as Number).toLong())
                     )
+                    "bootId" -> result.success(CrashVisibility.bootId(this))
                     "sessionId" -> {
                         sessionId = call.arguments as? String
                         result.success(null)

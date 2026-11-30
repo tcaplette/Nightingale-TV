@@ -51,7 +51,10 @@ class BlackCard extends BroadcastCard {
 
 /// A block-only channel between its blocks.
 class OffAirCard extends BroadcastCard {
-  const OffAirCard({this.next});
+  const OffAirCard({this.next, this.text});
+
+  /// Said instead of the next block (the On Demand channel's).
+  final String? text;
 
   /// The next block and when it starts, as the TV says it.
   final ({String when, String title})? next;
@@ -66,7 +69,7 @@ class OffAirCard extends BroadcastCard {
     return OffAirCard(next: (when: when, title: next.title));
   }
 
-  String? get message => next == null ? null : tr.backOnThe(next!.when, next!.title);
+  String? get message => text ?? (next == null ? null : tr.backOnThe(next!.when, next!.title));
   @override
   String get key => 'offair|$message|$currentLanguage';
 }
@@ -159,7 +162,7 @@ class BroadcastArt implements LogoSource {
           decodedArt: art,
           logo: logo == null
               ? null
-              : SizedBox(width: 110, height: 64, child: RawImage(image: logo, fit: BoxFit.contain, alignment: Alignment.centerLeft)),
+              : SizedBox(width: 110, height: 64, child: RawImage(image: logo, fit: BoxFit.contain, alignment: AlignmentDirectional.centerStart)),
           app: app,
         ),
         logicalSize: TvCanvas.size,

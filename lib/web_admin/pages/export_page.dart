@@ -132,6 +132,8 @@ class _ExportPageState extends State<ExportPage> {
         Row(children: [
           Expanded(
             child: TextField(
+              // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               controller: port,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(labelText: tr.port),

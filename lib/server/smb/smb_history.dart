@@ -67,6 +67,12 @@ class SmbHistory {
   /// Other devices' entries as last read, by title key.
   var _others = <String, HistoryEntry>{};
 
+  /// The household's other synced devices' entries (household-sync D9), by
+  /// device as Household sync wrote them, and merged by title key. Only for
+  /// history kept on the device: on a writable share it's shared there.
+  Map<String, Object?> _householdRaw = {};
+  var _household = <String, HistoryEntry>{};
+
   /// What isn't on the share yet.
   bool _unsent = false;
   DateTime _sentAt = DateTime(0);
@@ -101,27 +107,82 @@ class SmbHistory {
         if (HistoryEntry.fromJson(e.value) case final h?) _others[e.key] = h;
       }
       _unsent = json['unsent'] == true;
+      if (HistoryPlace.values.where((p) => p.name == json['place']).firstOrNull case final p?) place = p;
+      _readHousehold(json);
     }
+  }
+
+  /// Household sync wrote other devices' entries into the file: read them
+  /// again (AppState.reloadSynced).
+  Future<void> reloadHousehold() async {
+    final json = await _storage.readJson(_local);
+    if (json is Map<String, Object?>) _readHousehold(json);
+  }
+
+  void _readHousehold(Map<String, Object?> json) {
+    _householdRaw = {...((json['household'] as Map?) ?? const {}).cast<String, Object?>()};
+    _household = _merge([
+      for (final device in _householdRaw.values)
+        if (device is Map) device.cast<String, Object?>(),
+    ]);
+  }
+
+  /// Entries of several devices merged: plays added, the newest resume point.
+  static Map<String, HistoryEntry> _merge(Iterable<Map<String, Object?>> devices) {
+    final merged = <String, HistoryEntry>{};
+    for (final d in devices) {
+      for (final e in d.entries) {
+        final h = HistoryEntry.fromJson(e.value);
+        if (h == null) continue;
+        final known = merged[e.key];
+        merged[e.key] = known == null
+            ? h
+            : HistoryEntry(
+                plays: known.plays + h.plays,
+                last: max(known.last, h.last),
+                resume: h.resumeAt > known.resumeAt ? h.resume : known.resume,
+                resumeAt: max(known.resumeAt, h.resumeAt));
+      }
+    }
+    return merged;
   }
 
   Future<void> _saveLocal() => _storage.writeJson(_local, {
         'mine': {for (final e in _mine.entries) e.key: e.value.toJson()},
         'others': {for (final e in _others.entries) e.key: e.value.toJson()},
         if (_unsent) 'unsent': true,
+        // Where the history is kept, so Household sync shares only what
+        // stays on the device (D9); and what it brought from other devices.
+        if (place != HistoryPlace.share) 'place': place.name,
+        if (_householdRaw.isNotEmpty) 'household': _householdRaw,
       });
 
   /// Every device's plays added together.
-  int playsOf(String key) => (_mine[key]?.plays ?? 0) + (_others[key]?.plays ?? 0);
+  int playsOf(String key) =>
+      (_mine[key]?.plays ?? 0) + (_others[key]?.plays ?? 0) + (_household[key]?.plays ?? 0);
 
   /// The newest resume point of any device.
   Duration resumeOf(String key) {
-    final a = _mine[key], b = _others[key];
-    final newest = a == null ? b : b == null || a.resumeAt >= b.resumeAt ? a : b;
+    HistoryEntry? newest;
+    for (final e in [_mine[key], _others[key], _household[key]]) {
+      if (e != null && (newest == null || e.resumeAt > newest.resumeAt)) newest = e;
+    }
     return Duration(milliseconds: newest?.resume ?? 0);
   }
 
+  /// When any device last played it (watched or stopped part-way); null
+  /// when none has.
+  DateTime? lastOf(String key) {
+    var at = 0;
+    for (final e in [_mine[key], _others[key], _household[key]]) {
+      if (e != null) at = [at, e.last, e.resumeAt].reduce((a, b) => a > b ? a : b);
+    }
+    return at == 0 ? null : DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
+  }
+
   /// A viewing ended at [position] of [runtime] (as the tuner reports it:
-  /// the end when watched, else the resume point to keep).
+  /// the end when watched; else, on a channel, the resume point to keep, and
+  /// on demand where it stopped).
   Future<void> record(String key, Duration position, Duration runtime, {DateTime? now}) async {
     final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
     final before = _mine[key] ?? const HistoryEntry();
@@ -145,7 +206,10 @@ class SmbHistory {
   /// [keepLocal], keeps it on the device.
   Future<void> sync(SmbShare share, {required String historyName, required bool keepLocal}) async {
     if (keepLocal) {
-      _place(HistoryPlace.device);
+      if (place != HistoryPlace.device) {
+        _place(HistoryPlace.device);
+        await _saveLocal();
+      }
       return;
     }
     final folder = folderFor(historyName);

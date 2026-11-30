@@ -663,6 +663,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String nameYou(Object name) {
+    return '$name (you)';
+  }
+
+  @override
+  String nameRole(Object name, Object role) {
+    return '$name ($role)';
+  }
+
+  @override
+  String twoSentences(Object first, Object second) {
+    return '$first. $second';
+  }
+
+  @override
   String cantReach(Object name) {
     return 'Can\'t reach $name';
   }
@@ -6555,6 +6570,443 @@ class AppLocalizationsEn extends AppLocalizations {
   String get continueStep => 'Continue';
 
   @override
-  String get watchNoChannels =>
-      'This profile has no YouTube channels. Add YouTube in Servers.';
+  String get allStreamsInUse => 'All streams are in use';
+
+  @override
+  String get allStreamsWatchingLive => 'All streams are in use. Watching live.';
+
+  @override
+  String get channelIsntPlaying => 'This channel isn\'t playing right now';
+
+  @override
+  String get notAvailableInBrowser => 'Not available in the browser';
+
+  @override
+  String get mute => 'Mute';
+
+  @override
+  String get unmute => 'Unmute';
+
+  @override
+  String get volume => 'Volume';
+
+  @override
+  String get channelUp => 'Channel up';
+
+  @override
+  String get channelDown => 'Channel down';
+
+  @override
+  String get onDemand => 'On demand';
+
+  @override
+  String get onDemandTitle => 'On Demand';
+
+  @override
+  String get moreOfThisShow => 'More of this show';
+
+  @override
+  String moreOfShow(String show) {
+    return 'More of $show';
+  }
+
+  @override
+  String get watchOnDemand => 'Watch on demand';
+
+  @override
+  String get nextEpisode => 'Next episode';
+
+  @override
+  String get watchChannel => 'Watch channel';
+
+  @override
+  String get playThisEpisode => 'Play this episode';
+
+  @override
+  String get playMovie => 'Play movie';
+
+  @override
+  String playNextCode(String code) {
+    return 'Play next $code';
+  }
+
+  @override
+  String resumeCode(String code) {
+    return 'Resume $code';
+  }
+
+  @override
+  String get resume => 'Resume';
+
+  @override
+  String get playFromTheStart => 'Play from the start';
+
+  @override
+  String get continueWatching => 'Continue watching';
+
+  @override
+  String get anyGenre => 'Any genre';
+
+  @override
+  String get anyDecade => 'Any decade';
+
+  @override
+  String seasonNumber(int number) {
+    return 'Season $number';
+  }
+
+  @override
+  String get specials => 'Specials';
+
+  @override
+  String nextUpOnDemand(String episode) {
+    return 'Next: $episode';
+  }
+
+  @override
+  String get nothingOnDemand => 'Nothing to watch on demand yet.';
+
+  @override
+  String get nothingMatches => 'Nothing matches.';
+
+  @override
+  String get watched => 'Watched';
+
+  @override
+  String get allWatched => 'All watched';
+
+  @override
+  String get searchTitles => 'Search shows and movies';
+
+  @override
+  String get playOnLiveTv => 'Play on Live TV';
+
+  @override
+  String get onDemandSameQueue =>
+      'Everyone watching this profile\'s On Demand channel sees the same queue.';
+
+  @override
+  String queuedOnDemandChannel(int number) {
+    return 'Queued on the On Demand channel, $number.';
+  }
+
+  @override
+  String get pickSomethingOnDemand => 'Pick something in On Demand';
+
+  @override
+  String get onDemandChannelName => 'On Demand';
+
+  @override
+  String minutesLeft(int minutes) {
+    return '$minutes min left';
+  }
+
+  @override
+  String onDemandChannelLine(int number) {
+    return 'On Demand channel: $number';
+  }
+
+  @override
+  String get undoJoiningTheHousehold => 'Undo joining the household';
+
+  @override
+  String undoChangesFrom(Object device) {
+    return 'Undo changes from $device';
+  }
+
+  @override
+  String get householdSync => 'Household sync';
+
+  @override
+  String get householdSyncSignInTo => 'Sign in to Household sync';
+
+  @override
+  String get householdSyncIntroTitle => 'Keep every TV in step';
+
+  @override
+  String get householdSyncIntroWhat =>
+      'Sign in once, and this household\'s profiles, channels, settings and Continue watching stay the same on every TV, phone and computer signed in to it.';
+
+  @override
+  String householdSyncIntroStored(Object backend) {
+    return 'Stored on $backend: your email, and this household\'s setup and watch state.';
+  }
+
+  @override
+  String get householdSyncIntroNever =>
+      'No video, password or server sign-in is ever stored. Each device signs in to your servers itself.';
+
+  @override
+  String get householdSyncOptOut =>
+      'Not signing in keeps everything on this device, as it is now.';
+
+  @override
+  String get householdSyncOfficialBackend => 'Nightingale TV\'s backend';
+
+  @override
+  String get householdSyncBackend => 'Backend';
+
+  @override
+  String householdSyncBackendIs(Object name) {
+    return 'Backend: $name';
+  }
+
+  @override
+  String get householdSyncUseOwnBackend => 'Use my own backend';
+
+  @override
+  String householdSyncUseBuild(Object name) {
+    return 'Use $name';
+  }
+
+  @override
+  String get householdSyncNoBackend =>
+      'This build has no backend for Household sync. Use your own Supabase project: SELF_HOSTING.md says how to set one up.';
+
+  @override
+  String get householdSyncOwnBackendIntro =>
+      'Enter your Supabase project\'s address and its publishable key.';
+
+  @override
+  String get householdSyncBackendTitle => 'Household sync backend';
+
+  @override
+  String get householdSyncBackendPageIntro =>
+      'Paste your Supabase project\'s address and publishable key. Your TV checks them before it keeps them.';
+
+  @override
+  String get householdSyncBackendAddress => 'Project address';
+
+  @override
+  String get householdSyncBackendKey => 'Publishable key';
+
+  @override
+  String get householdSyncBackendSend => 'Send to the TV';
+
+  @override
+  String get householdSyncBackendMissing =>
+      'Fill in both the address and the key.';
+
+  @override
+  String get householdSyncCheckTv => 'Check your TV to finish';
+
+  @override
+  String get householdSyncCheckBackend => 'Check and use';
+
+  @override
+  String get householdSyncChecking => 'Checking…';
+
+  @override
+  String get householdSyncSecretKey =>
+      'Use the publishable key, never the secret key.';
+
+  @override
+  String get householdSyncNotSetUp =>
+      'This backend isn\'t set up for Household sync. SELF_HOSTING.md says how.';
+
+  @override
+  String get householdSyncUnreachable =>
+      'Couldn\'t reach a Supabase project at this address.';
+
+  @override
+  String get householdSyncNeedsUpdate => 'This backend needs updating.';
+
+  @override
+  String get householdSyncNeedsUpdateOwn =>
+      'Run supabase/deploy.sh migrations.';
+
+  @override
+  String get householdSyncChangeBackendTitle => 'Change the backend?';
+
+  @override
+  String get householdSyncChangeBackendBody =>
+      'This device stops syncing with the current backend and keeps its setup. Nothing is deleted there.';
+
+  @override
+  String get householdSyncJoinTitle => 'This TV has its own setup';
+
+  @override
+  String get householdSyncJoinBody =>
+      'Your account already holds a household. Choose which one this TV keeps. Either way, Backup & restore can undo it.';
+
+  @override
+  String get householdSyncJoinAccount => 'Use the household from your account';
+
+  @override
+  String get householdSyncJoinReplace => 'Replace it with this TV\'s setup';
+
+  @override
+  String householdSyncSide(Object profiles, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count channels',
+      one: '1 channel',
+    );
+    return '$profiles · $_temp0';
+  }
+
+  @override
+  String get householdSyncJoinUndoNote =>
+      'Undoing it brings this TV\'s setup back and signs it out of Household sync. Each profile then signs in to its servers again.';
+
+  @override
+  String householdSyncSignedInAs(Object email) {
+    return 'Signed in as $email';
+  }
+
+  @override
+  String householdSyncSynced(Object when) {
+    return 'Synced $when';
+  }
+
+  @override
+  String get householdSyncNotYet => 'Not synced yet';
+
+  @override
+  String householdSyncSending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+    );
+    return 'Sending $_temp0…';
+  }
+
+  @override
+  String householdSyncCantReach(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes will be sent when it\'s back.',
+      one: '1 change will be sent when it\'s back.',
+      zero: 'Nothing is waiting.',
+    );
+    return 'Can\'t reach the backend. $_temp0';
+  }
+
+  @override
+  String get householdSyncFullFiles =>
+      'Household sync is full: logos and files.';
+
+  @override
+  String get householdSyncFullRecords =>
+      'Household sync is full: channels and settings.';
+
+  @override
+  String get householdSyncFullDevices =>
+      'This household has 10 devices. Remove one in Devices first.';
+
+  @override
+  String get householdSyncWaitingUndo =>
+      'Changes from another device are waiting: an undo point couldn\'t be saved first.';
+
+  @override
+  String get householdSyncSignedOutRefused =>
+      'Signed out. Sign in again to keep syncing.';
+
+  @override
+  String get householdSyncRemoved =>
+      'This device was removed from Household sync. Its setup is kept.';
+
+  @override
+  String get householdSyncSyncNow => 'Sync now';
+
+  @override
+  String get householdSyncDevices => 'Devices';
+
+  @override
+  String get householdSyncThisDevice => 'This device';
+
+  @override
+  String householdSyncLastSynced(Object when) {
+    return 'Last synced $when';
+  }
+
+  @override
+  String get householdSyncKindTv => 'Android TV';
+
+  @override
+  String get householdSyncKindPhone => 'Phone';
+
+  @override
+  String get householdSyncKindLinux => 'Linux';
+
+  @override
+  String get householdSyncKindServer => 'Docker server';
+
+  @override
+  String householdSyncRemoveTitle(Object name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String get householdSyncRemoveBody =>
+      'It stops syncing the next time it connects, and keeps its setup.';
+
+  @override
+  String get householdSyncSignOutTitle => 'Sign out of Household sync?';
+
+  @override
+  String get householdSyncSignOutBody =>
+      'This device stops syncing and keeps its setup. The household\'s other devices keep syncing.';
+
+  @override
+  String householdSyncSignOutWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes made here haven\'t been sent and will be lost.',
+      one: '1 change made here hasn\'t been sent and will be lost.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncDelete => 'Delete household data';
+
+  @override
+  String get householdSyncDeleteTitle => 'Delete household data?';
+
+  @override
+  String get householdSyncDeleteBody =>
+      'This deletes the household\'s profiles, channels, settings, watch state, logos and devices from the backend. Every device signs out of Household sync and keeps its own setup.';
+
+  @override
+  String get householdSyncDeleted =>
+      'Household data deleted. Every device keeps its own setup.';
+
+  @override
+  String get householdSyncJustNow => 'just now';
+
+  @override
+  String householdSyncMinutesAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutes ago',
+      one: '1 minute ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hours ago',
+      one: '1 hour ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinReplaceServer =>
+      'Replace it with this server\'s setup';
+
+  @override
+  String get householdSyncServerIntro =>
+      'Keep this server\'s profiles, channels and settings in step with the household\'s TVs. The server\'s accounts and their profiles stay on the server.';
 }

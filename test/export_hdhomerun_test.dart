@@ -87,7 +87,8 @@ void main() {
     test('the lineup matches the playlist and guide ids', () async {
       final lineup = (jsonDecode((await fetch('/lineup.json')).$2) as List).cast<Map<String, Object?>>();
       final app = household.appFor(mom.id)!;
-      expect([for (final c in lineup) c['GuideNumber']], [for (final c in app.channels) '${c.number}']);
+      // The profile's channels, then the On Demand channel (on-demand D9).
+      expect([for (final c in lineup) c['GuideNumber']], [for (final c in app.channels) '${c.number}', '999']);
       expect(lineup.first['GuideName'], app.channels.first.name);
       expect(lineup.first['URL'], 'http://127.0.0.1:$port/stream/${app.channels.first.number}.ts');
       expect(lineup.first['HD'], 1);

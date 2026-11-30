@@ -5,7 +5,9 @@
 // app's FFmpeg from nativeLibraryDir (MediaCodec from a process, then
 // libx264), converting from the gateway to a pipe; a share read and probed
 // as a server; passwords kept with the Keystore; and discovery of a host
-// announced on the device, with the multicast lock held.
+// announced on the device, with the multicast lock held. The router-like
+// host (port 1448, smb-legacy-hosts) is found as the emulator's gateway
+// (10.0.2.2), its guest list gets Sign in, and Media is added.
 //
 //   flutter test integration_test/smb_android_live_test.dart -d emulator-5554 \
 //     --dart-define=SMB_PASSWORD=… --dart-define=HEAT_SHA1=… --dart-define=API=34
@@ -29,7 +31,9 @@ import 'package:nightingale_tv/library/index_builder.dart';
 import 'package:nightingale_tv/library/library_index.dart';
 import 'package:nightingale_tv/platform/smb_platform.dart';
 import 'package:nightingale_tv/playback/android_device_profile.dart';
+import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/server/media_server.dart';
+import 'package:nightingale_tv/server/sign_in_flow.dart';
 import 'package:nightingale_tv/server/smb/secret_store.dart';
 import 'package:nightingale_tv/server/smb/smb_discovery.dart';
 import 'package:nightingale_tv/server/smb/smb_gateway.dart';
@@ -171,6 +175,51 @@ void main() {
     expect((found.address, found.port), ('10.0.2.2', 1445));
     expect(d.running, isFalse);
   }, timeout: const Timeout(Duration(seconds: 40)));
+
+  testWidgets('the router is found as the gateway; Sign in on its guest list shows Media, which is added', (_) async {
+    // The real gateway lookup, probed on the router's port.
+    final gateways = await SmbPlatform.gateways();
+    _say('gateways $gateways');
+    expect(gateways, contains('10.0.2.2'));
+    final d = SmbDiscovery(duration: const Duration(seconds: 6), gatewayPort: 1448);
+    addTearDown(d.dispose);
+    await d.start();
+    final router = d.current.where((h) => h.address == '10.0.2.2').single;
+    _say('gateway listed as ${router.label}:${router.port}');
+    expect(router.port, 1448);
+
+    final dir = await Directory.systemTemp.createTemp('smb_router');
+    final app = AppState(await AppStorage.at(Directory('${dir.path}/p'), logosDir: Directory('${dir.path}/logos')),
+        runAnalysis: false, profileName: () => 'Mom');
+    await app.start();
+    final added = <ServerSession>[];
+    final flow = SignInFlow(app, adding: true, completeSignIn: (session, _) async => added.add(session))
+      ..newDiscovery = (() => SmbDiscovery(duration: const Duration(seconds: 6), gatewayPort: 1448));
+    addTearDown(() async {
+      flow.dispose();
+      await app.close();
+      await dir.delete(recursive: true);
+    });
+    await flow.startSmb();
+    for (var i = 0; i < 80 && !flow.step.smb.hosts.any((h) => h.address == '10.0.2.2'); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    final host = flow.step.smb.hosts.firstWhere((h) => h.address == '10.0.2.2');
+    await flow.pickSmbHost(host);
+    expect(flow.step.stage, SignInStage.smbShares, reason: flow.step.error ?? '');
+    expect(flow.step.smb.listedAsGuest, isTrue);
+    expect([for (final s in flow.step.smb.shares) s.name], isNot(contains('Media')));
+    flow.smbSignInToHost();
+    expect(flow.step.stage, SignInStage.smbSignIn);
+    await flow.smbSignIn('smbtest', _password);
+    expect([for (final s in flow.step.smb.shares) s.name], ['Media'], reason: flow.step.error ?? '');
+    await flow.pickSmbShare('Media');
+    expect(flow.step.stage, SignInStage.smbFolders, reason: flow.step.error ?? '');
+    expect(flow.step.smb.smb1, isTrue);
+    await flow.finishSmb();
+    expect(flow.finished, isTrue, reason: flow.step.error ?? '');
+    expect(added.single.serverUrl, 'smb://10.0.2.2:1448/Media');
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   group('the app\'s FFmpeg and a share as a server', () {
     late Directory dir;

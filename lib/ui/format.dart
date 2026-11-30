@@ -9,10 +9,18 @@ bool get _english => currentLanguage == 'en';
 /// (cjk-languages D5).
 bool get _cjk => isCjk(currentLanguage);
 
-/// [pattern] of `intl`'s date formats, in the current language.
+/// Arabic: the 12-hour clock with ص and م, whole month and weekday names, the
+/// day first, and Western digits (arabic-language D5).
+bool get _arabic => currentLanguage == 'ar';
+
+/// [pattern] of `intl`'s date formats, in the current language. Arabic keeps
+/// Western digits, so times, dates and channel numbers read the same on the
+/// TV, the remote and the web admin (arabic-language D5).
 String _dated(String pattern, DateTime t) {
   languageDataReady; // Loads the data, on first use, if no entry point has.
-  return DateFormat(pattern, intlLocaleOf(currentLanguage)).format(t);
+  final format = DateFormat(pattern, intlLocaleOf(currentLanguage));
+  if (_arabic) format.useNativeDigits = false;
+  return format.format(t);
 }
 
 String _noDot(String s) => s.replaceAll('.', '');
@@ -22,16 +30,19 @@ String _capitalized(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substrin
 const _englishDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _englishMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/// "Mon"… for [DateTime.weekday] 1–7, in the current language; 月, 周一, 週一.
+/// "Mon"… for [DateTime.weekday] 1–7, in the current language; 月, 周一, 週一;
+/// الاثنين (Arabic has no short forms).
 String weekdayName(int weekday) {
   if (_english) return _englishDays[weekday - 1];
+  if (_arabic) return _dated('EEEE', DateTime(2024, 1, weekday));
   final name = _dated('E', DateTime(2024, 1, weekday));
   return _cjk ? name : _capitalized(_noDot(name));
 }
 
-/// "Jan"… for months 1–12, in the current language; 11月.
+/// "Jan"… for months 1–12, in the current language; 11月; نوفمبر.
 String monthName(int month) {
   if (_english) return _englishMonths[month - 1];
+  if (_arabic) return _dated('MMMM', DateTime(2024, month, 15));
   final name = _dated('MMM', DateTime(2024, month, 15));
   return _cjk ? name : _capitalized(_noDot(name));
 }
@@ -40,13 +51,15 @@ String monthName(int month) {
 String formatMonthDay(int month, int day) {
   if (_english) return '${monthName(month)} $day';
   if (_cjk) return _dated('MMMd', DateTime(2024, month, day));
+  if (_arabic) return _dated('d MMMM', DateTime(2024, month, day));
   // In a sentence, as the language writes it: only German capitalizes months.
   final name = _noDot(_dated('MMM', DateTime(2024, month, 15)));
   return currentLanguage == 'de' ? '$day. $name' : '$day $name';
 }
 
-/// English: "9:05 PM" as ever. Otherwise the 24-hour clock.
+/// English: "9:05 PM" as ever; Arabic "9:05 م". Otherwise the 24-hour clock.
 String formatTime(DateTime t, {bool withPeriod = true}) {
+  if (_arabic) return _dated(withPeriod ? 'h:mm a' : 'h:mm', t);
   if (!_english) return _dated('HH:mm', t);
   final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
   final m = t.minute.toString().padLeft(2, '0');
@@ -54,9 +67,9 @@ String formatTime(DateTime t, {bool withPeriod = true}) {
 }
 
 /// "7:30 – 8:00 PM", or "11:30 AM – 12:15 PM" across noon/midnight;
-/// "19:30 – 20:00" off English.
+/// "7:30 – 8:00 م" in Arabic; "19:30 – 20:00" in the others.
 String formatRange(DateTime start, DateTime end) {
-  final samePeriod = _english && (start.hour < 12) == (end.hour < 12);
+  final samePeriod = (_english || _arabic) && (start.hour < 12) == (end.hour < 12);
   return '${formatTime(start, withPeriod: !samePeriod)} – ${formatTime(end)}';
 }
 
@@ -65,6 +78,7 @@ String formatRange(DateTime start, DateTime end) {
 String formatDate(DateTime t) {
   if (_english) return '${_englishDays[t.weekday - 1].toUpperCase()} ${_englishMonths[t.month - 1].toUpperCase()} ${t.day}';
   if (_cjk) return _dated('MMMEd', t);
+  if (_arabic) return _dated('EEEE، d MMMM', t);
   final day = weekdayName(t.weekday).toUpperCase();
   final month = monthName(t.month).toUpperCase();
   return currentLanguage == 'de' ? '$day ${t.day}. $month' : '$day ${t.day} $month';
@@ -117,7 +131,7 @@ String describeBlock(ProgramBlock b) => [
       '${formatClockMinute(b.startMinute)} – ${formatClockMinute(b.endMinute)}',
       if (b.hasSeason) '${b.seasonStart} – ${b.seasonEnd}',
       if (!b.hasLineup && b.source.ratingFloor != null) b.source.ratingFloor!.label,
-    ].join('  ·  ');
+    ].joinShown('  ·  ');
 
 /// What the Blocks screens call a block the lineup made (cable-dayparts).
 String get fromTheLineupLabel => tr.fromTheLineup;

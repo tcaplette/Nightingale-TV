@@ -129,7 +129,7 @@ class JellyfinClient implements MediaServer {
     }
     if (response.statusCode >= 400) {
       throw ServerException(tr.serverErrorOn(response.statusCode, path),
-          statusCode: response.statusCode, detail: _detail(response.body));
+          statusCode: response.statusCode, answer: _detail(response.body));
     }
     if (response.body.isEmpty) return null;
     try {
@@ -567,6 +567,11 @@ class JellyfinClient implements MediaServer {
   @override
   Uri get pingUri => uri('/System/Ping');
 
+  /// [profile] (the Android device profile, in Jellyfin's terms) as this
+  /// server reads it; Jellyfin reads it as it is.
+  @protected
+  Map<String, Object?> profileForServer(Map<String, Object?> profile) => profile;
+
   /// Asks Jellyfin whether [itemId] can be direct-played under [maxBitrate]
   /// (bits per second; null for no limit) on a device described by
   /// [profile] (the Linux one, [deviceProfile], when null). With
@@ -589,7 +594,7 @@ class JellyfinClient implements MediaServer {
       'EnableTranscoding': true,
       'AllowVideoStreamCopy': !forceTranscode,
       'AllowAudioStreamCopy': !forceTranscode,
-      'DeviceProfile': profile ?? deviceProfile(maxBitrate),
+      'DeviceProfile': profile == null ? deviceProfile(maxBitrate) : profileForServer(profile),
     }) as Map<String, Object?>;
     final sources = (json['MediaSources'] as List? ?? const []).cast<Map<String, Object?>>();
     final source = sources.where((s) => s['Id'] == itemId).firstOrNull ?? sources.firstOrNull;
@@ -728,6 +733,24 @@ class JellyfinClient implements MediaServer {
   @override
   Future<Duration> resumePoint(String itemId) async =>
       parseResumePoint(await getMap('/Users/$userId/Items/$itemId', {'Fields': 'UserData'}));
+
+  /// Jellyfin and Emby: the show's episodes with their user data.
+  @override
+  Future<Map<String, EpisodeProgress>> showProgress(String seriesId) async =>
+      parseShowProgress(await getMap('/Shows/$seriesId/Episodes', {'UserId': userId, 'Fields': 'UserData'}));
+
+  /// Each episode in a `/Shows/{id}/Episodes` answer: `UserData.Played`,
+  /// its resume point and `UserData.LastPlayedDate`.
+  @visibleForTesting
+  static Map<String, EpisodeProgress> parseShowProgress(Map<String, Object?> json) => {
+        for (final i in (json['Items'] as List? ?? const []).whereType<Map<String, Object?>>())
+          if (i['Id'] case final String id)
+            id: (
+              played: switch (i['UserData']) { {'Played': true} => true, _ => false },
+              resume: parseResumePoint(i),
+              last: switch (i['UserData']) { {'LastPlayedDate': final String d} => DateTime.tryParse(d), _ => null },
+            ),
+      };
 
   /// [item]'s `UserData.PlaybackPositionTicks` (100 ns ticks); zero without.
   @visibleForTesting

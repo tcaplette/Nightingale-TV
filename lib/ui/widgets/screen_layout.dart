@@ -41,7 +41,7 @@ class ScreenLayout {
 
   /// A page body's padding: [tv] in the TV layout; upright, the gutter at
   /// the sides.
-  EdgeInsets pagePadding(EdgeInsets tv) => isPortrait ? EdgeInsets.fromLTRB(gutter, 24, gutter, 32) : tv;
+  EdgeInsetsGeometry pagePadding(EdgeInsetsGeometry tv) => isPortrait ? EdgeInsetsDirectional.fromSTEB(gutter, 24, gutter, 32) : tv;
 
   /// The layout for a [window] (in logical pixels): portrait only on an
   /// Android phone or tablet whose window is taller than wide, with

@@ -7,6 +7,7 @@ import '../api_client.dart';
 import '../app.dart';
 import '../widgets/common.dart';
 import 'server_page.dart' show SmbFolderRow;
+import '../../ui/widgets/server_text.dart';
 
 /// Server colours in the guide (guide-server-colors): the setting and each
 /// source's colour; shown with two or more sources.
@@ -62,7 +63,7 @@ class _ColorsSectionState extends State<ColorsSection> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Container(width: 20, height: 20, decoration: BoxDecoration(color: hexColor(s['hex']), shape: BoxShape.circle)),
-            title: Text('${s['name']}'),
+            title: ServerText('${s['name']}'),
             trailing: DropdownButton<String>(
               value: s['color'] as String?,
               items: [
@@ -72,7 +73,7 @@ class _ColorsSectionState extends State<ColorsSection> {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Container(width: 14, height: 14, color: hexColor(c['hex'])),
                       const SizedBox(width: 8),
-                      Text('${c['label']}'),
+                      ServerText('${c['label']}'),
                     ]),
                   ),
               ],
@@ -199,7 +200,7 @@ class _ShareSettingsState extends State<ShareSettings> {
             ),
           if (_editing)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: FilledButton(
                 onPressed: () => _save({
                   'folders': [for (final e in _folders.entries) {'path': e.key, 'type': e.value}]
@@ -215,9 +216,9 @@ class _ShareSettingsState extends State<ShareSettings> {
         children: [
           Text(tr.smbCantPlayHelp, style: Theme.of(context).textTheme.bodySmall),
           if (cant.isEmpty) Text(tr.smbCantPlayNone),
-          for (final c in cant) ListTile(contentPadding: EdgeInsets.zero, title: Text('${c['name']}'), subtitle: Text(_reason(c))),
+          for (final c in cant) ListTile(contentPadding: EdgeInsets.zero, title: ServerText('${c['name']}'), subtitle: Text(_reason(c))),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton(
               onPressed: _checking
                   ? null
@@ -301,7 +302,7 @@ class _HelperSectionState extends State<HelperSection> {
       for (final t in tvs)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('${t['name']}'),
+          title: ServerText('${t['name']}'),
           trailing: TextButton(
               onPressed: () => _call(() => context.api.delete('convert-helper/tvs/${t['id']}')), child: Text(tr.remove)),
         ),

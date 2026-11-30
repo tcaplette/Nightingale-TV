@@ -1,13 +1,23 @@
+import 'household_sync/fake_household_backend.dart';
+import 'package:nightingale_tv/household_sync/household_sync.dart';
+import 'package:nightingale_tv/household_sync/backend.dart';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/channels/schedule.dart';
+import 'package:nightingale_tv/ondemand/on_demand_schedule.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/backup/backup_archive.dart';
 import 'package:nightingale_tv/backup/backup_restorer.dart';
 import 'package:nightingale_tv/backup/backup_scheduler.dart';
 import 'package:nightingale_tv/backup/backup_store.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
+import 'package:nightingale_tv/export/broadcast_art.dart';
+import 'package:nightingale_tv/export/export_service.dart';
+import 'package:nightingale_tv/export/export_streams.dart';
+import 'package:nightingale_tv/export/hls_packager.dart';
+import 'package:nightingale_tv/export/ssdp_responder.dart';
 import 'package:nightingale_tv/profiles/household.dart';
 import 'package:nightingale_tv/profiles/profile.dart';
 import 'package:nightingale_tv/server/server_log.dart';
@@ -23,8 +33,10 @@ import 'package:nightingale_tv/server/youtube/youtube_api.dart';
 import 'package:nightingale_tv/server/youtube/youtube_client_config.dart';
 
 import '../integration_test/fake_google.dart';
+import '../integration_test/fake_jellyfin.dart';
 import 'backup_fixtures.dart';
 import 'fixtures.dart';
+import 'hls_fakes.dart';
 import 'setup_client.dart';
 
 /// The web admin's API beyond docker-server-core (docker-web-admin groups
@@ -713,9 +725,9 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       expect(app.library.youtubeVideos, isNotEmpty);
-      final watch = await admin.get('${base()}/youtube/channels');
+      final watch = await admin.get('${base()}/watch/channels');
       bodies.add(utf8.decode(watch.bytes));
-      final channels = ((watch.json! as Map)['channels'] as List).cast<Map>();
+      final channels = [for (final c in ((watch.json! as Map)['channels'] as List).cast<Map>()) if (c['kind'] == 'youtube') c];
       expect(channels, hasLength(40));
       final first = channels.firstWhere((c) => c['now'] != null);
       final now = await admin.get('${base()}/youtube/${first['id']}/now');
@@ -784,7 +796,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       expect(app.servers.byKey(signedIn.key)!.state, ServerState.needsSignIn);
-      final notes = ((await admin.get('${base()}/youtube/channels')).json! as Map)['notes'] as List;
+      final notes = ((await admin.get('${base()}/watch/channels')).json! as Map)['notes'] as List;
       expect(notes.single, containsPair('kind', 'signIn'));
       final picker = await admin.get('${base()}/servers/${signedIn.key}/youtube/channels');
       expect(picker.status, 409);
@@ -801,7 +813,7 @@ void main() {
       expect(r.status, 429);
       expect((r.json! as Map)['error'], "YouTube's daily limit is reached.");
       expect((r.json! as Map)['until'], isA<String>());
-      final notes = ((await admin.get('${base()}/youtube/channels')).json! as Map)['notes'] as List;
+      final notes = ((await admin.get('${base()}/watch/channels')).json! as Map)['notes'] as List;
       expect(notes.single, containsPair('kind', 'dailyLimit'));
     });
 
@@ -816,9 +828,498 @@ void main() {
       expect((r.json! as Map)['needs'], 'grownUp');
     });
   });
-}
 
+  // Watching in the browser (docker-web-player 1.3): a profile signed in to
+  // a fake Jellyfin with captions, export streams fed by fakes, and the
+  // HLS remux played by the test.
+  group('watching (docker-web-player)', () {
+    late FakeJellyfin jellyfin;
+    late String id;
+    late AppState app;
+    late List<FakeFeed> feeds;
+    late List<FakeRemux> remuxes;
+    final schedules = <ProgramSchedule>[];
+    var limit = 2;
+    final bodies = <String>[];
+
+    setUp(() async {
+      jellyfin = await FakeJellyfin.start(
+          fakeItems(shows: const {'Alpha': 10, 'Beta': 10, 'Gamma': 10, 'Delta': 10}, movies: 12))
+        ..subtitles = true;
+      await firstAdmin();
+      id = household.profiles.single.id;
+      final base = '/api/v1/profiles/$id/sign-in';
+      await admin.post(base, {'action': 'start'});
+      await admin.post(base, {'action': 'connect', 'address': jellyfin.url});
+      await admin.post(base, {'action': 'choosePassword'});
+      final step = (await admin.post(base, {'action': 'password', 'user': 'howard', 'password': FakeJellyfin.password}))
+          .json! as Map;
+      expect(step['finished'], isTrue, reason: '$step');
+      app = (await household.appForSetup(id))!;
+      for (var i = 0; i < 500 && (app.phase != AppPhase.ready || app.channels.length < 2); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(app.channels.length, greaterThan(1));
+      feeds = [];
+      remuxes = [];
+      schedules.clear();
+      limit = 2;
+      bodies.clear();
+      final export = household.export = ExportService(household,
+          ssdp: () => SsdpResponder()..sendOverride = (_, _, _) {}, art: BroadcastArt(Directory('${dir.path}/cache')));
+      // Streams in use: one per channel at live, one per viewer behind it,
+      // until its packager lets go of it.
+      final open = <String, FakeFeed>{};
+      export.hls = HlsStreams(
+        root: Directory('${dir.path}/hls'),
+        open: (app, profileId, channel, {Duration behind = Duration.zero, String? viewer, ProgramSchedule? schedule}) async {
+          final key = behind > Duration.zero || schedule != null ? '${channel.id}/$viewer' : channel.id;
+          if (schedule != null) schedules.add(schedule);
+          open.removeWhere((_, f) => f.sinks.isEmpty);
+          if (open[key] case final running?) return running;
+          if (open.length >= limit) throw const StreamsFullException();
+          final f = open[key] = FakeFeed(DateTime.now().subtract(behind), behind: behind);
+          feeds.add(f);
+          return f;
+        },
+        start: (exe, args) async {
+          final p = FakeRemux(args);
+          remuxes.add(p);
+          p.write(0, 2);
+          return p;
+        },
+      );
+    });
+
+    tearDown(() async {
+      await household.export?.stop();
+      await jellyfin.close();
+    });
+
+    String w() => '/api/v1/profiles/$id/watch';
+
+    /// A GET, keeping what came back for the token search.
+    Future<Answer> fetch(Client c, String path) async {
+      final r = await c.get(path);
+      bodies.add('${r.headers} ${utf8.decode(r.bytes, allowMalformed: true)}');
+      return r;
+    }
+
+    Future<Map> start(Client c, String channelId) async {
+      final r = await c.post('${w()}/${Uri.encodeComponent(channelId)}/session');
+      bodies.add('${r.headers} ${utf8.decode(r.bytes, allowMalformed: true)}');
+      expect(r.status, 200, reason: '${r.json}');
+      return r.json! as Map;
+    }
+
+    test('the list has every channel in guide order, its kind, what\'s on, and the tabs', () async {
+      final list = (await fetch(admin, '${w()}/channels')).json! as Map;
+      final channels = (list['channels'] as List).cast<Map>();
+      expect([for (final c in channels) c['id']], [for (final c in app.channels) c.id]);
+      expect(channels.every((c) => c['kind'] == 'stream'), isTrue);
+      expect(channels.first['now'], isA<Map>());
+      expect((channels.first['now'] as Map)['title'], isNotEmpty);
+      expect(channels.first['next'], isA<Map>());
+      final tabs = (list['tabs'] as List).cast<Map>();
+      expect(tabs.first['id'], 'all');
+      expect(tabs.first['channels'], [for (final c in app.channels) c.id]);
+    });
+
+    test('a session: playlist with schedule times, segments, now with captions, and the caption file', () async {
+      final ch = app.channels.first;
+      final s = await start(admin, ch.id);
+      expect(s['behind'], 0);
+      expect(s['timeshift'], isTrue);
+      expect(s['playlist'], '${w()}/${s['session']}/s0/index.m3u8');
+      final list = await fetch(admin, s['playlist'] as String);
+      expect(list.status, 200);
+      expect(list.headers.value('content-type'), 'application/vnd.apple.mpegurl');
+      expect(list.headers.value('cache-control'), 'no-cache');
+      final text = utf8.decode(list.bytes);
+      expect(RegExp('#EXT-X-PROGRAM-DATE-TIME').allMatches(text), hasLength(3));
+      final seg = await fetch(admin, '${w()}/${s['session']}/s0/seg-1.ts');
+      expect(seg.status, 200);
+      expect(seg.headers.value('content-type'), 'video/mp2t');
+      expect(seg.headers.value('cache-control'), 'max-age=60');
+      expect((await admin.get('${w()}/${s['session']}/s0/index.m3u8x')).status, 404);
+      expect((await admin.get('${w()}/${s['session']}/s9/index.m3u8')).status, 404, reason: 'an old stream');
+      // What's on, with its tracks: the PGS one isn't for the browser.
+      final now = (await fetch(admin, '${w()}/${s['session']}/now')).json! as Map;
+      final program = now['program'] as Map;
+      expect(program['title'], isNotEmpty);
+      expect(DateTime.parse(program['restart'] as String).isAfter(DateTime.parse(now['earliest'] as String)) ||
+          program['restart'] == now['earliest'], isTrue);
+      final piece = now['piece'] as Map;
+      final item = piece['item'] as String;
+      final tracks = (now['tracks'] as List).cast<Map>();
+      expect(tracks.map((t) => (t['id'], t['text'])), [('2', true), ('3', false)]);
+      expect(tracks.first['label'], 'English');
+      final vtt = await fetch(admin, '${w()}/${s['session']}/captions/${Uri.encodeComponent(item)}/2.vtt');
+      expect(vtt.status, 200);
+      expect(vtt.headers.value('content-type'), startsWith('text/vtt'));
+      expect(utf8.decode(vtt.bytes), FakeJellyfin.englishVtt);
+      expect((await admin.get('${w()}/${s['session']}/captions/${Uri.encodeComponent(item)}/3.vtt')).status, 404,
+          reason: 'an image track');
+      expect((await admin.get('${w()}/${s['session']}/captions/someone-else/2.vtt')).status, 404,
+          reason: 'only items this session was told about');
+      // No answer carries the server's token or address.
+      final all = bodies.join('\n');
+      expect(all, isNot(contains(FakeJellyfin.accessToken)));
+      expect(all, isNot(contains(jellyfin.url)));
+      expect(all, isNot(contains('127.0.0.1:${Uri.parse(jellyfin.url).port}')));
+    });
+
+    test('tracks a server is slow to list: now doesn\'t wait for them, and they come on a later ask', () async {
+      jellyfin.subtitleDelay = const Duration(seconds: 5);
+      final s = await start(admin, app.channels.first.id);
+      final watch = Stopwatch()..start();
+      final first = (await admin.get('${w()}/${s['session']}/now')).json! as Map;
+      expect(watch.elapsed, lessThan(const Duration(seconds: 4)));
+      expect(first['tracksPending'], isTrue);
+      expect(first['tracks'], isEmpty);
+      await Future<void>.delayed(const Duration(seconds: 3));
+      final later = (await admin.get('${w()}/${s['session']}/now')).json! as Map;
+      expect(later.containsKey('tracksPending'), isFalse);
+      expect([for (final t in (later['tracks'] as List).cast<Map>()) t['id']], ['2', '3']);
+    });
+
+    test('a caption track the server is slow to pull out: waited for, asked of it once for every viewer', () async {
+      final s = await start(admin, app.channels.first.id);
+      final now = (await fetch(admin, '${w()}/${s['session']}/now')).json! as Map;
+      final item = (now['piece'] as Map)['item'] as String;
+      jellyfin.captionDelay = const Duration(seconds: 25);
+      final asked = jellyfin.requests.length;
+      final path = '${w()}/${s['session']}/captions/${Uri.encodeComponent(item)}/2.vtt';
+      final both = await Future.wait([fetch(admin, path), fetch(admin, path)]);
+      for (final r in both) {
+        expect(r.status, 200);
+        expect(utf8.decode(r.bytes), FakeJellyfin.englishVtt);
+      }
+      expect(jellyfin.requests.skip(asked).where((u) => u.path.endsWith('Stream.vtt')), hasLength(1));
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
+    test('viewers at live share one stream; a full limit is 503 "streams"', () async {
+      limit = 1;
+      final a = await start(admin, app.channels[0].id);
+      final b = await start(admin, app.channels[0].id);
+      expect(a['session'], isNot(b['session']));
+      expect(feeds, hasLength(1), reason: 'one stream');
+      final full = await admin.post('${w()}/${app.channels[1].id}/session');
+      expect(full.status, 503);
+      expect(full.json, {'error': 'All streams are in use', 'reason': 'streams'});
+    });
+
+    test('a hidden or unknown channel is 404', () async {
+      final ch = app.channels[1];
+      await app.updateChannel(ch, hidden: true);
+      expect((await admin.post('${w()}/${ch.id}/session')).status, 404);
+      expect((await admin.post('${w()}/nope/session')).status, 404);
+    });
+
+    test('behind live: a stream of its own, clamped to the rewind window; Live goes back', () async {
+      final ch = app.channels[0];
+      final s = await start(admin, ch.id);
+      final session = s['session'];
+      final far = (await admin.post('${w()}/$session/seek', {'behind': 5 * 3600})).json! as Map;
+      final window = DateTime.parse(far['now'] as String).difference(DateTime.parse(far['earliest'] as String));
+      final startup = household.export!.streams.expectedStartup(id);
+      expect(far['behind'], closeTo((window + startup).inMilliseconds / 1000, 1.5));
+      expect(window, lessThanOrEqualTo(const Duration(hours: 4)));
+      expect(far['playlist'], '${w()}/$session/s1/index.m3u8');
+      expect(feeds.last.own, isTrue);
+      expect(remuxes.first.killed, isTrue, reason: 'nobody else was on the shared stream');
+      expect((await admin.get(far['playlist'] as String)).status, 200);
+      expect((await admin.get('${w()}/$session/s0/index.m3u8')).status, 404);
+      final live = (await admin.post('${w()}/$session/seek', {'live': true})).json! as Map;
+      expect(live['behind'], 0);
+      expect(live['playlist'], '${w()}/$session/s2/index.m3u8');
+      expect(feeds.last.own, isFalse);
+      expect(remuxes[1].killed, isTrue, reason: 'its own stream stopped');
+    });
+
+    test('behind live with every stream in use: stays live and says so', () async {
+      limit = 1;
+      final s = await start(admin, app.channels[0].id);
+      final r = (await admin.post('${w()}/${s['session']}/seek', {'behind': 10})).json! as Map;
+      expect(r['full'], isTrue);
+      expect(r['behind'], 0);
+      expect(r['playlist'], s['playlist'], reason: 'still the shared stream');
+      expect(remuxes.single.killed, isFalse);
+    });
+
+    test('another account\'s session is 403; so is a PIN profile not unlocked', () async {
+      final s = await start(admin, app.channels[0].id);
+      final kim = await user('kim', {id});
+      for (final path in ['${s['playlist']}', '${w()}/${s['session']}/now', '${w()}/${s['session']}/s0/seg-0.ts']) {
+        expect((await kim.get(path)).status, 403, reason: path);
+      }
+      expect((await kim.post('${w()}/${s['session']}/seek', {'live': true})).status, 403);
+      expect((await kim.call('DELETE', '${w()}/${s['session']}')).status, 403);
+      // A kid profile with a PIN, which Kim may use: nothing until it's
+      // given.
+      final me = household.profileById(id)!..setPin('1234');
+      await household.saveProfile(me);
+      final ava = household.newProfile()
+        ..name = 'Ava'
+        ..kind = ProfileKind.kid
+        ..setPin('4444');
+      await household.saveProfile(ava);
+      final kimId = accounts.byName('kim')!.id;
+      accounts.updateUser(kimId, profiles: {id, ava.id});
+      final locked = await kim.get('/api/v1/profiles/${ava.id}/watch/channels');
+      expect(locked.status, 403);
+      expect((locked.json! as Map)['needs'], 'pin');
+      expect((await kim.post('/api/v1/profiles/${ava.id}/watch/x/session')).status, 403);
+    });
+
+    test('leaving: DELETE, the page\'s beacon without the header, and nobody fetching', () async {
+      final a = await start(admin, app.channels[0].id);
+      expect((await admin.call('DELETE', '${w()}/${a['session']}')).status, 200);
+      expect(remuxes.single.killed, isTrue);
+      expect((await admin.get('${a['playlist']}')).status, 404);
+      final b = await start(admin, app.channels[0].id);
+      final beacon = await admin.call('POST', '${w()}/${b['session']}/leave', header: false);
+      expect(beacon.status, 200);
+      expect(remuxes[1].killed, isTrue);
+      // Other changes still need the header.
+      expect((await admin.call('POST', '${w()}/${app.channels[0].id}/session', header: false)).status, 403);
+      final saved = HlsStreams.idle;
+      HlsStreams.idle = const Duration(milliseconds: 600);
+      addTearDown(() => HlsStreams.idle = saved);
+      final c = await start(admin, app.channels[0].id);
+      for (var i = 0; i < 40 && !remuxes.last.killed; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(remuxes.last.killed, isTrue, reason: 'no playlist fetch for the idle time');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect((await admin.get('${c['playlist']}')).status, 404, reason: 'the session ended');
+    });
+
+    group('on demand (on-demand-browse)', () {
+      String od() => '/api/v1/profiles/$id/ondemand';
+
+      test('the catalog: shows and movies A to Z, filters and search; no token anywhere', () async {
+        final answer = await fetch(admin, od());
+        expect(answer.status, 200, reason: '${answer.json}');
+        final all = answer.json! as Map;
+        expect([for (final t in (all['shows'] as List).cast<Map>()) t['name']], ['Alpha', 'Beta', 'Delta', 'Gamma']);
+        expect((all['movies'] as List), hasLength(12));
+        expect(all['continue'], isEmpty);
+        final shows = (await fetch(admin, '${od()}?kind=shows')).json! as Map;
+        expect(shows['movies'], isEmpty);
+        final found = (await fetch(admin, '${od()}?q=gam')).json! as Map;
+        expect([for (final t in (found['shows'] as List).cast<Map>()) t['name']], ['Gamma']);
+        expect(found['movies'], isEmpty);
+        final key = ((all['shows'] as List).first as Map)['id'] as String;
+        final showAnswer = await fetch(admin, '${od()}/show?key=${Uri.encodeQueryComponent(key)}');
+        expect(showAnswer.status, 200, reason: '$key: ${showAnswer.json}');
+        final show = showAnswer.json! as Map;
+        expect((show['episodes'] as List), hasLength(10));
+        expect((show['main'] as Map)['id'], 'Alpha-e1');
+        expect(show['channelNumber'], 999);
+        final movie = (await fetch(admin, '${od()}/item/movie-3')).json! as Map;
+        expect(movie['kind'], 'movie');
+        final all2 = bodies.join('\n');
+        expect(all2, isNot(contains(FakeJellyfin.accessToken)));
+        expect(all2, isNot(contains(jellyfin.url)));
+      });
+
+      test('a session plays its own schedule from the point asked, seeks restart it, and Jellyfin hears where it stopped',
+          () async {
+        final r = await admin.post('${od()}/item/Alpha-e3/session', {'at': 860});
+        expect(r.status, 200, reason: '${r.json}');
+        final s = r.json! as Map;
+        expect(s['onDemand'], isTrue);
+        expect(feeds.last.own, isFalse, reason: 'the fake feed only knows behind');
+        final played = schedules.last as OnDemandSchedule;
+        expect([for (final e in played.items) e.id].take(3), ['Alpha-e3', 'Alpha-e4', 'Alpha-e5']);
+        final start = played.positionAt(DateTime.now())!;
+        expect(start.index, 0);
+        expect(start.position.inSeconds, closeTo(860, 3));
+        // The page's place: 14:20 into S1E3.
+        final at = played.anchor.add(const Duration(minutes: 14, seconds: 20));
+        final now = (await fetch(admin, '${w()}/${s['session']}/now?at=${Uri.encodeQueryComponent(at.toUtc().toIso8601String())}'))
+            .json! as Map;
+        expect((now['item'] as Map)['id'], 'Alpha-e3');
+        expect((now['next'] as Map)['id'], 'Alpha-e4');
+        // A far seek: a new stream with the target on now.
+        final target = played.anchor.add(const Duration(minutes: 20));
+        final moved = (await admin.post('${w()}/${s['session']}/seek', {'at': target.toUtc().toIso8601String()})).json! as Map;
+        expect(moved['playlist'], '${w()}/${s['session']}/s1/index.m3u8');
+        final again = schedules.last as OnDemandSchedule;
+        expect(again.positionAt(DateTime.now().add(household.export!.streams.expectedStartup(id)))!.position.inMinutes, 20);
+        expect((await admin.call('DELETE', '${w()}/${s['session']}')).status, 200);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        final stopped = jellyfin.reports.where((p) => p.$1 == '/Sessions/Playing/Stopped').toList();
+        expect(stopped, isNotEmpty);
+        expect(stopped.last.$2['ItemId'], 'Alpha-e3');
+        expect(stopped.last.$2['PositionTicks'], const Duration(minutes: 14, seconds: 20).inMicroseconds * 10);
+        expect(app.onDemandHistory.markOf('Alpha-e3')!.position, const Duration(minutes: 14, seconds: 20));
+        // Continue watching has it now.
+        final cw = ((await admin.get(od())).json! as Map)['continue'] as List;
+        expect((cw.first as Map)['id'], 'Alpha-e3');
+      });
+
+      test('with Update watch status off nothing is reported, and the history still has the place', () async {
+        await app.setPlayback(app.settings.playback.copyWith(reportPlayback: false));
+        final s = (await admin.post('${od()}/item/movie-2/session', {'at': 600})).json! as Map;
+        final played = schedules.last as OnDemandSchedule;
+        final at = played.anchor.add(const Duration(minutes: 10));
+        await admin.get('${w()}/${s['session']}/now?at=${Uri.encodeQueryComponent(at.toUtc().toIso8601String())}');
+        await admin.call('DELETE', '${w()}/${s['session']}');
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(jellyfin.reports.where((p) => p.$2['ItemId'] == 'movie-2'), isEmpty);
+        expect(app.onDemandHistory.markOf('movie-2')!.position, const Duration(minutes: 10));
+      });
+
+      test('Play on Live TV queues it on the On Demand channel, 999; another account without the profile is refused',
+          () async {
+        final r = await admin.call('PUT', '${od()}/queue', body: {'item': 'Beta-e4'});
+        expect(r.status, 200, reason: '${r.json}');
+        expect((r.json! as Map)['message'], 'Queued on the On Demand channel, 999.');
+        expect(app.onDemandQueue!.itemIds.first, 'Beta-e4');
+        final q = (await admin.get('${od()}/queue')).json! as Map;
+        expect((q['queued'] as Map)['id'], 'Beta-e4');
+        expect(q['note'], "Everyone watching this profile's On Demand channel sees the same queue.");
+        final other = household.newProfile()..name = 'Other';
+        await household.saveProfile(other);
+        final lee = await user('lee', {other.id});
+        expect((await lee.get(od())).status, 403);
+        expect((await lee.call('PUT', '${od()}/queue', body: {'item': 'Beta-e4'})).status, 403);
+      });
+
+      test('a kid profile: nothing above its limit is listed, and asking for it is 404', () async {
+        await household.saveProfile(household.profileById(id)!..setPin('1234'));
+        final ava = household.newProfile()
+          ..name = 'Ava'
+          ..kind = ProfileKind.kid;
+        await household.saveProfile(ava);
+        final base = '/api/v1/profiles/${ava.id}/sign-in';
+        await admin.post(base, {'action': 'start'});
+        await admin.post(base, {'action': 'connect', 'address': jellyfin.url});
+        await admin.post(base, {'action': 'choosePassword'});
+        await admin.post(base, {'action': 'password', 'user': 'howard', 'password': FakeJellyfin.password});
+        final kid = (await household.appForSetup(ava.id))!;
+        for (var i = 0; i < 500 && kid.phase != AppPhase.ready; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        final k = '/api/v1/profiles/${ava.id}/ondemand';
+        final cat = (await admin.get(k)).json! as Map;
+        expect(cat['shows'], isEmpty, reason: 'unrated shows are above every limit');
+        expect(cat['movies'], isEmpty);
+        final started = await admin.post('$k/item/movie-1/session', {'at': 0});
+        expect(started.status, 404);
+        expect(schedules, isEmpty, reason: 'no stream started');
+        expect((await admin.get('$k/item/movie-1')).status, 404);
+        expect((await admin.call('PUT', '$k/queue', body: {'item': 'movie-1'})).status, 404);
+      });
+    });
+  });
+  group('Household sync (household-sync 6.1)', () {
+    late FakeHousehold backend;
+    const official = BackendConfig(url: 'https://official.example', key: 'sb_publishable_OFFICIAL', own: false);
+
+    setUp(() async {
+      backend = FakeHousehold();
+      // Even a server built with the official sharing.env never offers it.
+      HouseholdBackend.debugBuildBackend = () => official;
+      HouseholdBackend.debugOfficialUrl = official.url;
+      HouseholdBackend.debugCheck = (url, key) async => url == 'https://mine.supabase.co' ? null : BackendProblem.notSetUp;
+      final sync = household.householdSync = HouseholdSync(
+          household: household, serverMode: true, apiFor: (b, store) => FakeHouseholdApi(backend)..store = store);
+      await sync.load();
+    });
+
+    tearDown(() async {
+      await household.householdSync?.engine?.close();
+      household.householdSync = null;
+      HouseholdBackend.debugBuildBackend = null;
+      HouseholdBackend.debugOfficialUrl = null;
+      HouseholdBackend.debugCheck = null;
+      AppStorage.onWritten = null;
+    });
+
+    test('admins only: a user account is refused every route', () async {
+      final f = await family();
+      final kim = await user('kim', {f['kim']!.id});
+      for (final (method, path) in [
+        ('GET', '/api/v1/household-sync'),
+        ('PUT', '/api/v1/household-sync/backend'),
+        ('POST', '/api/v1/household-sync/sign-in/start'),
+        ('POST', '/api/v1/household-sync/sign-in/verify'),
+        ('POST', '/api/v1/household-sync/join'),
+        ('GET', '/api/v1/household-sync/devices'),
+        ('DELETE', '/api/v1/household-sync/devices/x'),
+        ('POST', '/api/v1/household-sync/sync-now'),
+        ('POST', '/api/v1/household-sync/sign-out'),
+        ('POST', '/api/v1/household-sync/delete'),
+      ]) {
+        final r = await kim.call(method, path, body: const {});
+        expect(r.status, 403, reason: '$method $path');
+      }
+      final r = await admin.get('/api/v1/household-sync');
+      expect(r.status, 200);
+      expect((r.json! as Map)['stage'], 'noBackend', reason: 'the official backend is never offered in server mode');
+      expect(jsonEncode(r.json), isNot(contains('official.example')));
+    });
+
+    test('own backend, sign-in, the first upload, status, devices and sign-out; no key or token in any answer', () async {
+      await family();
+      final answers = <String>[];
+      Future<Answer> call(String method, String path, [Object? body]) async {
+        final r = await admin.call(method, path, body: body ?? const {});
+        answers.add(utf8.decode(r.bytes));
+        return r;
+      }
+
+      var r = await call('PUT', '/api/v1/household-sync/backend', {'url': 'https://mine.supabase.co', 'key': 'sb_secret_SECRETKEY'});
+      expect(r.status, 400);
+      expect((r.json! as Map)['error'], 'Use the publishable key, never the secret key.');
+      r = await call('PUT', '/api/v1/household-sync/backend', {'url': 'https://empty.supabase.co', 'key': 'sb_publishable_KEYVALUE'});
+      expect((r.json! as Map)['error'], 'This backend isn\'t set up for Household sync. SELF_HOSTING.md says how.');
+      r = await call('PUT', '/api/v1/household-sync/backend', {'url': 'mine.supabase.co', 'key': 'sb_publishable_KEYVALUE'});
+      expect(r.status, 200, reason: '${r.json}');
+      expect((r.json! as Map)['backend'], {'address': 'mine.supabase.co', 'own': true});
+      r = await call('POST', '/api/v1/household-sync/sign-in/start', {'email': 'not an email'});
+      expect(r.status, 400);
+      r = await call('POST', '/api/v1/household-sync/sign-in/start', {'email': 'admin@example.org'});
+      expect(r.status, 200);
+      r = await call('POST', '/api/v1/household-sync/sign-in/verify', {'email': 'admin@example.org', 'code': '000000'});
+      expect((r.json! as Map)['error'], 'That code isn\'t right');
+      r = await call('POST', '/api/v1/household-sync/sign-in/verify', {'email': 'admin@example.org', 'code': FakeHouseholdApi.code});
+      expect(r.status, 200, reason: '${r.json}');
+      expect((r.json! as Map)['stage'], 'signedIn');
+      expect(backend.live.keys.where((k) => k.startsWith('profile|')), hasLength(4), reason: 'the server\'s household went up');
+      r = await call('POST', '/api/v1/household-sync/sync-now');
+      expect(((r.json! as Map)['status'] as Map)['text'], 'Synced just now');
+      r = await call('GET', '/api/v1/household-sync/devices');
+      final devices = ((r.json! as Map)['devices'] as List).cast<Map>();
+      expect(devices.single['thisDevice'], isTrue);
+      expect(devices.single['kindText'], 'Docker server');
+      r = await call('POST', '/api/v1/household-sync/sign-out');
+      expect((r.json! as Map)['stage'], 'signedOut');
+      for (final a in answers) {
+        expect(a, isNot(contains('KEYVALUE')), reason: 'the key');
+        expect(a, isNot(contains('SECRETKEY')));
+        expect(a, isNot(contains('session')), reason: 'no sign-in token');
+      }
+    });
+
+    test('a profile deleted on another device leaves the accounts\' assignments', () async {
+      final f = await family();
+      await user('kim', {f['kim']!.id, f['dad']!.id});
+      // Household sync wrote profiles.json without Dad, and reloads.
+      await household.root.writeJson(
+          'profiles.json', [for (final p in household.profiles) if (p.id != f['dad']!.id) p.toJson()],
+          fromSync: true);
+      await household.applySyncedProfiles(deleted: {f['dad']!.id});
+      final kim = accounts.byName('kim')!;
+      expect(kim.profiles, {f['kim']!.id});
+    });
+  });
+}
 
 extension<T> on T {
   void let(void Function(T) f) => f(this);
+
 }

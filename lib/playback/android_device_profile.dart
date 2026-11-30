@@ -56,6 +56,8 @@ class DeviceCapabilities {
     this.passthrough = const {},
     this.maxChannels = 2,
     this.decoders = const [],
+    this.hdrToSdr = false,
+    this.hdrTypes = const {},
   });
 
   factory DeviceCapabilities.fromMap(Map<Object?, Object?> m) => DeviceCapabilities(
@@ -66,7 +68,21 @@ class DeviceCapabilities {
         passthrough: {for (final a in m['passthrough'] as List? ?? const []) '$a'},
         maxChannels: (m['maxChannels'] as num?)?.toInt() ?? 2,
         decoders: [for (final d in m['decoders'] as List? ?? const []) '$d'],
+        // Missing (an older native side): can't convert, shows no HDR, the
+        // safe side (hdr-sdr-fallback D1).
+        hdrToSdr: m['hdrToSdr'] == true,
+        hdrTypes: {for (final t in m['hdrTypes'] as List? ?? const []) '$t'},
       );
+
+  /// These capabilities with [hdrToSdr] off: the decoder was seen ignoring
+  /// the request for SDR (hdr-sdr-fallback D3).
+  DeviceCapabilities withoutHdrToSdr() => DeviceCapabilities(
+      video: video,
+      audio: audio,
+      passthrough: passthrough,
+      maxChannels: maxChannels,
+      decoders: decoders,
+      hdrTypes: hdrTypes);
 
   static const _channel = MethodChannel('nightingale_tv/player');
 
@@ -96,6 +112,17 @@ class DeviceCapabilities {
     return null;
   }
 
+  /// The display's HDR formats as they are now (Android only); null if the
+  /// device can't say.
+  static Future<Set<String>?> displayHdrTypes() async {
+    try {
+      final types = await _channel.invokeMethod<List<Object?>>('hdrTypes');
+      return types == null ? null : {for (final t in types) '$t'};
+    } on Object {
+      return null;
+    }
+  }
+
   final List<VideoDecoderCaps> video;
 
   /// Audio a decoder on the device takes.
@@ -110,11 +137,37 @@ class DeviceCapabilities {
   /// Every decoder, as "name type hardware|software" (diagnostics).
   final List<String> decoders;
 
+  /// Whether the decoder turns HDR into SDR for a display that doesn't show
+  /// the stream's HDR format: Android 13 and later, unless this device's
+  /// decoder was seen ignoring the request (hdr-sdr-fallback D1).
+  final bool hdrToSdr;
+
+  /// The HDR formats the display shows: `hdr10`, `hlg`, `hdr10plus`,
+  /// `dolbyvision`.
+  final Set<String> hdrTypes;
+
   VideoDecoderCaps? videoCodec(String codec) => video.where((v) => v.codec == codec).firstOrNull;
 
   @override
   String toString() =>
-      'video: ${video.join('; ')} | audio: ${audio.join(',')} | passthrough: ${passthrough.join(',')} | channels: $maxChannels';
+      'video: ${video.join('; ')} | audio: ${audio.join(',')} | passthrough: ${passthrough.join(',')} | channels: $maxChannels'
+      ' | hdr to sdr: ${hdrToSdr ? 'yes' : 'no'} | hdr display: ${hdrTypes.isEmpty ? 'none' : hdrTypes.join(',')}';
+}
+
+/// The video ranges a device that can't turn HDR into SDR may be sent as
+/// they are (hdr-sdr-fallback D2), in Jellyfin's `VideoRangeType` names:
+/// SDR, Dolby Vision on an SDR base layer (ExoPlayer decodes the base
+/// layer), and the HDR formats the display shows. Null when the device
+/// converts, so HDR stays allowed.
+List<String>? allowedVideoRanges(DeviceCapabilities caps) {
+  if (caps.hdrToSdr) return null;
+  final hdr10 = caps.hdrTypes.contains('hdr10') || caps.hdrTypes.contains('hdr10plus');
+  return [
+    'SDR',
+    'DOVIWithSDR',
+    if (hdr10) ...['HDR10', 'HDR10Plus', 'DOVIWithHDR10', 'DOVIWithHDR10Plus'],
+    if (caps.hdrTypes.contains('hlg')) ...['HLG', 'DOVIWithHLG'],
+  ];
 }
 
 /// A bitrate Jellyfin reads as "no limit" (its own default is 8 Mbps, which
@@ -180,6 +233,7 @@ Map<String, Object?> androidDeviceProfile(DeviceCapabilities caps, {int? maxBitr
   final audioCodecs = {...caps.audio, if (!leveling) ...caps.passthrough};
   String list(Iterable<String> codecs) => codecs.join(',');
   final bitrate = maxBitrate ?? unlimitedBitrate;
+  final ranges = allowedVideoRanges(caps);
 
   return {
     'Name': '${JellyfinClient.clientName} (Android)',
@@ -208,7 +262,18 @@ Map<String, Object?> androidDeviceProfile(DeviceCapabilities caps, {int? maxBitr
       },
     ],
     'ContainerProfiles': const [],
-    'CodecProfiles': [for (final v in caps.video) ..._codecProfiles(v)],
+    'CodecProfiles': [
+      for (final v in caps.video) ..._codecProfiles(v, ranges),
+      // Codecs played with no decoder listed (H.264, the conversion target)
+      // get the video range condition on its own: every codec has it.
+      if (ranges != null)
+        for (final codec in videoCodecs.where((c) => caps.videoCodec(c) == null))
+          {
+            'Type': 'Video',
+            'Codec': codec,
+            'Conditions': [_condition('EqualsAny', 'VideoRangeType', ranges.join('|'))],
+          },
+    ],
     'SubtitleProfiles': [
       // ExoPlayer shows these from inside the file.
       for (final format in const ['srt', 'subrip', 'ass', 'ssa', 'vtt', 'webvtt', 'pgs', 'pgssub', 'dvdsub', 'dvbsub'])
@@ -223,8 +288,9 @@ Map<String, Object?> _condition(String condition, String property, Object value)
 
 /// What [v]'s decoders take: profiles, bit depth, size and frame rate. A
 /// decoder that does 1080p faster than its largest size gets the faster rate
-/// up to 1080p.
-List<Map<String, Object?>> _codecProfiles(VideoDecoderCaps v) {
+/// up to 1080p. [ranges]: the video ranges allowed, when the device can't
+/// convert HDR (hdr-sdr-fallback D2).
+List<Map<String, Object?>> _codecProfiles(VideoDecoderCaps v, List<String>? ranges) {
   final over1080 = v.maxWidth > 1920 || v.maxHeight > 1080;
   final baseFps = over1080 && v.fps1080 > v.maxFps ? v.fps1080 : v.maxFps;
   return [
@@ -237,6 +303,7 @@ List<Map<String, Object?>> _codecProfiles(VideoDecoderCaps v) {
         if (v.maxWidth > 0) _condition('LessThanEqual', 'Width', v.maxWidth),
         if (v.maxHeight > 0) _condition('LessThanEqual', 'Height', v.maxHeight),
         if (baseFps > 0) _condition('LessThanEqual', 'VideoFramerate', baseFps),
+        if (ranges != null) _condition('EqualsAny', 'VideoRangeType', ranges.join('|')),
       ],
     },
     if (over1080 && v.fps1080 > v.maxFps && v.maxFps > 0)

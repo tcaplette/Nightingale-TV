@@ -11,6 +11,7 @@ import 'widgets/nightingale_mark.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
 
 const avatarColors = [
   Color(0xFFE53935),
@@ -49,14 +50,14 @@ class ProfileAvatar extends StatelessWidget {
                 style: g.display(size * 0.5, weight: FontWeight.w800, color: Colors.white)),
           ),
           if (profile.isKid)
-            Positioned(
-              left: 0,
+            PositionedDirectional(
+              start: 0,
               bottom: 0,
               child: _Badge(icon: Icons.child_care, size: size * 0.3),
             ),
           if (showLock && profile.hasPin)
-            Positioned(
-              right: 0,
+            PositionedDirectional(
+              end: 0,
               bottom: 0,
               child: _Badge(icon: Icons.lock, size: size * 0.3),
             ),
@@ -260,7 +261,7 @@ class ProfilesScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(120, 40, 120, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 40, 120, 40)),
           children: [
             Text(
               tr.everyoneGetsTheir,
@@ -268,7 +269,7 @@ class ProfilesScreen extends StatelessWidget {
             ),
             const SizedBox(height: 28),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvButton(label: tr.addProfile, icon: Icons.person_add, onPressed: () => edit(null)),
             ),
             const SizedBox(height: 28),
@@ -294,13 +295,13 @@ class ProfilesScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(p.name,
+                              ServerText(p.name,
                                   maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(38, weight: FontWeight.w800)),
                               Text(
                                 [
                                   if (p.isKid) tr.kid2(p.rating.label, p.rating.description) else tr.grownUp,
                                   p.hasPin ? tr.pinLocked : tr.noPin,
-                                ].join('  ·  '),
+                                ].joinShown('  ·  '),
                                 style: g.body(24, color: g.textDim),
                               ),
                               // Upright, under the name: there's no room beside it.
@@ -365,7 +366,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(120, 36, 120, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 36, 120, 40)),
           children: [
             Row(
               children: [

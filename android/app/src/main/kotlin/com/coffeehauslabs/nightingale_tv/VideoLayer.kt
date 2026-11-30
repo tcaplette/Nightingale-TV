@@ -58,6 +58,8 @@ class VideoLayer(activity: Activity, private val onSurface: (Boolean) -> Unit) :
         )
         if (next == bounds) return
         bounds = next
+        // Physical LEFT, not START: the hole's rect is in Flutter's screen
+        // coordinates, which don't mirror in a right-to-left language.
         view.layoutParams = FrameLayout.LayoutParams(next.width(), next.height(), Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = next.left
             topMargin = next.top

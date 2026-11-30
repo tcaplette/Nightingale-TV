@@ -9,6 +9,7 @@ import '../app.dart';
 import '../session.dart';
 import '../widgets/common.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// Profiles: the ones this account may use; admins add, edit (kind, rating
 /// limit, PIN) and remove them.
@@ -72,12 +73,12 @@ class _ProfileCard extends StatelessWidget {
               ProfileDot(profile: p, size: 40),
               const SizedBox(width: 12),
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.name, style: Theme.of(context).textTheme.titleMedium),
+                ServerText(p.name, style: Theme.of(context).textTheme.titleMedium),
                 Text([
                   p.isKid ? tr.kid3(rating?.label ?? '') : tr.grownUp,
                   if (p.hasPin) tr.pin,
                   if (p.exported) tr.exported,
-                ].join(' · ')),
+                ].joinShown(' · ')),
               ]),
             ]),
             Wrap(spacing: 8, children: [
@@ -221,6 +222,8 @@ class _ProfileDialogState extends State<_ProfileDialog> {
             ],
             const SizedBox(height: 12),
             TextField(
+              // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               controller: _pin,
               obscureText: true,
               keyboardType: TextInputType.number,
@@ -320,7 +323,7 @@ class _LibraryPageState extends State<LibraryPage> {
           if (s['syncing'] == true)
             Flexible(
               child: Padding(
-                padding: const EdgeInsets.only(left: 12),
+                padding: const EdgeInsetsDirectional.only(start: 12),
                 child: Busy(text: (s['status'] as String?)?.isNotEmpty == true ? s['status'] as String : tr.refreshing),
               ),
             ),

@@ -15,6 +15,7 @@ import 'package:nightingale_tv/export/m3u_writer.dart';
 import 'package:nightingale_tv/export/ssdp_responder.dart';
 import 'package:nightingale_tv/export/xmltv_writer.dart';
 import 'package:nightingale_tv/library/library_index.dart';
+import 'package:nightingale_tv/ondemand/on_demand_queue.dart';
 import 'package:nightingale_tv/live/live_data.dart';
 import 'package:nightingale_tv/live/live_source.dart';
 import 'package:nightingale_tv/profiles/household.dart';
@@ -293,8 +294,44 @@ void main() {
         expect((await get(port, '/stream/${c.number}.ts')).$1, 404);
       }
       expect(m3u, isNot(contains('Live 0')));
-      expect([for (final e in lineup) e['GuideNumber']], [for (final c in generated) '${c.number}']);
+      // The On Demand channel comes last (on-demand D9).
+      expect([for (final e in lineup) e['GuideNumber']], [for (final c in generated) '${c.number}', '999']);
       expect(m3u, contains('tvg-chno="${generated.first.number}"'));
+    });
+
+    test('the On Demand channel: 999 in the M3U, HDHomeRun lineup and XMLTV; its guide lists the queue', () async {
+      final port = await export(mom);
+      final app = household.appFor(mom.id)!;
+      final m3u = (await get(port, '/lineup.m3u')).$2;
+      expect(m3u, contains('tvg-chno="999"'));
+      expect(m3u, contains('/stream/999.ts'));
+      expect(m3u, contains(',On Demand'));
+      final lineup = lineupJson(service.serverOf(mom.id)!.lineupOf(app), _urls);
+      expect(lineup.last['GuideNumber'], '999');
+      expect(lineup.last['GuideName'], 'On Demand');
+      var xml = (await get(port, '/xmltv.xml')).$2;
+      expect(xml, contains('<channel id="999">'));
+      expect(_programmes(xml, 999), isEmpty, reason: 'nothing queued');
+      await app.queueOnDemand(app.library['movie-2']!);
+      xml = (await get(port, '/xmltv.xml')).$2;
+      final listed = _programmes(xml, 999);
+      expect(listed, hasLength(1));
+      expect(listed.single, contains('Movie 2'));
+      expect(app.channels.any((c) => c.number == 999), isFalse, reason: "never in the profile's own guide");
+    });
+
+    test('999 taken: the first free number above it', () {
+      Channel at(int n) => Channel(
+          id: 'c$n',
+          number: n,
+          name: 'C$n',
+          icon: const ChannelIcon.builtin('tv'),
+          source: const ChannelSource(),
+          order: PlaybackOrder.cyclic,
+          playlist: const [],
+          anchor: DateTime(2026));
+      expect(OnDemandQueue.numberFor([at(5)]), 999);
+      expect(OnDemandQueue.numberFor([at(999), at(1000), at(1002)]), 1001);
     });
 
     test('the guide is cached until the profile changes something', () async {

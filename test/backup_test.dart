@@ -104,6 +104,23 @@ void main() {
       }
     });
 
+    test('no Household sync sign-in, backend, device id or waiting change is in a backup', () async {
+      await household();
+      final hs = Directory('${dir.path}/household_sync')..createSync();
+      File('${hs.path}/session.json').writeAsStringSync(
+          '{"session":"{\\"access_token\\":\\"HS-ACCESS-SECRET\\",\\"refresh_token\\":\\"HS-REFRESH-SECRET\\"}","userId":"u","email":"sam-household@example.org","householdId":"h"}');
+      File('${hs.path}/backend.json').writeAsStringSync('{"url":"https://own-backend.example","key":"sb_publishable_OWNKEY"}');
+      File('${hs.path}/device.json').writeAsStringSync('{"id":"0f0f0f0f-0000-4000-8000-0000000000aa"}');
+      File('${hs.path}/outbox.json').writeAsStringSync('{"changes":[{"kind":"channel","key":"x","data":{"name":"OUTBOX-ITEM"}}]}');
+      final text = utf8.decode(gzip.decode((await build()).bytes));
+      for (final secret in [
+        'HS-ACCESS-SECRET', 'HS-REFRESH-SECRET', 'sam-household@example.org', 'own-backend.example', 'OWNKEY', //
+        '0f0f0f0f-0000-4000-8000-0000000000aa', 'OUTBOX-ITEM', 'household_sync', //
+      ]) {
+        expect(text, isNot(contains(secret)), reason: secret);
+      }
+    });
+
     test('profiles on different servers: each hint names its kind, and no Plex token is kept', () async {
       final [mom, kids] = momAndKids();
       await writeHousehold(dir, momAndKids(), fakeLibrary());

@@ -102,6 +102,8 @@ class YouTubeWebView(private val activity: Activity, messenger: BinaryMessenger)
             return
         }
         val (x, y, w, h) = frame
+        // Physical LEFT, not START: the hole's rect is in Flutter's screen
+        // coordinates, which don't mirror in a right-to-left language.
         view.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = x
             topMargin = y

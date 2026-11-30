@@ -128,6 +128,12 @@ class ExoTunerHost(
             result.success(DeviceCapabilities.query(context))
             return
         }
+        if (call.method == "hdrTypes") {
+            // The display's HDR formats now, so a new TV or HDMI mode is
+            // noticed before the next decision (hdr-sdr-fallback D1).
+            result.success(HdrRule.typeNames(HdrRule.displayTypes(context)))
+            return
+        }
         val player = players[(call.argument<Number>("id"))?.toLong() ?: -1]
         if (player == null) {
             // Disposed meanwhile: nothing to do.
@@ -845,6 +851,9 @@ class ExoTunerHost(
                     effects.on && format != null && effects.applyTo(format) -> "sdr for effects"
                     else -> "shown as hdr"
                 },
+                // Whether this decoder can be asked for SDR at all (13+); the
+                // Dart side adds the device mark (hdr-sdr-fallback D5).
+                "hdr_to_sdr" to (Build.VERSION.SDK_INT >= 33),
                 "effects" to if (!effects.on) "off" else if (format != null && !effects.applyTo(format)) "not on this stream" else if (effects.look == null) "on, none drawn" else "on",
             )
         }
@@ -1132,7 +1141,28 @@ class ExoTunerHost(
 
         override fun outputFormat(format: android.media.MediaFormat?) {
             decoderOutput = format?.let { mediaFormatEntries(it) }
+            // Asked for SDR and still HDR: the decoder ignores the request
+            // (hdr-sdr-fallback D3). The debug property (debuggable builds,
+            // set with adb) stands in for it on an emulator, whose hardware
+            // decoders never get HDR: any video's output then counts.
+            if (format == null || sdrIgnoredSent) return
+            val transfer = if (format.containsKey(android.media.MediaFormat.KEY_COLOR_TRANSFER)) {
+                format.getInteger(android.media.MediaFormat.KEY_COLOR_TRANSFER)
+            } else null
+            val forced = VideoReport.debugFlag(context, "force_hdr_ignored")
+            if (!forced && !(askedForSdr && HdrRule.ignoredSdr(transfer))) return
+            sdrIgnoredSent = true
+            val line = "exo: decoder ignored the request for sdr (output transfer ${transfer ?: "none"}" +
+                "${if (forced) ", forced by debug property" else ""})"
+            main.post {
+                send(mapOf("e" to "log", "line" to line))
+                send(mapOf("e" to "hdrToSdrIgnored"))
+            }
         }
+
+        /** Whether [outputFormat] already said the decoder ignored the SDR
+         *  request; once per player is enough, the device is marked. */
+        @Volatile private var sdrIgnoredSent = false
 
         override fun effectsApplied(applied: Boolean) {
             main.post { send(mapOf("e" to "effectsApplied", "v" to applied)) }

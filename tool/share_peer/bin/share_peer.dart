@@ -65,14 +65,28 @@
 //   leave <email> <party|->                   leave (the host ends the party)
 //   party-check <A> <B> <stranger>            check the watch-together data rules (task 2.4; A and
 //                                             B friends; makes and deletes temporary accounts)
+//
+// Household sync (household-sync tasks 3.1–3.3; bin/household.dart). Each command signs in
+// and registers its device first (--device <name>, default share_peer; the same name is the
+// same device), which makes the account's household on its first sign-in:
+//   hs-sign-in <email>                        sign in; prints the household and its head
+//   hs-push <email> <kind> <key> <json|null>  one change, stamped with the backend's clock
+//   hs-push <email> --file <changes.json>     a list of {kind, key, data}, in batches of 500
+//   hs-pull <email> [since]                   every row after <since> (0: every live row)
+//   hs-devices <email>                        the household's devices
+//   hs-remove-device <email> <device id>      remove a device (it signs out on its next call)
+//   hs-dump <email> <dir>                     every row (rows.json) and stored file (files/)
+//   hs-delete <email>                         Delete household data, through delete-household
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
 import 'package:supabase/supabase.dart';
 
+part 'household.dart';
 part 'party.dart';
 
 late final String _url;
@@ -328,6 +342,8 @@ Future<void> _run(String cmd, List<String> a) async {
       _print(await c.from('shared_channels').delete().eq('id', a[1]).select('id, name'));
     case 'share-channels':
       await _shareChannels(a);
+    case final c when c.startsWith('hs-'):
+      await _household(c, a);
     case 'channel-rls-check':
       await _channelRlsCheck(a[0], a[1], a[2]);
     default:

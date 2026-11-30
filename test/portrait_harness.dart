@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_scope.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/l10n/language_controller.dart';
+import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/library/library_index.dart';
 import 'package:nightingale_tv/platform/orientation.dart';
 import 'package:nightingale_tv/platform/platform_info.dart';
@@ -108,7 +110,16 @@ class PortraitHarness {
         tuner: tuner,
         sleep: sleep,
         stillWatching: still,
+        // The app's locale and localizations (main.dart), so a screen lays
+        // out in its language's direction (arabic-language D2).
         child: MaterialApp(
+          locale: household.language.locale,
+          supportedLocales: [for (final l in supportedLanguages) localeOf(l)],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
           theme: GuideTheme.cableGuide.toThemeData(),
           builder: (context, child) => TvCanvas(child: SleepOverlay(child: child!)),
           home: home,
@@ -137,8 +148,12 @@ class PortraitHarness {
       final app = household.app;
       household.leave();
       household.backups!.dispose();
-      // Writes still under way finish before the folder goes.
+      // Writes still under way finish before the folder goes, a library
+      // refresh's among them (it saves when its server calls come back).
       await Future<void>.delayed(const Duration(milliseconds: 100));
+      for (var i = 0; i < 50 && (app?.refreshing ?? false); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
       // Bounded: a save waiting on the test's fake clock never finishes.
       await app?.storage.flush().timeout(const Duration(seconds: 2), onTimeout: () {});
       await _dir.delete(recursive: true);

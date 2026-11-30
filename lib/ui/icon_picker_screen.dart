@@ -139,8 +139,8 @@ class _IconPickerScreenState extends State<IconPickerScreen> {
       onBack: () => Navigator.of(context).pop(),
       child: Padding(
         padding: layout.isPortrait
-            ? EdgeInsets.fromLTRB(layout.gutter, 20, layout.gutter, 0)
-            : const EdgeInsets.fromLTRB(80, 28, 80, 20),
+            ? EdgeInsetsDirectional.fromSTEB(layout.gutter, 20, layout.gutter, 0)
+            : const EdgeInsetsDirectional.fromSTEB(80, 28, 80, 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

@@ -668,6 +668,21 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String nameYou(Object name) {
+    return '$name (tú)';
+  }
+
+  @override
+  String nameRole(Object name, Object role) {
+    return '$name ($role)';
+  }
+
+  @override
+  String twoSentences(Object first, Object second) {
+    return '$first. $second';
+  }
+
+  @override
   String cantReach(Object name) {
     return 'No se puede acceder a $name';
   }
@@ -6656,6 +6671,447 @@ class AppLocalizationsEs extends AppLocalizations {
   String get continueStep => 'Continuar';
 
   @override
-  String get watchNoChannels =>
-      'Este perfil no tiene canales de YouTube. Añade YouTube en Servidores.';
+  String get allStreamsInUse => 'Todas las emisiones están en uso';
+
+  @override
+  String get allStreamsWatchingLive =>
+      'Todas las emisiones están en uso. Viendo en directo.';
+
+  @override
+  String get channelIsntPlaying => 'Este canal no se está emitiendo ahora';
+
+  @override
+  String get notAvailableInBrowser => 'No disponible en el navegador';
+
+  @override
+  String get mute => 'Silenciar';
+
+  @override
+  String get unmute => 'Activar sonido';
+
+  @override
+  String get volume => 'Volumen';
+
+  @override
+  String get channelUp => 'Canal siguiente';
+
+  @override
+  String get channelDown => 'Canal anterior';
+
+  @override
+  String get onDemand => 'A la carta';
+
+  @override
+  String get onDemandTitle => 'A la carta';
+
+  @override
+  String get moreOfThisShow => 'Más de esta serie';
+
+  @override
+  String moreOfShow(String show) {
+    return 'Más de $show';
+  }
+
+  @override
+  String get watchOnDemand => 'Ver a la carta';
+
+  @override
+  String get nextEpisode => 'Siguiente episodio';
+
+  @override
+  String get watchChannel => 'Ver el canal';
+
+  @override
+  String get playThisEpisode => 'Reproducir este episodio';
+
+  @override
+  String get playMovie => 'Reproducir la película';
+
+  @override
+  String playNextCode(String code) {
+    return 'Reproducir el siguiente: $code';
+  }
+
+  @override
+  String resumeCode(String code) {
+    return 'Reanudar $code';
+  }
+
+  @override
+  String get resume => 'Reanudar';
+
+  @override
+  String get playFromTheStart => 'Reproducir desde el principio';
+
+  @override
+  String get continueWatching => 'Seguir viendo';
+
+  @override
+  String get anyGenre => 'Todos los géneros';
+
+  @override
+  String get anyDecade => 'Todas las décadas';
+
+  @override
+  String seasonNumber(int number) {
+    return 'Temporada $number';
+  }
+
+  @override
+  String get specials => 'Especiales';
+
+  @override
+  String nextUpOnDemand(String episode) {
+    return 'A continuación: $episode';
+  }
+
+  @override
+  String get nothingOnDemand => 'Todavía no hay nada a la carta.';
+
+  @override
+  String get nothingMatches => 'No hay resultados.';
+
+  @override
+  String get watched => 'Visto';
+
+  @override
+  String get allWatched => 'Todo visto';
+
+  @override
+  String get searchTitles => 'Buscar series y películas';
+
+  @override
+  String get playOnLiveTv => 'Reproducir en TV en directo';
+
+  @override
+  String get onDemandSameQueue =>
+      'Todos los que ven el canal A la carta de este perfil ven la misma cola.';
+
+  @override
+  String queuedOnDemandChannel(int number) {
+    return 'En la cola del canal A la carta, $number.';
+  }
+
+  @override
+  String get pickSomethingOnDemand => 'Elige algo en A la carta';
+
+  @override
+  String get onDemandChannelName => 'A la carta';
+
+  @override
+  String minutesLeft(int minutes) {
+    return 'Quedan $minutes min';
+  }
+
+  @override
+  String onDemandChannelLine(int number) {
+    return 'Canal A la carta: $number';
+  }
+
+  @override
+  String get undoJoiningTheHousehold => 'Deshacer la unión al hogar';
+
+  @override
+  String undoChangesFrom(Object device) {
+    return 'Deshacer los cambios de $device';
+  }
+
+  @override
+  String get householdSync => 'Sincronización del hogar';
+
+  @override
+  String get householdSyncSignInTo =>
+      'Iniciar sesión en Sincronización del hogar';
+
+  @override
+  String get householdSyncIntroTitle => 'Todos los televisores al día';
+
+  @override
+  String get householdSyncIntroWhat =>
+      'Inicia sesión una vez y los perfiles, canales, ajustes y Seguir viendo de este hogar serán los mismos en cada televisor, teléfono y ordenador conectado.';
+
+  @override
+  String householdSyncIntroStored(Object backend) {
+    return 'Se guarda en $backend: tu correo, y la configuración y el estado de reproducción de este hogar.';
+  }
+
+  @override
+  String get householdSyncIntroNever =>
+      'Nunca se guarda ningún vídeo, contraseña ni inicio de sesión de servidor. Cada dispositivo inicia sesión en tus servidores por sí mismo.';
+
+  @override
+  String get householdSyncOptOut =>
+      'Si no inicias sesión, todo se queda en este dispositivo, como ahora.';
+
+  @override
+  String get householdSyncOfficialBackend => 'Backend de Nightingale TV';
+
+  @override
+  String get householdSyncBackend => 'Backend';
+
+  @override
+  String householdSyncBackendIs(Object name) {
+    return 'Backend: $name';
+  }
+
+  @override
+  String get householdSyncUseOwnBackend => 'Usar mi propio backend';
+
+  @override
+  String householdSyncUseBuild(Object name) {
+    return 'Usar $name';
+  }
+
+  @override
+  String get householdSyncNoBackend =>
+      'Esta versión no tiene backend para Sincronización del hogar. Usa tu propio proyecto de Supabase: SELF_HOSTING.md explica cómo crear uno.';
+
+  @override
+  String get householdSyncOwnBackendIntro =>
+      'Escribe la dirección de tu proyecto de Supabase y su clave pública (publishable key).';
+
+  @override
+  String get householdSyncBackendTitle => 'Backend de Sincronización del hogar';
+
+  @override
+  String get householdSyncBackendPageIntro =>
+      'Pega la dirección y la clave pública de tu proyecto de Supabase. Tu televisor las comprueba antes de guardarlas.';
+
+  @override
+  String get householdSyncBackendAddress => 'Dirección del proyecto';
+
+  @override
+  String get householdSyncBackendKey => 'Clave pública (publishable key)';
+
+  @override
+  String get householdSyncBackendSend => 'Enviar al televisor';
+
+  @override
+  String get householdSyncBackendMissing => 'Rellena la dirección y la clave.';
+
+  @override
+  String get householdSyncCheckTv => 'Termina en tu televisor';
+
+  @override
+  String get householdSyncCheckBackend => 'Comprobar y usar';
+
+  @override
+  String get householdSyncChecking => 'Comprobando…';
+
+  @override
+  String get householdSyncSecretKey =>
+      'Usa la clave pública (publishable key), nunca la clave secreta (secret key).';
+
+  @override
+  String get householdSyncNotSetUp =>
+      'Este backend no está preparado para Sincronización del hogar. SELF_HOSTING.md explica cómo.';
+
+  @override
+  String get householdSyncUnreachable =>
+      'No se pudo conectar con un proyecto de Supabase en esta dirección.';
+
+  @override
+  String get householdSyncNeedsUpdate => 'Este backend necesita actualizarse.';
+
+  @override
+  String get householdSyncNeedsUpdateOwn =>
+      'Ejecuta supabase/deploy.sh migrations.';
+
+  @override
+  String get householdSyncChangeBackendTitle => '¿Cambiar de backend?';
+
+  @override
+  String get householdSyncChangeBackendBody =>
+      'Este dispositivo deja de sincronizarse con el backend actual y conserva su configuración. Allí no se borra nada.';
+
+  @override
+  String get householdSyncJoinTitle =>
+      'Este televisor tiene su propia configuración';
+
+  @override
+  String get householdSyncJoinBody =>
+      'Tu cuenta ya tiene un hogar. Elige cuál conserva este televisor. En cualquier caso, Copia de seguridad y restauración puede deshacerlo.';
+
+  @override
+  String get householdSyncJoinAccount => 'Usar el hogar de tu cuenta';
+
+  @override
+  String get householdSyncJoinReplace =>
+      'Reemplazarlo por la configuración de este televisor';
+
+  @override
+  String householdSyncSide(Object profiles, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$profiles · $count canales',
+      one: '$profiles · 1 canal',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinUndoNote =>
+      'Deshacerlo recupera la configuración de este televisor y cierra su sesión en Sincronización del hogar. Después cada perfil vuelve a iniciar sesión en sus servidores.';
+
+  @override
+  String householdSyncSignedInAs(Object email) {
+    return 'Sesión iniciada como $email';
+  }
+
+  @override
+  String householdSyncSynced(Object when) {
+    return 'Sincronizado $when';
+  }
+
+  @override
+  String get householdSyncNotYet => 'Aún no sincronizado';
+
+  @override
+  String householdSyncSending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Enviando $count cambios…',
+      one: 'Enviando 1 cambio…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncCantReach(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count cambios se enviarán cuando vuelva.',
+      one: '1 cambio se enviará cuando vuelva.',
+      zero: 'No hay nada pendiente.',
+    );
+    return 'No se puede conectar con el backend. $_temp0';
+  }
+
+  @override
+  String get householdSyncFullFiles =>
+      'Sincronización del hogar está llena: logotipos y archivos.';
+
+  @override
+  String get householdSyncFullRecords =>
+      'Sincronización del hogar está llena: canales y ajustes.';
+
+  @override
+  String get householdSyncFullDevices =>
+      'Este hogar tiene 10 dispositivos. Quita uno primero en Dispositivos.';
+
+  @override
+  String get householdSyncWaitingUndo =>
+      'Hay cambios de otro dispositivo en espera: no se pudo guardar antes un punto para deshacer.';
+
+  @override
+  String get householdSyncSignedOutRefused =>
+      'Sesión cerrada. Vuelve a iniciar sesión para seguir sincronizando.';
+
+  @override
+  String get householdSyncRemoved =>
+      'Este dispositivo se quitó de Sincronización del hogar. Su configuración se conserva.';
+
+  @override
+  String get householdSyncSyncNow => 'Sincronizar ahora';
+
+  @override
+  String get householdSyncDevices => 'Dispositivos';
+
+  @override
+  String get householdSyncThisDevice => 'Este dispositivo';
+
+  @override
+  String householdSyncLastSynced(Object when) {
+    return 'Última sincronización $when';
+  }
+
+  @override
+  String get householdSyncKindTv => 'Android TV';
+
+  @override
+  String get householdSyncKindPhone => 'Teléfono';
+
+  @override
+  String get householdSyncKindLinux => 'Linux';
+
+  @override
+  String get householdSyncKindServer => 'Servidor Docker';
+
+  @override
+  String householdSyncRemoveTitle(Object name) {
+    return '¿Quitar $name?';
+  }
+
+  @override
+  String get householdSyncRemoveBody =>
+      'Dejará de sincronizarse la próxima vez que se conecte y conservará su configuración.';
+
+  @override
+  String get householdSyncSignOutTitle =>
+      '¿Cerrar sesión en Sincronización del hogar?';
+
+  @override
+  String get householdSyncSignOutBody =>
+      'Este dispositivo deja de sincronizarse y conserva su configuración. Los demás dispositivos del hogar siguen sincronizándose.';
+
+  @override
+  String householdSyncSignOutWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count cambios hechos aquí no se han enviado y se perderán.',
+      one: '1 cambio hecho aquí no se ha enviado y se perderá.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncDelete => 'Borrar los datos del hogar';
+
+  @override
+  String get householdSyncDeleteTitle => '¿Borrar los datos del hogar?';
+
+  @override
+  String get householdSyncDeleteBody =>
+      'Se borrarán del backend los perfiles, canales, ajustes, estado de reproducción, logotipos y dispositivos del hogar. Cada dispositivo cierra sesión en Sincronización del hogar y conserva su propia configuración.';
+
+  @override
+  String get householdSyncDeleted =>
+      'Datos del hogar borrados. Cada dispositivo conserva su propia configuración.';
+
+  @override
+  String get householdSyncJustNow => 'ahora mismo';
+
+  @override
+  String householdSyncMinutesAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'hace $count minutos',
+      one: 'hace 1 minuto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String householdSyncHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'hace $count horas',
+      one: 'hace 1 hora',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get householdSyncJoinReplaceServer =>
+      'Reemplazarlo por la configuración de este servidor';
+
+  @override
+  String get householdSyncServerIntro =>
+      'Mantén los perfiles, canales y ajustes de este servidor al día con los televisores del hogar. Las cuentas del servidor y sus perfiles se quedan en el servidor.';
 }

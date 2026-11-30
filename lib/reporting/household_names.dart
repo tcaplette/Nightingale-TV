@@ -9,7 +9,8 @@ import 'error_reports.dart';
 /// Keeps the names error reports leave out current (error-reporting D4):
 /// profile names, each loaded profile's server names, server hosts and
 /// usernames, its YouTube channels' and videos' titles, and this device's
-/// name.
+/// name. Names of a sign-in under way are added for the rest of the run
+/// ([addSessionNames]).
 class HouseholdNames {
   HouseholdNames(this.household) {
     household.addListener(_householdChanged);
@@ -19,6 +20,34 @@ class HouseholdNames {
   final Household household;
   final _watched = <AppState>{};
   Set<String> _last = const {};
+
+  /// The household's names last sent, and the run's sign-in names: what
+  /// reports leave out is both.
+  static Set<String> _household = const {};
+  static final _session = <String>{};
+
+  /// Names of sign-ins made during this run (an SMB host, share, user name
+  /// and domain), kept until the app closes: a later report can quote an
+  /// earlier failure (smb-legacy-hosts D5).
+  static Set<String> get sessionNames => Set.unmodifiable(_session);
+
+  /// Adds [names] to [sessionNames], and to what reports leave out at once.
+  static void addSessionNames(Iterable<String?> names) {
+    var added = false;
+    for (final n in names) {
+      final name = n?.trim() ?? '';
+      if (name.isNotEmpty) added = _session.add(name) || added;
+    }
+    if (added) _send();
+  }
+
+  static void _send() => ErrorReports.setNames({..._household, ..._session});
+
+  @visibleForTesting
+  static void debugReset() {
+    _household = const {};
+    _session.clear();
+  }
 
   /// The household's names right now.
   @visibleForTesting
@@ -64,7 +93,8 @@ class HouseholdNames {
     final names = of(household);
     if (setEquals(names, _last)) return;
     _last = names;
-    ErrorReports.setNames(names);
+    _household = names;
+    _send();
   }
 
   void dispose() {

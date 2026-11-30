@@ -110,7 +110,7 @@ class OverlayStyle {
   /// pixel font doesn't.
   TextStyle _vcrText(double size, Color? color) => TextStyle(
         fontFamily: vcrFont,
-        fontFamilyFallback: const ['Barlow', ...cjkFontFallback],
+        fontFamilyFallback: const ['Barlow', ...bundledFontFallback],
         fontSize: size * 1.15,
         height: 1.05,
         color: color ?? text,
@@ -122,12 +122,12 @@ class OverlayStyle {
         OverlayThemeName.standard => BoxDecoration(
             color: _g.panel.withValues(alpha: 0.94),
             borderRadius: BorderRadius.circular(_g.radius * 2),
-            border: Border(left: BorderSide(color: accent, width: 8)),
+            border: BorderDirectional(start: BorderSide(color: accent, width: 8)),
           ),
         OverlayThemeName.vcr => const BoxDecoration(),
         OverlayThemeName.cableBox => BoxDecoration(
             color: _cableBlue,
-            border: Border(left: BorderSide(color: accent, width: 8)),
+            border: BorderDirectional(start: BorderSide(color: accent, width: 8)),
           ),
         OverlayThemeName.stationIdent => BoxDecoration(
             gradient: const LinearGradient(colors: [_identDeep, _identHot]),
@@ -173,8 +173,8 @@ class OverlayStyle {
         OverlayThemeName.cableBox => const BoxDecoration(color: _cableBlue),
         OverlayThemeName.stationIdent => const BoxDecoration(
             gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+              begin: Alignment.topLeft,  // physical: decorative gradient, artwork
+              end: Alignment.bottomRight,  // physical: decorative gradient, artwork
               colors: [_identDeep, _identHot],
             ),
           ),

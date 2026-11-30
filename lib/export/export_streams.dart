@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../app_state.dart';
 import '../channels/channel.dart';
+import '../channels/schedule.dart';
 import '../commercials/analysis/stream_proxy.dart';
 import 'broadcast_art.dart';
 import 'card_chunks.dart';
@@ -14,6 +15,9 @@ import 'channel_stream.dart';
 import 'encode_args.dart';
 import 'export_settings.dart';
 import 'lineup_server.dart';
+import 'ts_splicer.dart';
+import '../l10n/tr.dart';
+import '../ondemand/on_demand_queue.dart';
 
 /// Everything a stream needs that the export service decides.
 class StreamPolicy {
@@ -111,7 +115,8 @@ class ExportStreams implements ChannelStreamer {
   /// Told when a stream starts or stops (for the playback diagnostics log).
   void Function(String event)? onEvent;
 
-  /// Running streams: profile id and channel.
+  /// Running streams: profile id and channel. A web player viewer's stream
+  /// of its own (behind live) is one of them.
   List<({String profileId, Channel channel, int viewers})> get running => [
         for (final e in _sessions.entries) (profileId: e.key.$1, channel: e.value.channel, viewers: e.value.clients.length),
       ];
@@ -146,33 +151,20 @@ class ExportStreams implements ChannelStreamer {
       await response.close();
       return;
     }
-    var session = _sessions[key];
-    if (session == null) {
-      if (_sessions.length >= policy.limit()) {
-        // A stream lingering with nobody watching gives way, so changing
-        // channels on a one-tuner setup works at once.
-        final idle = _sessions.values.where((s) => s.clients.isEmpty).firstOrNull;
-        if (idle != null) await idle.stop();
-      }
-      if (_sessions.length >= policy.limit()) {
-        response
-          ..statusCode = HttpStatus.serviceUnavailable
-          ..headers.set('X-HDHomeRun-Error', '805 All Tuners In Use');
-        await response.close();
-        return;
-      }
-      session = _Session(this, key, channel);
-      _sessions[key] = session;
-      _changed();
-      try {
-        await session.open(app, server.profileId);
-      } on Object catch (e) {
-        debugPrint('Live TV export: couldn\'t start channel ${channel.number}: $e');
-        await session.stop();
-        response.statusCode = HttpStatus.serviceUnavailable;
-        await response.close();
-        return;
-      }
+    final _Session session;
+    try {
+      session = await _sessionFor(key, app, server.profileId, channel) ??
+          (throw const StreamsFullException());
+    } on StreamsFullException {
+      response
+        ..statusCode = HttpStatus.serviceUnavailable
+        ..headers.set('X-HDHomeRun-Error', '805 All Tuners In Use');
+      await response.close();
+      return;
+    } on Object {
+      response.statusCode = HttpStatus.serviceUnavailable;
+      await response.close();
+      return;
     }
     response.headers.contentType = ContentType('video', 'mp2t');
     response.headers.set('Cache-Control', 'no-store');
@@ -185,6 +177,60 @@ class ExportStreams implements ChannelStreamer {
     final socket = await response.detachSocket();
     await session.attach(socket, socket);
   }
+
+  /// The running stream of [key], or one started for it: null when every
+  /// stream is in use. Throws when it couldn't start. [behind]: a stream of
+  /// one web viewer's own, that far behind the schedule.
+  Future<_Session?> _sessionFor((String, String) key, AppState app, String profileId, Channel channel,
+      {Duration behind = Duration.zero, ProgramSchedule? schedule}) async {
+    // One still stopping (its ffmpeg exiting) is never joined: it would send
+    // nothing. It's waited out, and a new one starts.
+    if (_sessions[key] case final s? when s._stopped) await s.stop();
+    if (_sessions[key] case final running? when !running._stopped) return running;
+    if (_sessions.length >= policy.limit()) {
+      // A stream lingering with nobody watching gives way, so changing
+      // channels on a one-tuner setup works at once.
+      final idle = _sessions.values.where((s) => s.clients.isEmpty).firstOrNull;
+      if (idle != null) await idle.stop();
+    }
+    if (_sessions.length >= policy.limit()) return null;
+    final session = _Session(this, key, channel, behind: behind, fixed: schedule);
+    _sessions[key] = session;
+    _changed();
+    try {
+      await session.open(app, profileId);
+    } on Object catch (e) {
+      debugPrint('Live TV export: couldn\'t start channel ${channel.number}: $e');
+      await session.stop();
+      rethrow;
+    }
+    return session;
+  }
+
+  /// A web player viewer's way into channel [channel] of [profileId]
+  /// (web-player): the channel's shared stream, joined like any client, or
+  /// with [behind] a stream of [viewer]'s own that replays the schedule
+  /// that much later. Either counts against the stream limit; a full limit
+  /// throws [StreamsFullException]. A stream of one's own stops as soon as
+  /// its client leaves.
+  /// With [schedule], a stream of [viewer]'s own plays it (an on-demand
+  /// viewing in the browser, on-demand D8).
+  Future<StreamFeed> feed(AppState app, String profileId, Channel channel,
+      {Duration behind = Duration.zero, String? viewer, ProgramSchedule? schedule}) async {
+    final own = behind > Duration.zero || schedule != null;
+    assert(!own || viewer != null, 'a stream of its own needs a viewer');
+    final key = own ? (profileId, '${channel.id}$_ownMark$viewer') : (profileId, channel.id);
+    if (own) await _sessions[key]?.stop();
+    final session = await _sessionFor(key, app, profileId, channel, behind: own ? behind : Duration.zero, schedule: schedule) ??
+        (throw const StreamsFullException());
+    // The viewer's remux attaches a moment from now: a stream lingering with
+    // nobody watching waits for it afresh, rather than stopping under it.
+    session._holdForClient();
+    return _SessionFeed(session);
+  }
+
+  /// Separates a channel's id from a viewer's in an own stream's key.
+  static const _ownMark = '\u0000';
 
   /// Ends [profileId]'s streams (its export was turned off), or all.
   Future<void> stopAll({String? profileId}) async {
@@ -209,8 +255,14 @@ class ExportStreams implements ChannelStreamer {
   /// same limit (smb-conversion).
   int get activeCount => _sessions.length;
 
-  /// Ends the stream of a channel that's no longer in the lineup.
-  Future<void> stopChannel(String profileId, String channelId) async => _sessions[(profileId, channelId)]?.stop();
+  /// Ends the streams of a channel that's no longer in the lineup (web
+  /// viewers' own streams of it too).
+  Future<void> stopChannel(String profileId, String channelId) async {
+    await Future.wait([
+      for (final s in [..._sessions.values])
+        if (s.key.$1 == profileId && s.channel.id == channelId) s.stop(),
+    ]);
+  }
 
   void _ended(_Session s) {
     if (identical(_sessions[s.key], s)) _sessions.remove(s.key);
@@ -221,6 +273,10 @@ class ExportStreams implements ChannelStreamer {
     streaming.value = _sessions.isNotEmpty;
     onChange?.call();
   }
+
+  /// How long a new stream of [profileId] takes to show its first program
+  /// (a seek behind live waits this long).
+  Duration expectedStartup(String profileId) => _expectedStartup(profileId);
 
   Duration _expectedStartup(String profileId) {
     final list = _startups[profileId];
@@ -254,6 +310,51 @@ class ExportStreams implements ChannelStreamer {
 
 enum _Admission { start, join, full }
 
+/// Every stream is in use (the stream limit).
+class StreamsFullException implements Exception {
+  const StreamsFullException();
+  @override
+  String toString() => 'All streams are in use';
+}
+
+/// A running channel stream, as a client that isn't a tuner socket (the
+/// HLS packager) sees it.
+abstract interface class StreamFeed {
+  /// How far behind the schedule it plays: zero for the channel's shared
+  /// stream.
+  Duration get behind;
+
+  /// Whether it's a web viewer's stream of its own.
+  bool get own;
+
+  /// Whether the stream still runs.
+  bool get running;
+
+  /// Streams to [sink] (from the tables and the last keyframe) until [sink]
+  /// closes or the stream ends; [incoming] ending also ends it.
+  Future<void> attach(IOSink sink, {Stream<List<int>>? incoming});
+
+  /// The schedule time the video frame with [pts] shows: what the TV would
+  /// show at that time (the clock, less [behind]).
+  DateTime? scheduleTimeOf(int pts);
+}
+
+class _SessionFeed implements StreamFeed {
+  _SessionFeed(this._session);
+  final _Session _session;
+
+  @override
+  Duration get behind => _session.behind;
+  @override
+  bool get own => _session.own;
+  @override
+  bool get running => !_session._stopped;
+  @override
+  Future<void> attach(IOSink sink, {Stream<List<int>>? incoming}) => _session.attach(sink, incoming);
+  @override
+  DateTime? scheduleTimeOf(int pts) => _session.scheduleTimeOf(pts);
+}
+
 class _Proxy {
   _Proxy(this.app, this.proxy);
   final AppState app;
@@ -280,14 +381,31 @@ class _Proxy {
 
 /// One running stream and the clients watching it.
 class _Session {
-  _Session(this.owner, this.key, this.channel);
+  _Session(this.owner, this.key, this.channel, {this.behind = Duration.zero, this.fixed});
+
+  /// What it plays instead of the channel's schedule (on demand); always a
+  /// viewer's own.
+  final ProgramSchedule? fixed;
+
+  bool get own => behind > Duration.zero || fixed != null;
 
   final ExportStreams owner;
   final (String, String) key;
   final Channel channel;
+
+  /// A web viewer's stream of its own plays the schedule this much later;
+  /// zero for a channel's shared stream.
+  final Duration behind;
   ChannelStream? stream;
+
+  /// The On Demand channel's profile, whose queue position it keeps.
+  AppState? _app;
   final clients = <ViewerQueue>[];
   Timer? _linger;
+
+  /// When the last client left (a lingering stream): the On Demand queue
+  /// keeps the place it was left at, not where the stream got to unseen.
+  DateTime? _leftAt;
   bool _stopped = false;
   late int _maxQueued;
 
@@ -300,23 +418,48 @@ class _Session {
   final _sinceKeyframe = BytesBuilder(copy: false);
   static const _maxSinceKeyframe = 8 << 20;
 
+  /// The first video PTS out of the muxer: stream time 0.
+  int? _ptsZero;
+  static const _wrap = 1 << 33;
+
+  /// The schedule time of the frame with [pts], from where the stream
+  /// started on the schedule.
+  DateTime? scheduleTimeOf(int pts) {
+    final zero = _ptsZero;
+    final s = stream;
+    if (zero == null || s == null) return null;
+    final ticks = ((pts - zero) % _wrap + _wrap) % _wrap;
+    return s.anchor.add(Duration(microseconds: ticks * 100 ~/ 9));
+  }
+
   Future<void> open(AppState app, String profileId) async {
     final policy = owner.policy;
     final quality = policy.quality();
     final encoder = await policy.encoder();
     _maxQueued = quality.mbps * 1000000 ~/ 8 * ExportStreams.maxBehind.inSeconds * 3 ~/ 2;
     final proxy = await owner._proxyOf(profileId, app);
+    // The On Demand channel plays its queue from where it was left
+    // (on-demand D9); its position is kept when it stops.
+    final onDemand = channel.id == OnDemandQueue.channelId;
+    final fixed = this.fixed;
+    if (onDemand) {
+      _app = app;
+      // The queued place plays once the picture comes, after the tuning
+      // card (as a seek in the browser does): none of it is skipped.
+      app.startOnDemandExport(owner.clock().add(owner._expectedStartup(profileId)));
+    }
     final ctx = StreamContext(
       channel: channel,
-      schedule: () => app.channels.any((c) => c.id == channel.id) ? app.scheduleFor(channel) : null,
-      inLineup: () => app.channels.any((c) => c.id == channel.id),
+      schedule: () => fixed ?? (onDemand || app.channels.any((c) => c.id == channel.id) ? app.scheduleFor(channel) : null),
+      inLineup: () => fixed != null || onDemand || app.channels.any((c) => c.id == channel.id),
+      offAirMessage: onDemand ? () => tr.pickSomethingOnDemand : null,
       card: (c) => owner.chunks.chunkFor(c, app, quality, streamEncoder()),
       openSource: proxy.open,
       closeSource: proxy.close,
       quality: quality,
       encoder: encoder,
       start: owner.start,
-      clock: owner.clock,
+      clock: behind > Duration.zero ? () => owner.clock().subtract(behind) : owner.clock,
       expectedStartup: () => owner._expectedStartup(profileId),
       recordStartup: (d) => owner._recordStartup(profileId, d),
       isSilent: owner._silent.contains,
@@ -331,12 +474,15 @@ class _Session {
         return card.path;
       },
       log: (line) => owner.onEvent?.call('channel ${channel.number}: $line'),
+      // A web viewer's own stream plays on behind; the shared one keeps time.
+      followsClock: behind == Duration.zero && fixed == null,
     );
     final s = stream = ChannelStream(ctx);
     await s.start();
     s.output.listen(_onData, onDone: stop, onError: (Object _) => stop());
     unawaited(s.done.then((_) => stop()));
-    final started = 'channel ${channel.number} started (${encoder.codec}, ${quality.label})';
+    final started = 'channel ${channel.number} started (${encoder.codec}, ${quality.label})'
+        '${behind > Duration.zero ? ', ${behind.inSeconds} s behind for a web viewer' : ''}';
     debugPrint('Live TV export: $started.');
     owner.onEvent?.call(started);
   }
@@ -344,9 +490,11 @@ class _Session {
   VideoEncoder streamEncoder() => stream?.ctx.encoder ?? VideoEncoder.x264;
 
   /// Streams to a viewer until they hang up ([incoming] ends).
-  Future<void> attach(IOSink sink, Stream<List<int>> incoming) async {
+  Future<void> attach(IOSink sink, Stream<List<int>>? incoming) async {
+    if (_stopped) return;
     _linger?.cancel();
     _linger = null;
+    _leftAt = null;
     final client = ViewerQueue(sink, _maxQueued, incoming: incoming);
     clients.add(client);
     owner._changed();
@@ -361,8 +509,19 @@ class _Session {
     _maybeLinger();
   }
 
+  /// A client is on its way: a lingering stream starts its wait again.
+  void _holdForClient() {
+    if (clients.isEmpty && !_stopped && _linger != null) _maybeLinger();
+  }
+
   void _maybeLinger() {
     if (clients.isNotEmpty || _stopped) return;
+    // A web viewer's own stream has nobody else to wait for.
+    if (own) {
+      unawaited(stop());
+      return;
+    }
+    _leftAt ??= owner.clock();
     _linger?.cancel();
     _linger = Timer(ExportStreams.linger, () {
       if (clients.isEmpty) unawaited(stop());
@@ -400,6 +559,7 @@ class _Session {
       _pmt = Uint8List.fromList(p);
       _videoPid ??= _videoPidIn(p, payload);
     }
+    if (_ptsZero == null && pid == _videoPid && start) _ptsZero = TsSplicer.videoPtsAt(p, 0);
     final keyframe = pid == _videoPid && start && afc & 2 != 0 && p[4] > 0 && p[5] & 0x40 != 0;
     if (keyframe || _sinceKeyframe.length > _maxSinceKeyframe) _sinceKeyframe.clear();
     if (_videoPid != null && (keyframe || _sinceKeyframe.length > 0)) _sinceKeyframe.add(p);
@@ -420,18 +580,22 @@ class _Session {
     return null;
   }
 
-  Future<void> stop() async {
-    if (_stopped) return;
-    _stopped = true;
-    _linger?.cancel();
-    for (final c in [...clients]) {
-      c.end();
-    }
-    await stream?.stop();
-    debugPrint('Live TV export: channel ${channel.number} stopped.');
-    owner.onEvent?.call('channel ${channel.number} stopped');
-    owner._ended(this);
-  }
+  /// Ends the stream; a second call waits for the first to finish (its
+  /// processes can take up to 2 s to go).
+  Future<void> stop() => _stopping ??= () async {
+        final left = clients.isEmpty ? _leftAt : null;
+        _stopped = true;
+        _linger?.cancel();
+        for (final c in [...clients]) {
+          c.end();
+        }
+        await stream?.stop();
+        await _app?.stopOnDemandExport(left ?? owner.clock());
+        debugPrint('Live TV export: channel ${channel.number} stopped.');
+        owner.onEvent?.call('channel ${channel.number} stopped');
+        owner._ended(this);
+      }();
+  Future<void>? _stopping;
 }
 
 /// One viewer's connection, with its own queue so a slow one can't hold up

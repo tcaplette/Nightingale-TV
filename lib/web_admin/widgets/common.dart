@@ -7,6 +7,7 @@ import '../browser.dart';
 import '../session.dart';
 import '../../l10n/tr.dart';
 import '../../ui/format.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// A `#rrggbb` colour from the API (guide-server-colors), or null.
 Color? hexColor(Object? hex) => hex is String && hex.length == 7 ? Color(0xFF000000 | int.parse(hex.substring(1), radix: 16)) : null;
@@ -30,7 +31,7 @@ class PageBody extends StatelessWidget {
     // Everything built, not a lazy list: Tab only reaches built widgets, and
     // a form's Save must be reachable from the keyboard.
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(narrow ? 16 : 24, 16, narrow ? 16 : 24, 48),
+      padding: EdgeInsetsDirectional.fromSTEB(narrow ? 16 : 24, 16, narrow ? 16 : 24, 48),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(
           spacing: 12,
@@ -219,6 +220,8 @@ Future<String?> askPin(BuildContext context, {required String title, String? mes
           if (message != null) Text(message),
           const SizedBox(height: 12),
           TextField(
+            // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+            textDirection: TextDirection.ltr,
             controller: controller,
             autofocus: true,
             obscureText: true,
@@ -300,8 +303,8 @@ class ProfileSwitcher extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               ProfileDot(profile: p),
               const SizedBox(width: 8),
-              Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis)),
-              if (p.locked) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.lock_outline, size: 16)),
+              Flexible(child: ServerText(p.name, overflow: TextOverflow.ellipsis)),
+              if (p.locked) const Padding(padding: EdgeInsetsDirectional.only(start: 6), child: Icon(Icons.lock_outline, size: 16)),
             ]),
           ),
       ],

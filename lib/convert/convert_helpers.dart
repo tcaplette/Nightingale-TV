@@ -112,11 +112,17 @@ class ConvertHelpers extends ChangeNotifier {
       if (text.contains(helperService) && location != null) found[location] = Uri.parse(location);
     });
     final search = utf8.encode('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: $helperService\r\n\r\n');
-    for (var i = 0; i < 2; i++) {
-      s.send(search, InternetAddress('239.255.255.250'), 1900);
-      await Future<void>.delayed(wait ~/ 2);
+    try {
+      for (var i = 0; i < 2; i++) {
+        s.send(search, InternetAddress('239.255.255.250'), 1900);
+        await Future<void>.delayed(wait ~/ 2);
+      }
+    } on Object catch (e) {
+      // No network to search (offline): nothing found; typed addresses still work.
+      debugPrint('Convert for other TVs: search failed ($e)');
+    } finally {
+      s.close();
     }
-    s.close();
     return [
       for (final url in found.values) ?await about(url),
     ];

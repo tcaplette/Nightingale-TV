@@ -56,6 +56,23 @@ store_bundletool() {
   java -jar "$jar" "$@"
 }
 
+# apksigner and bundletool run on Java. Without `java` on PATH, use the JDK
+# Gradle builds with: JAVA_HOME, or Android Studio's own. Called before the
+# build, so a missing JDK stops it at once instead of after every APK is built.
+store_need_java() {
+  command -v java >/dev/null && return
+  local jdk
+  for jdk in "${JAVA_HOME:-}" /snap/android-studio/current/jbr "$HOME/android-studio/jbr" \
+      /opt/android-studio/jbr /usr/local/android-studio/jbr; do
+    if [[ -n "$jdk" && -x "$jdk/bin/java" ]]; then
+      export JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH"
+      return
+    fi
+  done
+  echo "java not found: install a JDK or Android Studio, or set JAVA_HOME (apksigner and bundletool need it)." >&2
+  exit 1
+}
+
 # The Play bundle carries Play Billing, the official id and the pubspec's
 # version code.
 store_check_bundle() {

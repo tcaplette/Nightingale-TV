@@ -4,6 +4,7 @@ import '../api_client.dart';
 import '../app.dart';
 import '../widgets/common.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// Users (admin): add, change role and profiles, turn off, set a password,
 /// remove. Accounts a restore added show "Needs a password".
@@ -39,16 +40,17 @@ class UsersPage extends StatelessWidget {
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
-                    title: Text('${u['name']}${u['id'] == me ? ' (you)' : ''}'),
+                    // The name in its own direction; with "(you)", in the interface's.
+                    title: u['id'] == me ? Text(tr.nameYou('${u['name']}')) : ServerText('${u['name']}'),
                     subtitle: Text([
                       u['role'] == 'admin' ? tr.admin : tr.user,
                       if (u['role'] != 'admin')
                         (u['profiles'] as List).isEmpty
                             ? tr.noProfiles
-                            : (u['profiles'] as List).map((id) => names[id] ?? id).join(tr.listSeparator),
+                            : joinList((u['profiles'] as List).map((id) => names[id] ?? id)),
                       if (u['disabled'] == true) tr.turnedOff,
                       if (u['needsPassword'] == true) tr.needsAPassword2,
-                    ].join(' · ')),
+                    ].joinShown(' · ')),
                     trailing: const Icon(Icons.edit_outlined),
                     onTap: () async {
                       final ok = await showDialog<bool>(
@@ -130,6 +132,8 @@ class _UserDialogState extends State<_UserDialog> {
           TextField(controller: _name, autofocus: user == null, decoration: InputDecoration(labelText: tr.userName)),
           const SizedBox(height: 12),
           TextField(
+            // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+            textDirection: TextDirection.ltr,
             controller: _password,
             obscureText: true,
             decoration: InputDecoration(
@@ -158,7 +162,7 @@ class _UserDialogState extends State<_UserDialog> {
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _profiles.contains(p['id']),
-                title: Text(p['name'] as String),
+                title: ServerText(p['name'] as String),
                 onChanged: (on) => setState(() => on == true ? _profiles.add(p['id'] as String) : _profiles.remove(p['id'])),
               ),
           ],
@@ -237,6 +241,8 @@ class _PasswordPageState extends State<PasswordPage> {
           AutofillGroup(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               TextField(
+                // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+                textDirection: TextDirection.ltr,
                 controller: _current,
                 obscureText: true,
                 autofillHints: const [AutofillHints.password],
@@ -245,6 +251,8 @@ class _PasswordPageState extends State<PasswordPage> {
               ),
               const SizedBox(height: 12),
               TextField(
+                // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+                textDirection: TextDirection.ltr,
                 controller: _password,
                 obscureText: true,
                 autofillHints: const [AutofillHints.newPassword],
@@ -253,6 +261,8 @@ class _PasswordPageState extends State<PasswordPage> {
               ),
               const SizedBox(height: 12),
               TextField(
+                // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+                textDirection: TextDirection.ltr,
                 controller: _again,
                 obscureText: true,
                 autofillHints: const [AutofillHints.newPassword],
@@ -262,7 +272,7 @@ class _PasswordPageState extends State<PasswordPage> {
               ErrorText(_error),
               const SizedBox(height: 12),
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: FilledButton(onPressed: _busy ? null : _save, child: Text(tr.changePassword)),
               ),
             ]),

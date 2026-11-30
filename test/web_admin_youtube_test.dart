@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:nightingale_tv/ui/widgets/server_text.dart';
 import 'package:nightingale_tv/web_admin/api_client.dart';
 import 'package:nightingale_tv/web_admin/app.dart';
 import 'package:nightingale_tv/web_admin/youtube_frame.dart';
@@ -70,7 +71,7 @@ void main() {
         api.approve();
         await tester.pumpAndSettle();
         expect(find.text('YouTube channels'), findsOneWidget);
-        final titles = [for (final t in tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile))) (t.title! as Text).data];
+        final titles = [for (final t in tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile))) (t.title! as ServerText).data];
         expect(titles, ['Apples', 'Bananas', 'Cherries']);
         await tester.enterText(find.byKey(const ValueKey('subscription-search')), 'an');
         await tester.pump();
@@ -216,10 +217,10 @@ void main() {
       expect(find.byKey(const ValueKey('note-dailyLimit')), findsOneWidget);
     });
 
-    testWidgets('no YouTube channels: says where to add them', (tester) async {
+    testWidgets('no channels: says so', (tester) async {
       api.noChannels = true;
       await start(tester, '/profiles/p1/watch');
-      expect(find.text('This profile has no YouTube channels. Add YouTube in Servers.'), findsOneWidget);
+      expect(find.text('No channels yet.'), findsOneWidget);
     });
 
     testWidgets("playing: YouTube's player at the offset, the next on ended, paused when hidden, Esc back", (tester) async {
@@ -413,7 +414,7 @@ class _Api {
         return json({'state': 'done', 'serverKey': 's2'});
       case 'DELETE profiles/p1/servers/s2':
         return json({'servers': [], 'order': []});
-      case 'GET profiles/p1/youtube/channels':
+      case 'GET profiles/p1/watch/channels':
         return json({
           'channels': noChannels
               ? []
@@ -422,11 +423,15 @@ class _Api {
                     'id': 'yt1',
                     'number': 501,
                     'name': 'Apples',
-                    'serverKey': 's2',
+                    'kind': 'youtube',
+                    'icon': {'kind': 'badge', 'value': 'AP'},
                     'now': {'title': 'Apple pie'},
                     'next': {'title': 'Apple tart'},
                   }
                 ],
+          'tabs': [
+            {'id': 'all', 'name': 'All', 'channels': noChannels ? [] : ['yt1']},
+          ],
           'notes': [
             if (dailyLimit) {'serverKey': 's2', 'kind': 'dailyLimit', 'text': "YouTube's daily limit is reached.", 'until': '2026-11-25T08:00:00Z'},
           ],

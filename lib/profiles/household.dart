@@ -1,3 +1,4 @@
+import '../household_sync/household_sync.dart';
 import '../sharing/share_service.dart';
 import 'dart:async';
 import 'dart:io';
@@ -66,6 +67,10 @@ class Household extends ChangeNotifier {
 
   /// Sharing, in builds that have it (share-accounts); null otherwise.
   ShareService? sharing;
+
+  /// Household sync (household-sync), when the app runs it (not in most
+  /// tests).
+  HouseholdSync? householdSync;
 
   /// Live TV export, when the app runs it (not in most tests).
   ExportService? export;
@@ -243,6 +248,10 @@ class Household extends ChangeNotifier {
       }
       _profiles = [first];
       await _save();
+    } else if (_profiles.length == 1 && !_profiles.single.hasPin && await hasNoSetup()) {
+      // Left on the sign-in screen and started again: still a new install,
+      // so Restore from a backup and Sign in to Household sync stay offered.
+      firstRun = true;
     }
     _started = true;
     final only = _profiles.length == 1 ? _profiles.single : null;
@@ -516,6 +525,15 @@ class Household extends ChangeNotifier {
     final problem = problemDeleting(p);
     if (problem != null) throw StateError(problem);
     await backups?.saveUndoPoint(BackupReason.beforeDelete, subject: p.name);
+    await _forget(p);
+    _profiles = _profiles.where((x) => x.id != p.id).toList();
+    await _save();
+    notifyListeners();
+  }
+
+  /// Closes [p]'s states, signs this device out of its servers and deletes
+  /// its folder: a profile deleted here, or on another synced device.
+  Future<void> _forget(Profile p) async {
     _exported = {..._exported}..remove(p.id);
     await _offScreen.remove(p.id)?.close();
     await _setup.remove(p.id)?.close();
@@ -539,10 +557,57 @@ class Household extends ChangeNotifier {
       }
     }
     if (await storage.root.exists()) await storage.root.delete(recursive: true);
-    _profiles = _profiles.where((x) => x.id != p.id).toList();
-    await _save();
+  }
+
+  // ---- Household sync (household-sync design D8) ------------------------------
+
+  /// Household sync wrote `profiles.json`: the household's profiles change
+  /// in place, without a restart. Profiles deleted elsewhere ([deleted]) are
+  /// forgotten here as a local delete does it (the undo point was saved
+  /// before the change was applied); the one on screen goes back to "Who's
+  /// watching?". A profile whose rating limit changed rescans its library.
+  Future<void> applySyncedProfiles({Set<String> deleted = const {}}) async {
+    final json = await root.readJson(_profilesFile);
+    final incoming = [
+      if (json is List)
+        for (final p in json.whereType<Map<String, Object?>>()) Profile.fromJson(p),
+    ];
+    for (final id in deleted) {
+      final p = profileById(id);
+      if (p == null) continue;
+      if (_current?.id == id) {
+        final app = _app;
+        _app = null;
+        _current = null;
+        notifyListeners();
+        await app?.close();
+      }
+      await _forget(p);
+    }
+    for (final p in incoming) {
+      final old = profileById(p.id);
+      if (old != null && old.maxRatingRank != p.maxRatingRank) p.needsRescan = true;
+    }
+    _profiles = incoming;
+    final current = _current;
+    if (current != null) {
+      final updated = profileById(current.id);
+      if (updated != null && updated.maxRatingRank != current.maxRatingRank) {
+        await select(updated);
+      } else if (updated != null) {
+        _current = updated;
+      }
+    }
     notifyListeners();
   }
+
+  /// [pid]'s open states: on screen, kept for Live TV export, or being set
+  /// up in server mode. Household sync reloads them in place.
+  List<AppState> openStatesOf(String pid) => [
+        if (_current?.id == pid) ?_app,
+        ?_offScreen[pid],
+        ?_setup[pid],
+      ];
 
   /// A grown-up profile whose PIN is [pin], for unlocking parental controls.
   Profile? grownUpWithPin(String pin) =>

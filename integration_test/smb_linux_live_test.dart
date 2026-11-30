@@ -8,6 +8,13 @@
 // phone's), then a second share and Jellyfin added. Programs are brought on
 // the air by moving their channel's anchor, never waited for. The share
 // container is stopped and started again for the failover check.
+//
+// The router-like host (port 1448, smb-legacy-hosts) needs SMB_PASSWORD
+// only: its Media share, hidden from guests, is added through the real
+// screens after the guest try, scans and plays, and its row says SMB1; its
+// guest-read share list gets Sign in, which then lists Media.
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -25,17 +32,201 @@ import 'package:nightingale_tv/channels/schedule.dart';
 import 'package:nightingale_tv/main.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/profiles/household.dart';
+import 'package:nightingale_tv/reporting/error_reports.dart';
+import 'package:nightingale_tv/reporting/household_names.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/server_clients.dart';
 import 'package:nightingale_tv/server/server_set.dart';
 import 'package:nightingale_tv/server/sign_in_flow.dart';
 import 'package:nightingale_tv/server/smb/smb_library.dart';
+import 'package:nightingale_tv/server/smb/smb_server.dart';
+import 'package:nightingale_tv/ui/servers_screen.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
+import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 final _env = Platform.environment;
 
+/// Reports kept here instead of sent.
+class _Sent implements Transport {
+  final envelopes = <SentryEnvelope>[];
+
+  @override
+  Future<SentryId?> send(SentryEnvelope envelope) async {
+    envelopes.add(envelope);
+    return envelope.header.eventId;
+  }
+
+  Future<List<Map<String, Object?>>> events() async => [
+        for (final e in envelopes)
+          for (final item in e.items)
+            if (item.header.type == 'event') jsonDecode(utf8.decode(await item.dataFactory())) as Map<String, Object?>,
+      ];
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('a router that hides its share from guests, on Linux', (tester) async {
+    final password = _env['SMB_PASSWORD'];
+    if (password == null) {
+      markTestSkipped('Set SMB_PASSWORD, with the Samba shares up.');
+      return;
+    }
+    MediaKit.ensureInitialized();
+    final dir = await Directory.systemTemp.createTemp('nightingale_tv_router');
+    final household = Household(await AppStorage.at(dir));
+
+    Future<void> wait(Duration d) async {
+      final end = DateTime.now().add(d);
+      do {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump();
+      } while (DateTime.now().isBefore(end));
+    }
+
+    Future<void> until(bool Function() done, String what, {Duration limit = const Duration(seconds: 30)}) async {
+      final end = DateTime.now().add(limit);
+      while (!done()) {
+        if (DateTime.now().isAfter(end)) fail('Timed out waiting for $what');
+        await wait(const Duration(milliseconds: 200));
+      }
+    }
+
+    Future<T> io<T>(Future<T> Function() f) async => (await tester.runAsync(f)) as T;
+    Finder key(String k) => find.byKey(ValueKey(k));
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f.first);
+      await tester.pump();
+      await tester.tap(f.first);
+      await wait(const Duration(milliseconds: 300));
+    }
+
+    /// The share step, with [address] typed and sent.
+    Future<void> typeAddress(String address) async {
+      await until(() => key('smb-share').evaluate().isNotEmpty, 'the SMB share button');
+      await tap(key('smb-share'));
+      await until(() => key('smb-address').evaluate().isNotEmpty, 'the share step');
+      await tester.enterText(key('smb-address'), address);
+      // Enter in the field: hosts found meanwhile move Connect down the page.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await wait(const Duration(milliseconds: 300));
+    }
+
+    /// Back from the find step, once its search is over: hosts found
+    /// meanwhile move the button.
+    Future<void> backFromFind() async {
+      await until(() => find.text('Looking for computers…').evaluate().isEmpty, 'the search to end');
+      await tap(find.widgetWithText(TvButton, 'Back'));
+    }
+
+    Future<void> signIn() async {
+      await tester.enterText(key('smb-user'), 'smbtest');
+      await tester.enterText(key('smb-password'), password);
+      await tap(find.widgetWithText(TvButton, 'Sign in'));
+    }
+
+    // Reports go to [sent], scrubbed as the app's are (smb-legacy-hosts 6.6).
+    final sent = _Sent();
+    ErrorReports.debugDsn = 'https://public@reports.invalid/2';
+    ErrorReports.debugTransport = sent;
+    ErrorReports.debugInstallHandlers = false;
+    await io(() async => ErrorReports.startApp(await AppStorage.at(Directory('${dir.path}/reports'))));
+    final names = HouseholdNames(household);
+    await io(household.start);
+    final app = household.app!;
+    await tester.pumpWidget(NightingaleTvApp(household: household));
+    await wait(const Duration(seconds: 2));
+
+    // ---- A share that isn't there: final only after the user's sign-in ----
+    await typeAddress(r'\\127.0.0.1:1448\Typo');
+    await until(() => key('smb-user').evaluate().isNotEmpty, 'the sign-in step after the guest try');
+    expect(sent.envelopes, isEmpty, reason: "a guest's 'not there' is no failure");
+    await signIn();
+    await until(() => find.text("Typo isn't there any more.").evaluate().isNotEmpty, "the user's 'not there'");
+    expect(key('smb-user'), findsOneWidget, reason: 'still on the sign-in step');
+    await until(() => sent.envelopes.isNotEmpty, 'the report');
+    final event = (await io(sent.events)).single;
+    final tags = (event['tags'] as Map).cast<String, Object?>();
+    final title = (((event['exception'] as Map)['values'] as List).last as Map)['value'];
+    debugPrint('SMB-ROUTER report: $title ${jsonEncode(tags)}');
+    expect(title, "<name> isn't there any more.");
+    expect(tags, containsPair('smb', 'smb1'));
+    expect(tags, containsPair('smb.status', '0xc00000cc'));
+    expect(tags, containsPair('smb.who', 'user'));
+    final all = jsonEncode(event);
+    for (final name in ['127.0.0.1', 'Typo', 'smbtest', password]) {
+      expect(all, isNot(contains(name)), reason: '$name in the report');
+    }
+    await tap(find.widgetWithText(TvButton, 'Back'));
+    await until(() => key('smb-address').evaluate().isNotEmpty, 'the share step again');
+    await backFromFind();
+
+    // ---- The host's list, read as a guest: Sign in shows Media ----
+    // Before any share of it is saved: a saved share's sign-in is tried
+    // first, and the list isn't a guest's then.
+    await typeAddress('smb://127.0.0.1:1448');
+    await until(() => key('smb-shares-sign-in').evaluate().isNotEmpty, 'Sign in on the guest list');
+    expect(key('smb-share-Media'), findsNothing, reason: 'hidden from guests');
+    await tap(key('smb-shares-sign-in'));
+    await until(() => key('smb-user').evaluate().isNotEmpty, 'the sign-in step');
+    await signIn();
+    await until(() => key('smb-share-Media').evaluate().isNotEmpty, 'Media, listed with the credentials');
+    expect(key('smb-shares-sign-in'), findsNothing);
+    await tap(find.widgetWithText(TvButton, 'Back'));
+    await until(() => key('smb-address').evaluate().isNotEmpty, 'the share step again');
+    await backFromFind();
+
+
+    // ---- Typed: the guest is told Media isn't there; the sign-in opens ----
+    await typeAddress(r'\\127.0.0.1:1448\Media');
+    await until(() => key('smb-user').evaluate().isNotEmpty, 'the sign-in step after the guest try');
+    expect(find.textContaining("isn't there"), findsNothing, reason: "a guest's answer isn't final");
+    expect(find.text('SMB1: old and not encrypted'), findsNothing, reason: 'nothing is known of the host yet');
+    await signIn();
+    await until(() => find.text("What's in Media?").evaluate().isNotEmpty, 'the folder step');
+    expect(find.text('SMB1: old and not encrypted'), findsOneWidget);
+    await tap(find.widgetWithText(TvButton, 'Done'));
+    await until(() => app.phase == AppPhase.ready && !app.refreshing, 'the scan', limit: const Duration(minutes: 5));
+    // Every file read, and the library built from them.
+    final share = app.servers.main.client! as SmbServer;
+    await until(() => share.filesLeft.value == 0 && !app.refreshing && app.library.episodes.isNotEmpty, 'every file read',
+        limit: const Duration(minutes: 5));
+    final session = app.session!;
+    expect((session.kind, session.serverUrl), (ServerKind.smb, 'smb://127.0.0.1:1448/Media'));
+    expect(app.smb.configOf(session.serverId!).smb1, isTrue);
+    final count = app.library.episodes.length + app.library.movies.length;
+    debugPrint('SMB-ROUTER scanned $count programs');
+    expect(count, greaterThan(0));
+
+    // ---- It plays ----
+    await wait(const Duration(seconds: 2));
+    final tuner = AppScope.tunerOf(tester.element(find.byType(TvScreen)));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await io(() => tuner.tune(app.channels.firstWhere((c) => !c.isLive && !c.isMusic)));
+    await until(() => tuner.status == TunerStatus.playing, 'playback: ${tuner.error}');
+    debugPrint('SMB-ROUTER playing ${tuner.program?.item?.title}');
+    await wait(const Duration(seconds: 4));
+    expect(tuner.status, TunerStatus.playing, reason: '${tuner.error}');
+    await io(tuner.stop);
+
+    // ---- Its row on the servers screen ----
+    final navigator = Navigator.of(tester.element(find.byType(TvScreen)));
+    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const ServersScreen())));
+    await wait(const Duration(seconds: 1));
+    expect(find.text('SMB1: old and not encrypted'), findsOneWidget);
+
+    expect(sent.envelopes, hasLength(1), reason: 'the guest-then-user sign-ins reported nothing');
+    names.dispose();
+    // The screens go before the household closes, as when the app quits:
+    // a tuner left on screen would talk to servers already closed.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await wait(const Duration(seconds: 1));
+    await io(household.closeAll);
+    await io(AppStorage.flushAll);
+    await io(ErrorReports.debugReset);
+    await dir.delete(recursive: true);
+  }, timeout: const Timeout(Duration(minutes: 10)));
 
   testWidgets('a profile with shares and Jellyfin, on Linux', (tester) async {
     final password = _env['SMB_PASSWORD'];
@@ -75,6 +266,8 @@ void main() {
         flow.mapSmbFolder(e.key, e.value);
       }
       await flow.finishSmb(historyName: history);
+      // An added share's guide colour comes last; the suggestion is kept.
+      if (flow.step.stage == SignInStage.color) await flow.keepColor();
       expect(flow.finished, isTrue, reason: flow.step.error ?? '');
       flow.dispose();
     }
@@ -275,6 +468,10 @@ void main() {
 
     // ---- The password: in no file, no process ----
     await io(tuner.stop);
+    // The screens go before the household closes, as when the app quits:
+    // a tuner left on screen would talk to servers already closed.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await wait(const Duration(seconds: 1));
     await io(household.closeAll);
     await io(AppStorage.flushAll);
     for (final f in dir.listSync(recursive: true).whereType<File>()) {
