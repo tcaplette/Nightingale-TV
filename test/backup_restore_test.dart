@@ -29,9 +29,9 @@ import 'package:nightingale_tv/remote/firewall_check.dart';
 import 'package:nightingale_tv/remote/remote_control.dart';
 import 'package:nightingale_tv/reporting/report_switch.dart';
 
-import 'package:nightingale_tv/household_sync/backend.dart';
-import 'package:nightingale_tv/household_sync/household_sync.dart';
-import 'household_sync/fake_household_backend.dart';
+import 'package:nightingale_tv/account/backend.dart';
+import 'package:nightingale_tv/account/account.dart';
+import 'account/fake_household_backend.dart';
 import 'backup_fixtures.dart';
 import 'fixtures.dart';
 import 'package:nightingale_tv/server/media_server.dart';
@@ -406,17 +406,18 @@ void main() {
       ReportSwitch.instance.reset();
     });
 
-    test('a restore keeps this device\'s Household sync sign-in, backend, device id and waiting changes', () async {
+    test('a restore keeps this device\'s Account sign-in, backend, device id and waiting changes', () async {
       await writeHousehold(dir, momAndKids(), fakeLibrary(), logos: 0);
       final h = await open(dir);
       await h.select(mom);
       final backup = (await h.backups!.build(BackupReason.manual)).bytes;
-      final hs = Directory('${dir.path}/household_sync')..createSync();
+      final hs = Directory('${dir.path}/account')..createSync();
       final files = {
         'session.json': '{"session":"{}","userId":"u","email":"sam@example.org","householdId":"h"}',
         'backend.json': '{"url":"https://own-backend.example","key":"pk"}',
         'device.json': '{"id":"0f0f0f0f-0000-4000-8000-0000000000aa"}',
         'outbox.json': '{"changes":[]}',
+        'onboarding.json': '{"answered":true}',
       };
       for (final e in files.entries) {
         File('${hs.path}/${e.key}').writeAsStringSync(e.value);
@@ -431,12 +432,14 @@ void main() {
       await writeHousehold(dir, momAndKids(), fakeLibrary(), logos: 0);
       final h = await open(dir);
       final backend = FakeHousehold();
-      HouseholdBackend.debugBuildBackend = () => const BackendConfig(url: 'https://fake.example', key: 'k', own: false);
+      AccountBackend.debugBuildBackend = () => const BackendConfig(url: 'https://fake.example', key: 'k', own: false);
       addTearDown(() {
-        HouseholdBackend.debugBuildBackend = null;
+        AccountBackend.debugBuildBackend = null;
         AppStorage.onWritten = null;
       });
-      final sync = h.householdSync = HouseholdSync(household: h, apiFor: (b, store) => FakeHouseholdApi(backend)..store = store);
+      // Signed in on the household's own Supabase.
+      await AccountBackend.keepOwn(h.root, const BackendConfig(url: 'https://fake.example', key: 'k', own: true));
+      final sync = h.account = Account(household: h, apiFor: (b, store) => FakeHouseholdApi(backend)..store = store);
       await sync.load();
       await sync.signedInForTest('sam@example.org');
       addTearDown(() => sync.engine?.close());
@@ -451,7 +454,7 @@ void main() {
       await storage.writeJson('channels.json', channels);
       await sync.syncNow();
       await BackupRestorer(h).restore(backup);
-      expect(sync.stage, HouseholdSyncStage.signedIn, reason: 'still signed in');
+      expect(sync.stage, AccountStage.signedIn, reason: 'still signed in');
       expect((backend.live['channel|${h.profiles.first.id}/$id']! as Map)['name'], 'From the backup');
     });
 
@@ -1076,7 +1079,7 @@ void main() {
       expect(first.firstRun, isTrue);
       first.leave();
       // Started again: the untouched first profile is still all there is, so
-      // Restore from a backup and Sign in to Household sync stay offered.
+      // Restore from a backup and Sign in to Account stay offered.
       final again = await open(folder);
       expect(again.profiles, hasLength(1));
       expect(again.firstRun, isTrue);

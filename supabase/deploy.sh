@@ -1,12 +1,21 @@
 #!/usr/bin/env bash
-# Deploys the sharing backend to any Supabase project (see SELF_HOSTING.md):
+# Deploys the Nightingale TV backend to any Supabase project (see SELF_HOSTING.md):
 #   migrations  the schema and row-level security (like `supabase db push --db-url`)
-#   secrets     Edge Function secrets from supabase/functions/.env
-#   auth        Auth email settings: auth-config.base.json with the private
-#               auth-config.json merged over it (SMTP sender, site_url)
-#   functions   every Edge Function, or the ones named (like `supabase functions deploy`)
-#   all         migrations, secrets, auth, functions, in that order (the default)
-# These deploy Sharing and Household sync together (sync-backend).
+#   secrets     Edge Function secrets from supabase/functions/.env, and Account's
+#               clean-up secrets in Vault
+#   auth        Auth settings: auth-config.base.json with the private auth-config.json
+#               merged over it (SMTP sender, site_url). Without auth-config.json (no
+#               SMTP service): Account only, with confirming emails off and a minimum
+#               password length of 8, so Account signs in with an email and password
+#               and no email is sent (account D14)
+#   functions   every Edge Function, or the ones named (like `supabase functions deploy`);
+#               the functions retired by the rename (account D9) are deleted
+#   files       moves Account's stored files from the household-files bucket to
+#               account-files, then deletes the empty old bucket (account D9);
+#               resumable, and nothing to do without the old bucket.
+#               `files --reverse` moves them back (after the rollback SQL)
+#   all         migrations, secrets, auth, functions, files, in that order (the default)
+# These deploy Sharing and Account together (account-backend).
 # Every project-specific value comes from the credentials file: supabase-credentials.txt
 # at the repository root, or the file named with --creds <file>. Everything a step needs
 # is checked before any request is made, so a missing or placeholder value changes nothing.
@@ -17,7 +26,7 @@
 # verify_jwt is off everywhere: the user-facing functions check the caller with Auth themselves.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-usage="usage: $0 [--creds <file>] [--db-url <url>] [migrations|secrets|auth|functions [name…]|all]"
+usage="usage: $0 [--creds <file>] [--db-url <url>] [migrations|secrets|auth|functions [name…]|files [--reverse]|all]"
 
 creds="$here/../supabase-credentials.txt"
 db_url=""
@@ -35,7 +44,7 @@ done
 set -- "${args[@]+"${args[@]}"}"
 what="${1:-all}"; shift || true
 case "$what" in
-  migrations|secrets|auth|functions|all) ;;
+  migrations|secrets|auth|functions|files|all) ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 
@@ -84,10 +93,16 @@ trap 'rm -f "$secrets_json" "$auth_merged"' EXIT
 
 # ---- Checks (no network) ------------------------------------------------------------
 
+# Sharing (auth-config.json present) needs its own secrets; Account alone
+# needs only ACCT_CRON_SECRET.
+sharing_mode() { [ -f "$here/auth-config.json" ]; }
+
 check_secrets() {
-  python3 - "$here/functions/.env" "$secrets_json" <<'PY'
+  local required="ACCT_CRON_SECRET"
+  if sharing_mode; then required="PREVIEW_SALT INVITE_ORIGIN ACCT_CRON_SECRET"; fi
+  python3 - "$here/functions/.env" "$secrets_json" "$required" <<'PY'
 import json, os, sys
-src, out_path = sys.argv[1], sys.argv[2]
+src, out_path, required = sys.argv[1], sys.argv[2], sys.argv[3].split()
 if not os.path.isfile(src):
     sys.exit(f"{src} not found (copy supabase/functions/.env.example)")
 out = []
@@ -100,7 +115,7 @@ for line in open(src):
             sys.exit(f"{k} is not filled in")
         out.append({"name": k, "value": v})
 names = {s["name"] for s in out}
-for k in ("PREVIEW_SALT", "INVITE_ORIGIN", "HS_CRON_SECRET"):
+for k in required:
     if k not in names:
         sys.exit(f"{k} is missing")
 with open(out_path, "w") as f:
@@ -119,7 +134,12 @@ leaked = sorted(k for k in base if k == "site_url" or k.startswith("smtp_") and 
 if leaked:
     sys.exit(f"auth-config.base.json must not hold {', '.join(leaked)}: those go in auth-config.json")
 if not os.path.isfile(private_path):
-    sys.exit(f"{private_path} not found (copy supabase/auth-config.example.json)")
+    # Account only (account D14): no SMTP service, so no email is ever sent.
+    # Account signs in with an email and password, confirmed at once.
+    merged = {**base, "mailer_autoconfirm": True, "password_min_length": 8}
+    with open(out_path, "w") as f:
+        json.dump(merged, f)
+    sys.exit(0)
 private = json.load(open(private_path))
 for k in PRIVATE:
     v = private.get(k)
@@ -157,18 +177,23 @@ migrations() {
 secrets() {
   curl -fsS -X POST "${AUTH[@]}" -H 'Content-Type: application/json' \
     --data @"$secrets_json" "$API/secrets" >/dev/null
-  # Household sync's nightly clean-up calls household-gc from the database
-  # (20261201000012): the project's address and the shared secret, in Vault.
+  # The cron secret's name before the rename, retired (account D9).
+  # (Already gone after the first run: the 404 is expected.)
+  curl -s -o /dev/null -X DELETE "${AUTH[@]}" -H 'Content-Type: application/json' \
+    --data '["HS_CRON_SECRET"]' "$API/secrets" || true
+  # Account's nightly clean-up calls account-gc from the database
+  # (20261201000016): the project's address and the shared secret, in Vault.
   local cron_secret
-  cron_secret=$(python3 -c 'import json,sys; print(next(s["value"] for s in json.load(open(sys.argv[1])) if s["name"]=="HS_CRON_SECRET"))' "$secrets_json")
+  cron_secret=$(python3 -c 'import json,sys; print(next(s["value"] for s in json.load(open(sys.argv[1])) if s["name"]=="ACCT_CRON_SECRET"))' "$secrets_json")
   rm -f "$secrets_json"
   psql_ "$DB" -qX -v ON_ERROR_STOP=1 -v url="https://$REF.supabase.co" -v secret="$cron_secret" <<'SQL' >/dev/null
-select vault.update_secret(id, :'url') from vault.secrets where name = 'hs_project_url';
-select vault.create_secret(:'url', 'hs_project_url')
- where not exists (select 1 from vault.secrets where name = 'hs_project_url');
-select vault.update_secret(id, :'secret') from vault.secrets where name = 'hs_cron_secret';
-select vault.create_secret(:'secret', 'hs_cron_secret')
- where not exists (select 1 from vault.secrets where name = 'hs_cron_secret');
+select vault.update_secret(id, :'url') from vault.secrets where name = 'acct_project_url';
+select vault.create_secret(:'url', 'acct_project_url')
+ where not exists (select 1 from vault.secrets where name = 'acct_project_url');
+select vault.update_secret(id, :'secret') from vault.secrets where name = 'acct_cron_secret';
+select vault.create_secret(:'secret', 'acct_cron_secret')
+ where not exists (select 1 from vault.secrets where name = 'acct_cron_secret');
+delete from vault.secrets where name in ('hs_project_url', 'hs_cron_secret');
 SQL
   echo "secrets: set"
 }
@@ -177,7 +202,11 @@ auth() {
   curl -fsS -X PATCH "${AUTH[@]}" -H 'Content-Type: application/json' \
     --data @"$auth_merged" "$API/config/auth" >/dev/null
   rm -f "$auth_merged"
-  echo "auth: email settings set"
+  if sharing_mode; then
+    echo "auth: email settings set"
+  else
+    echo "auth: Account only (no SMTP): email confirmation off"
+  fi
 }
 
 functions() {
@@ -192,6 +221,114 @@ functions() {
       -F "file=@$here/functions/$n/index.ts;filename=index.ts" >/dev/null
     echo "function $n: deployed"
   done
+  # The functions' names before the rename (account D9), now account-delete-data,
+  # account-upload and account-gc: deleted once the new ones are up.
+  local old code
+  for old in delete-household household-upload household-gc; do
+    code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE "${AUTH[@]}" "$API/functions/$old")
+    case "$code" in
+      200|204) echo "function $old: deleted (retired)" ;;
+      404) ;;
+      *) die "function $old: deleting it answered HTTP $code" ;;
+    esac
+  done
+}
+
+# Account's stored files: household-files → account-files with Storage's move,
+# object by object, then the empty old bucket goes (account D9). Storage keeps
+# the bytes outside the database, so SQL can't move them. Authenticates with
+# the project's service role key, read from the Management API and never shown.
+# Resumable: a run after a failure moves what's left.
+files() {
+  local from=household-files to=account-files
+  if [ "${1:-}" = "--reverse" ]; then from=account-files; to=household-files; fi
+  # FILES_URL and FILES_SERVICE_KEY: a self-hosted project's address and service role key,
+  # in place of the Management API's (`files` only).
+  SUPABASE_URL_="${FILES_URL:-https://$REF.supabase.co}" python3 - "$API" "$SUPABASE_ACCESS_TOKEN" "$from" "$to" <<'PY'
+import json, os, sys, urllib.error, urllib.request
+api, token, src, dst = sys.argv[1:5]
+base = os.environ["SUPABASE_URL_"]
+
+def call(url, method="GET", body=None, headers=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={"Content-Type": "application/json", "User-Agent": "nightingale-deploy", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            text = r.read().decode()
+            return r.status, json.loads(text) if text else None
+    except urllib.error.HTTPError as e:
+        text = e.read().decode()
+        try:
+            return e.code, json.loads(text)
+        except ValueError:
+            return e.code, text
+
+service = os.environ.get("FILES_SERVICE_KEY")
+if not service:
+    status, keys = call(f"{api}/api-keys?reveal=true", headers={"Authorization": f"Bearer {token}"})
+    if status != 200:
+        sys.exit(f"files: the Management API didn't give the service key (HTTP {status})")
+    service = next((k["api_key"] for k in keys if k.get("name") == "service_role" and k.get("api_key")), None) or \
+              next((k["api_key"] for k in keys if k.get("type") == "secret" and k.get("api_key")), None)
+if not service:
+    sys.exit("files: the project has no service role or secret key")
+auth = {"apikey": service, "Authorization": f"Bearer {service}"}
+
+status, _ = call(f"{base}/storage/v1/bucket/{src}", headers=auth)
+if status in (400, 404):
+    print(f"files: no {src} bucket, nothing to move")
+    sys.exit(0)
+if status != 200:
+    sys.exit(f"files: reading the {src} bucket answered HTTP {status}")
+status, _ = call(f"{base}/storage/v1/bucket/{dst}", headers=auth)
+if status != 200:
+    status, body = call(f"{base}/storage/v1/bucket", "POST",
+                        {"id": dst, "name": dst, "public": False, "file_size_limit": 5242880}, auth)
+    if status != 200:
+        sys.exit(f"files: making the {dst} bucket answered HTTP {status}: {body}")
+
+def listing(prefix):
+    out, offset = [], 0
+    while True:
+        status, page = call(f"{base}/storage/v1/object/list/{src}", "POST",
+                            {"prefix": prefix, "limit": 1000, "offset": offset}, auth)
+        if status != 200:
+            sys.exit(f"files: listing {src}/{prefix} answered HTTP {status}")
+        out += page
+        if len(page) < 1000:
+            return out
+        offset += 1000
+
+def objects():
+    # <household id>/<sha256>: a folder has no id.
+    found = []
+    for o in listing(""):
+        if o.get("id") is None:
+            found += [f"{o['name']}/{x['name']}" for x in listing(o["name"]) if x.get("id") is not None]
+        else:
+            found.append(o["name"])
+    return found
+
+moved = 0
+for key in objects():
+    status, body = call(f"{base}/storage/v1/object/move", "POST",
+                        {"bucketId": src, "sourceKey": key, "destinationBucket": dst, "destinationKey": key}, auth)
+    if status != 200:
+        status2, _ = call(f"{base}/storage/v1/object/info/{dst}/{key}", headers=auth)
+        if status2 != 200:
+            sys.exit(f"files: moving {key} answered HTTP {status}: {body}")
+        # Already in the new bucket (a run stopped between copy and delete).
+        call(f"{base}/storage/v1/object/{src}", "DELETE", {"prefixes": [key]}, auth)
+    moved += 1
+left = objects()
+if left:
+    sys.exit(f"files: {len(left)} objects are still in {src}; run it again")
+status, body = call(f"{base}/storage/v1/bucket/{src}", "DELETE", None, auth)
+if status != 200:
+    sys.exit(f"files: deleting the empty {src} bucket answered HTTP {status}: {body}")
+print(f"files: moved {moved} objects from {src} to {dst}, and deleted {src}")
+PY
 }
 
 case "$what" in
@@ -199,5 +336,6 @@ case "$what" in
   secrets) check_psql; check_secrets; secrets ;;
   auth) check_auth; auth ;;
   functions) functions "$@" ;;
-  all) check_psql; check_secrets; check_auth; migrations; secrets; auth; functions ;;
+  files) files "$@" ;;
+  all) check_psql; check_secrets; check_auth; migrations; secrets; auth; functions; files ;;
 esac

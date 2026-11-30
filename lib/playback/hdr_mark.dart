@@ -5,7 +5,7 @@ import '../data/app_storage.dart';
 /// Whether this device's decoder was seen ignoring the request to turn HDR
 /// into SDR (hdr-sdr-fallback D3). Saved in the app's data folder beside the
 /// profiles, so it belongs to this device: never to a profile, a backup or
-/// Household sync. Never cleared on its own, since the decoder doesn't
+/// Account. Never cleared on its own, since the decoder doesn't
 /// change; clearing the app's data clears it.
 class HdrMark extends ChangeNotifier {
   HdrMark._();

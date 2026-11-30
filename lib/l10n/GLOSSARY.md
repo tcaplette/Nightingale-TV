@@ -48,9 +48,9 @@ Programme titles, descriptions, library names and server names are never transla
 | On demand (On Demand screen, channel) | Auf Abruf | À la demande | A la carta | Sob demanda | On demand |
 | Continue watching | Weiterschauen | Reprendre la lecture | Seguir viendo | Continuar assistindo | Continua a guardare |
 | Season | Staffel | Saison | Temporada | Temporada | Stagione |
-| Household sync | Haushalts-Sync | Synchronisation du foyer | Sincronización del hogar | Sincronização da casa | Sincronizzazione della casa |
+| Account (Menu → Account, the household's sign-in) | Konto | Compte | Cuenta | Conta | Account |
 | Household | Haushalt | Foyer | Hogar | Casa | Casa |
-| Backend (Household sync) | Backend | Back-end | Backend | Backend | Backend |
+| Backend (Account) | Backend | Back-end | Backend | Backend | Backend |
 | Device | Gerät | Appareil | Dispositivo | Dispositivo | Dispositivo |
 | Publishable key (Supabase) | Publishable Key | Clé publique (publishable key) | Clave pública (publishable key) | Chave pública (publishable key) | Chiave pubblica (publishable key) |
 
@@ -98,7 +98,7 @@ Programme titles, descriptions, library names and server names are never transla
 | Sound | 音声 | 声音 | 聲音 | 聲音 |
 | Default | デフォルト | 默认 | 預設 | 預設 |
 | Program (code) | プログラム | 程序 | 程式 | 程式 |
-| Account | アカウント | 账户 | 帳戶 | 帳戶 |
+| Account (also Menu → Account, the household's sign-in) | アカウント | 账户 | 帳戶 | 帳戶 |
 | Password | パスワード | 密码 | 密碼 | 密碼 |
 | Download | ダウンロード | 下载 | 下載 | 下載 |
 | Information | 情報 | 信息 | 資訊 | 資訊 |
@@ -117,9 +117,8 @@ Programme titles, descriptions, library names and server names are never transla
 | On demand (On Demand screen, channel) | オンデマンド | 点播 | 隨選 | 點播 |
 | Continue watching | 続きを見る | 继续观看 | 繼續觀看 | 繼續觀看 |
 | Season | シーズン | 季 | 季 | 季 |
-| Household sync | 世帯の同期 | 家庭同步 | 家庭同步 | 家庭同步 |
 | Household | 世帯 | 家庭 | 家庭 | 家庭 |
-| Backend (Household sync) | バックエンド | 后端 | 後端 | 後端 |
+| Backend (Account) | バックエンド | 后端 | 後端 | 後端 |
 | Device | デバイス | 设备 | 裝置 | 裝置 |
 | Publishable key (Supabase) | 公開キー（publishable key） | 公开密钥（publishable key） | 公開金鑰（publishable key） | 公開金鑰（publishable key） |
 
@@ -186,7 +185,7 @@ Modern Standard Arabic, as Arabic streaming apps and Android write it (arabic-la
 | Remote | جهاز التحكم |
 | Sound | الصوت |
 | Default | افتراضي |
-| Account | حساب |
+| Account (also Menu → Account, the household's sign-in) | الحساب |
 | Password | كلمة المرور |
 | Download | تنزيل |
 | Information | معلومات |
@@ -194,9 +193,8 @@ Modern Standard Arabic, as Arabic streaming apps and Android write it (arabic-la
 | Subscription (YouTube) | اشتراك |
 | Google client | عميل Google |
 | Daily limit (YouTube) | الحد اليومي |
-| Household sync | مزامنة المنزل |
 | Household | المنزل |
-| Backend (Household sync) | الخادم الخلفي |
+| Backend (Account) | الخادم الخلفي |
 | Device | الجهاز |
 | Publishable key (Supabase) | المفتاح العام (publishable key) |
 | Nightingale TV's client (YouTube) | عميل Nightingale TV |

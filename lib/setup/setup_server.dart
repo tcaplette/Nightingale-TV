@@ -59,9 +59,9 @@ import '../server/youtube/youtube_server.dart';
 import '../convert/convert_helper.dart';
 import 'dart:ui' show Color;
 import '../ui/format.dart';
-import '../household_sync/household_sync.dart';
-import '../household_sync/sync_api.dart';
-import '../household_sync/sync_texts.dart';
+import '../account/account.dart' as feature show Account;
+import '../account/sync_api.dart';
+import '../account/account_texts.dart';
 import '../sharing/share_client.dart' show SignInAttempt;
 import 'accounts.dart';
 import 'api/routes.dart';
@@ -81,7 +81,7 @@ part 'api/admin_api.dart';
 part 'api/youtube_api.dart';
 part 'api/watch_api.dart';
 part 'api/on_demand_api.dart';
-part 'api/household_sync_api.dart';
+part 'api/account_api.dart';
 
 /// Server mode's web admin and its JSON API (server-setup, admin-api), on
 /// [port] (8484, or `NTV_SETUP_PORT`).
@@ -108,12 +108,12 @@ class SetupServer {
       ..._youTubeRoutes,
       ..._watchRoutes,
       ..._onDemandRoutes,
-      ..._householdSyncRoutes,
+      ..._accountPageRoutes,
     ]);
     household.addListener(_profilesChanged);
   }
 
-  /// The profiles last seen, so Household sync's deletes reach the accounts.
+  /// The profiles last seen, so Account's deletes reach the accounts.
   Set<String>? _knownProfiles;
 
   static const defaultPort = 8484;

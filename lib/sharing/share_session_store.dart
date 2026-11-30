@@ -10,7 +10,7 @@ class ShareSignIn {
   final String email;
 
   /// The account has had a share profile on this sign-in: if it's gone, the
-  /// share account was deleted (household-sync D16), not still being set up.
+  /// share account was deleted (2026-11-29-household-sync D16), not still being set up.
   final bool hadProfile;
 
   ShareSignIn withProfile() => ShareSignIn(session: session, userId: userId, email: email, hadProfile: true);

@@ -11,7 +11,7 @@ import '../platform/platform_info.dart';
 import '../server/server_set.dart';
 import '../theme/tv_theme.dart';
 import 'backup_screen.dart';
-import 'household_sync_screen.dart';
+import 'account_screen.dart';
 import 'blocks_screen.dart';
 import 'channel_editor_screen.dart';
 import 'channel_groups_screen.dart';
@@ -85,6 +85,17 @@ class _MenuScreenState extends State<MenuScreen> {
         const SizedBox(height: 18),
       ],
       TvButton(label: tr.backToTv, icon: Icons.tv, expand: true, autofocus: focusFirst, onPressed: back),
+      // Account (account D6): the whole household's, behind parental controls.
+      if (household.account != null) ...[
+        const SizedBox(height: 18),
+        TvButton(
+          label: tr.account,
+          icon: locked ? Icons.lock : Icons.account_circle,
+          expand: true,
+          onPressed: guard(() => Navigator.of(context)
+              .push(MaterialPageRoute<void>(builder: (_) => const AccountScreen()))),
+        ),
+      ],
       if (AppScope.sleepOf(context) case final sleep?) ...[
         const SizedBox(height: 18),
         TvButton(
@@ -193,16 +204,6 @@ class _MenuScreenState extends State<MenuScreen> {
           expand: true,
           onPressed: guard(() => Navigator.of(context)
               .push(MaterialPageRoute<void>(builder: (_) => const BackupScreen()))),
-        ),
-      ],
-      if (household.householdSync != null) ...[
-        const SizedBox(height: 18),
-        TvButton(
-          label: tr.householdSync,
-          icon: locked ? Icons.lock : Icons.sync,
-          expand: true,
-          onPressed: guard(() => Navigator.of(context)
-              .push(MaterialPageRoute<void>(builder: (_) => const HouseholdSyncScreen()))),
         ),
       ],
       if (household.export != null) ...[
@@ -375,7 +376,7 @@ class _MenuScreenState extends State<MenuScreen> {
         ),
         const SizedBox(height: 48),
       ],
-      Text(tr.account, style: g.display(30, weight: FontWeight.w800, color: g.accent)),
+      Text(tr.mediaServer, style: g.display(30, weight: FontWeight.w800, color: g.accent)),
       const SizedBox(height: 12),
       if (session != null) ...[
         ServerText(session.userName, style: g.display(48, weight: FontWeight.w700)),

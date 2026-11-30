@@ -4597,8 +4597,14 @@ abstract class AppLocalizations {
   /// No description provided for @account.
   ///
   /// In en, this message translates to:
-  /// **'ACCOUNT'**
+  /// **'Account'**
   String get account;
+
+  /// No description provided for @mediaServer.
+  ///
+  /// In en, this message translates to:
+  /// **'MEDIA SERVER'**
+  String get mediaServer;
 
   /// No description provided for @watching.
   ///
@@ -10990,419 +10996,539 @@ abstract class AppLocalizations {
   /// **'Undo changes from {device}'**
   String undoChangesFrom(Object device);
 
-  /// No description provided for @householdSync.
-  ///
-  /// In en, this message translates to:
-  /// **'Household sync'**
-  String get householdSync;
-
-  /// No description provided for @householdSyncSignInTo.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in to Household sync'**
-  String get householdSyncSignInTo;
-
-  /// No description provided for @householdSyncIntroTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep every TV in step'**
-  String get householdSyncIntroTitle;
-
-  /// No description provided for @householdSyncIntroWhat.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in once, and this household\'s profiles, channels, settings and Continue watching stay the same on every TV, phone and computer signed in to it.'**
-  String get householdSyncIntroWhat;
-
-  /// No description provided for @householdSyncIntroStored.
-  ///
-  /// In en, this message translates to:
-  /// **'Stored on {backend}: your email, and this household\'s setup and watch state.'**
-  String householdSyncIntroStored(Object backend);
-
-  /// No description provided for @householdSyncIntroNever.
+  /// No description provided for @accountIntroNever.
   ///
   /// In en, this message translates to:
   /// **'No video, password or server sign-in is ever stored. Each device signs in to your servers itself.'**
-  String get householdSyncIntroNever;
+  String get accountIntroNever;
 
-  /// No description provided for @householdSyncOptOut.
+  /// No description provided for @accountOptOut.
   ///
   /// In en, this message translates to:
   /// **'Not signing in keeps everything on this device, as it is now.'**
-  String get householdSyncOptOut;
+  String get accountOptOut;
 
-  /// No description provided for @householdSyncOfficialBackend.
+  /// No description provided for @accountOfficialBackend.
   ///
   /// In en, this message translates to:
   /// **'Nightingale TV\'s backend'**
-  String get householdSyncOfficialBackend;
+  String get accountOfficialBackend;
 
-  /// No description provided for @householdSyncBackend.
+  /// No description provided for @accountSignInTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Nightingale TV'**
+  String get accountSignInTitle;
+
+  /// No description provided for @accountFeatureEverywhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your household\'s profiles, channels and settings on every TV, phone and computer signed in to it.'**
+  String get accountFeatureEverywhere;
+
+  /// No description provided for @accountFeatureContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue watching picks up on any of them.'**
+  String get accountFeatureContinue;
+
+  /// No description provided for @accountFeatureNewTv.
+  ///
+  /// In en, this message translates to:
+  /// **'A new TV sets itself up when you sign in.'**
+  String get accountFeatureNewTv;
+
+  /// No description provided for @accountFeatureLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes show on the other devices within seconds.'**
+  String get accountFeatureLive;
+
+  /// No description provided for @accountStoredOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored on Nightingale TV\'s backend: your email, and this household\'s setup and watch state.'**
+  String get accountStoredOfficial;
+
+  /// No description provided for @accountStoredOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored on your own Supabase project: your email, and this household\'s setup and watch state.'**
+  String get accountStoredOwn;
+
+  /// No description provided for @accountUseOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Nightingale TV\'s backend'**
+  String get accountUseOfficial;
+
+  /// No description provided for @accountOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach the backend. Check the internet connection and try again.'**
+  String get accountOffline;
+
+  /// No description provided for @accountPasswordIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with an email and password on your Supabase project. No email is sent.'**
+  String get accountPasswordIntro;
+
+  /// No description provided for @accountPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get accountPassword;
+
+  /// No description provided for @accountPasswordAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Password again'**
+  String get accountPasswordAgain;
+
+  /// No description provided for @accountCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get accountCreate;
+
+  /// No description provided for @accountHaveAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'I already have an account'**
+  String get accountHaveAccount;
+
+  /// No description provided for @accountForgot.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot your password?'**
+  String get accountForgot;
+
+  /// No description provided for @accountForgotBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset it in your Supabase dashboard, under Authentication, then Users.'**
+  String get accountForgotBody;
+
+  /// No description provided for @accountWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password don\'t match.'**
+  String get accountWrongPassword;
+
+  /// No description provided for @accountEmailTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'This email already has an account. Sign in instead.'**
+  String get accountEmailTaken;
+
+  /// No description provided for @accountWeakPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least 8 characters.'**
+  String get accountWeakPassword;
+
+  /// No description provided for @accountPasswordsDiffer.
+  ///
+  /// In en, this message translates to:
+  /// **'The two passwords don\'t match.'**
+  String get accountPasswordsDiffer;
+
+  /// No description provided for @accountConfirmEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your email to confirm the account, then sign in.'**
+  String get accountConfirmEmail;
+
+  /// No description provided for @onboardingContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onboardingContinue;
+
+  /// No description provided for @onboardingSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get onboardingSkip;
+
+  /// No description provided for @onboardingTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get onboardingTryAgain;
+
+  /// No description provided for @sharingDeleteKeepsAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Account stays, and every device keeps syncing its setup.'**
+  String get sharingDeleteKeepsAccount;
+
+  /// No description provided for @accountBackend.
   ///
   /// In en, this message translates to:
   /// **'Backend'**
-  String get householdSyncBackend;
+  String get accountBackend;
 
-  /// No description provided for @householdSyncBackendIs.
+  /// No description provided for @accountBackendIs.
   ///
   /// In en, this message translates to:
   /// **'Backend: {name}'**
-  String householdSyncBackendIs(Object name);
+  String accountBackendIs(Object name);
 
-  /// No description provided for @householdSyncUseOwnBackend.
+  /// No description provided for @accountUseOwnBackend.
   ///
   /// In en, this message translates to:
-  /// **'Use my own backend'**
-  String get householdSyncUseOwnBackend;
+  /// **'Use your own Supabase'**
+  String get accountUseOwnBackend;
 
-  /// No description provided for @householdSyncUseBuild.
+  /// No description provided for @accountUseBuild.
   ///
   /// In en, this message translates to:
   /// **'Use {name}'**
-  String householdSyncUseBuild(Object name);
+  String accountUseBuild(Object name);
 
-  /// No description provided for @householdSyncNoBackend.
+  /// No description provided for @accountNoBackend.
   ///
   /// In en, this message translates to:
-  /// **'This build has no backend for Household sync. Use your own Supabase project: SELF_HOSTING.md says how to set one up.'**
-  String get householdSyncNoBackend;
+  /// **'Use your own Supabase project: SELF_HOSTING.md says how to set one up.'**
+  String get accountNoBackend;
 
-  /// No description provided for @householdSyncOwnBackendIntro.
+  /// No description provided for @accountOwnBackendIntro.
   ///
   /// In en, this message translates to:
   /// **'Enter your Supabase project\'s address and its publishable key.'**
-  String get householdSyncOwnBackendIntro;
+  String get accountOwnBackendIntro;
 
-  /// No description provided for @householdSyncBackendTitle.
+  /// No description provided for @accountBackendTitle.
   ///
   /// In en, this message translates to:
-  /// **'Household sync backend'**
-  String get householdSyncBackendTitle;
+  /// **'Your own Supabase'**
+  String get accountBackendTitle;
 
-  /// No description provided for @householdSyncBackendPageIntro.
+  /// No description provided for @accountBackendPageIntro.
   ///
   /// In en, this message translates to:
   /// **'Paste your Supabase project\'s address and publishable key. Your TV checks them before it keeps them.'**
-  String get householdSyncBackendPageIntro;
+  String get accountBackendPageIntro;
 
-  /// No description provided for @householdSyncBackendAddress.
+  /// No description provided for @accountBackendAddress.
   ///
   /// In en, this message translates to:
   /// **'Project address'**
-  String get householdSyncBackendAddress;
+  String get accountBackendAddress;
 
-  /// No description provided for @householdSyncBackendKey.
+  /// No description provided for @accountBackendKey.
   ///
   /// In en, this message translates to:
   /// **'Publishable key'**
-  String get householdSyncBackendKey;
+  String get accountBackendKey;
 
-  /// No description provided for @householdSyncBackendSend.
+  /// No description provided for @accountBackendSend.
   ///
   /// In en, this message translates to:
   /// **'Send to the TV'**
-  String get householdSyncBackendSend;
+  String get accountBackendSend;
 
-  /// No description provided for @householdSyncBackendMissing.
+  /// No description provided for @accountBackendMissing.
   ///
   /// In en, this message translates to:
   /// **'Fill in both the address and the key.'**
-  String get householdSyncBackendMissing;
+  String get accountBackendMissing;
 
-  /// No description provided for @householdSyncCheckTv.
+  /// No description provided for @accountCheckTv.
   ///
   /// In en, this message translates to:
   /// **'Check your TV to finish'**
-  String get householdSyncCheckTv;
+  String get accountCheckTv;
 
-  /// No description provided for @householdSyncCheckBackend.
+  /// No description provided for @accountCheckBackend.
   ///
   /// In en, this message translates to:
   /// **'Check and use'**
-  String get householdSyncCheckBackend;
+  String get accountCheckBackend;
 
-  /// No description provided for @householdSyncChecking.
+  /// No description provided for @accountChecking.
   ///
   /// In en, this message translates to:
   /// **'Checking…'**
-  String get householdSyncChecking;
+  String get accountChecking;
 
-  /// No description provided for @householdSyncSecretKey.
+  /// No description provided for @accountSecretKey.
   ///
   /// In en, this message translates to:
   /// **'Use the publishable key, never the secret key.'**
-  String get householdSyncSecretKey;
+  String get accountSecretKey;
 
-  /// No description provided for @householdSyncNotSetUp.
+  /// No description provided for @accountNotSetUp.
   ///
   /// In en, this message translates to:
-  /// **'This backend isn\'t set up for Household sync. SELF_HOSTING.md says how.'**
-  String get householdSyncNotSetUp;
+  /// **'This Supabase project isn\'t set up for Nightingale TV. SELF_HOSTING.md says how.'**
+  String get accountNotSetUp;
 
-  /// No description provided for @householdSyncUnreachable.
+  /// No description provided for @accountUnreachable.
   ///
   /// In en, this message translates to:
   /// **'Couldn\'t reach a Supabase project at this address.'**
-  String get householdSyncUnreachable;
+  String get accountUnreachable;
 
-  /// No description provided for @householdSyncNeedsUpdate.
+  /// No description provided for @accountNeedsUpdate.
   ///
   /// In en, this message translates to:
   /// **'This backend needs updating.'**
-  String get householdSyncNeedsUpdate;
+  String get accountNeedsUpdate;
 
-  /// No description provided for @householdSyncNeedsUpdateOwn.
+  /// No description provided for @accountNeedsUpdateOwn.
   ///
   /// In en, this message translates to:
   /// **'Run supabase/deploy.sh migrations.'**
-  String get householdSyncNeedsUpdateOwn;
+  String get accountNeedsUpdateOwn;
 
-  /// No description provided for @householdSyncChangeBackendTitle.
+  /// No description provided for @accountChangeBackendTitle.
   ///
   /// In en, this message translates to:
   /// **'Change the backend?'**
-  String get householdSyncChangeBackendTitle;
+  String get accountChangeBackendTitle;
 
-  /// No description provided for @householdSyncChangeBackendBody.
+  /// No description provided for @accountChangeBackendBody.
   ///
   /// In en, this message translates to:
   /// **'This device stops syncing with the current backend and keeps its setup. Nothing is deleted there.'**
-  String get householdSyncChangeBackendBody;
+  String get accountChangeBackendBody;
 
-  /// No description provided for @householdSyncJoinTitle.
+  /// No description provided for @accountJoinTitle.
   ///
   /// In en, this message translates to:
   /// **'This TV has its own setup'**
-  String get householdSyncJoinTitle;
+  String get accountJoinTitle;
 
-  /// No description provided for @householdSyncJoinBody.
+  /// No description provided for @accountJoinBody.
   ///
   /// In en, this message translates to:
   /// **'Your account already holds a household. Choose which one this TV keeps. Either way, Backup & restore can undo it.'**
-  String get householdSyncJoinBody;
+  String get accountJoinBody;
 
-  /// No description provided for @householdSyncJoinAccount.
+  /// No description provided for @accountJoinAccount.
   ///
   /// In en, this message translates to:
   /// **'Use the household from your account'**
-  String get householdSyncJoinAccount;
+  String get accountJoinAccount;
 
-  /// No description provided for @householdSyncJoinReplace.
+  /// No description provided for @accountJoinReplace.
   ///
   /// In en, this message translates to:
   /// **'Replace it with this TV\'s setup'**
-  String get householdSyncJoinReplace;
+  String get accountJoinReplace;
 
-  /// No description provided for @householdSyncSide.
+  /// No description provided for @accountSide.
   ///
   /// In en, this message translates to:
   /// **'{profiles} · {count, plural, =1{1 channel} other{{count} channels}}'**
-  String householdSyncSide(Object profiles, int count);
+  String accountSide(Object profiles, int count);
 
-  /// No description provided for @householdSyncJoinUndoNote.
+  /// No description provided for @accountJoinUndoNote.
   ///
   /// In en, this message translates to:
-  /// **'Undoing it brings this TV\'s setup back and signs it out of Household sync. Each profile then signs in to its servers again.'**
-  String get householdSyncJoinUndoNote;
+  /// **'Undoing it brings this TV\'s setup back and signs it out of your account. Each profile then signs in to its servers again.'**
+  String get accountJoinUndoNote;
 
-  /// No description provided for @householdSyncSignedInAs.
+  /// No description provided for @accountSignedInAs.
   ///
   /// In en, this message translates to:
   /// **'Signed in as {email}'**
-  String householdSyncSignedInAs(Object email);
+  String accountSignedInAs(Object email);
 
-  /// No description provided for @householdSyncSynced.
+  /// No description provided for @accountSynced.
   ///
   /// In en, this message translates to:
   /// **'Synced {when}'**
-  String householdSyncSynced(Object when);
+  String accountSynced(Object when);
 
-  /// No description provided for @householdSyncNotYet.
+  /// No description provided for @accountNotYet.
   ///
   /// In en, this message translates to:
   /// **'Not synced yet'**
-  String get householdSyncNotYet;
+  String get accountNotYet;
 
-  /// No description provided for @householdSyncSending.
+  /// No description provided for @accountSending.
   ///
   /// In en, this message translates to:
   /// **'Sending {count, plural, =1{1 change} other{{count} changes}}…'**
-  String householdSyncSending(int count);
+  String accountSending(int count);
 
-  /// No description provided for @householdSyncCantReach.
+  /// No description provided for @accountCantReach.
   ///
   /// In en, this message translates to:
   /// **'Can\'t reach the backend. {count, plural, =0{Nothing is waiting.} =1{1 change will be sent when it\'s back.} other{{count} changes will be sent when it\'s back.}}'**
-  String householdSyncCantReach(int count);
+  String accountCantReach(int count);
 
-  /// No description provided for @householdSyncFullFiles.
+  /// No description provided for @accountFullFiles.
   ///
   /// In en, this message translates to:
-  /// **'Household sync is full: logos and files.'**
-  String get householdSyncFullFiles;
+  /// **'Your account is full: logos and files.'**
+  String get accountFullFiles;
 
-  /// No description provided for @householdSyncFullRecords.
+  /// No description provided for @accountFullRecords.
   ///
   /// In en, this message translates to:
-  /// **'Household sync is full: channels and settings.'**
-  String get householdSyncFullRecords;
+  /// **'Your account is full: channels and settings.'**
+  String get accountFullRecords;
 
-  /// No description provided for @householdSyncFullDevices.
+  /// No description provided for @accountFullDevices.
   ///
   /// In en, this message translates to:
-  /// **'This household has 10 devices. Remove one in Devices first.'**
-  String get householdSyncFullDevices;
+  /// **'This account has 10 devices. Remove one in Devices first.'**
+  String get accountFullDevices;
 
-  /// No description provided for @householdSyncWaitingUndo.
+  /// No description provided for @accountWaitingUndo.
   ///
   /// In en, this message translates to:
   /// **'Changes from another device are waiting: an undo point couldn\'t be saved first.'**
-  String get householdSyncWaitingUndo;
+  String get accountWaitingUndo;
 
-  /// No description provided for @householdSyncSignedOutRefused.
+  /// No description provided for @accountSignedOutRefused.
   ///
   /// In en, this message translates to:
   /// **'Signed out. Sign in again to keep syncing.'**
-  String get householdSyncSignedOutRefused;
+  String get accountSignedOutRefused;
 
-  /// No description provided for @householdSyncRemoved.
+  /// No description provided for @accountRemoved.
   ///
   /// In en, this message translates to:
-  /// **'This device was removed from Household sync. Its setup is kept.'**
-  String get householdSyncRemoved;
+  /// **'This device was removed from your account. Its setup is kept.'**
+  String get accountRemoved;
 
-  /// No description provided for @householdSyncSyncNow.
+  /// No description provided for @accountSyncNow.
   ///
   /// In en, this message translates to:
   /// **'Sync now'**
-  String get householdSyncSyncNow;
+  String get accountSyncNow;
 
-  /// No description provided for @householdSyncDevices.
+  /// No description provided for @accountDevices.
   ///
   /// In en, this message translates to:
   /// **'Devices'**
-  String get householdSyncDevices;
+  String get accountDevices;
 
-  /// No description provided for @householdSyncThisDevice.
+  /// No description provided for @accountThisDevice.
   ///
   /// In en, this message translates to:
   /// **'This device'**
-  String get householdSyncThisDevice;
+  String get accountThisDevice;
 
-  /// No description provided for @householdSyncLastSynced.
+  /// No description provided for @accountLastSynced.
   ///
   /// In en, this message translates to:
   /// **'Last synced {when}'**
-  String householdSyncLastSynced(Object when);
+  String accountLastSynced(Object when);
 
-  /// No description provided for @householdSyncKindTv.
+  /// No description provided for @accountKindTv.
   ///
   /// In en, this message translates to:
   /// **'Android TV'**
-  String get householdSyncKindTv;
+  String get accountKindTv;
 
-  /// No description provided for @householdSyncKindPhone.
+  /// No description provided for @accountKindPhone.
   ///
   /// In en, this message translates to:
   /// **'Phone'**
-  String get householdSyncKindPhone;
+  String get accountKindPhone;
 
-  /// No description provided for @householdSyncKindLinux.
+  /// No description provided for @accountKindLinux.
   ///
   /// In en, this message translates to:
   /// **'Linux'**
-  String get householdSyncKindLinux;
+  String get accountKindLinux;
 
-  /// No description provided for @householdSyncKindServer.
+  /// No description provided for @accountKindServer.
   ///
   /// In en, this message translates to:
   /// **'Docker server'**
-  String get householdSyncKindServer;
+  String get accountKindServer;
 
-  /// No description provided for @householdSyncRemoveTitle.
+  /// No description provided for @accountRemoveTitle.
   ///
   /// In en, this message translates to:
   /// **'Remove {name}?'**
-  String householdSyncRemoveTitle(Object name);
+  String accountRemoveTitle(Object name);
 
-  /// No description provided for @householdSyncRemoveBody.
+  /// No description provided for @accountRemoveBody.
   ///
   /// In en, this message translates to:
   /// **'It stops syncing the next time it connects, and keeps its setup.'**
-  String get householdSyncRemoveBody;
+  String get accountRemoveBody;
 
-  /// No description provided for @householdSyncSignOutTitle.
+  /// No description provided for @accountSignOutTitle.
   ///
   /// In en, this message translates to:
-  /// **'Sign out of Household sync?'**
-  String get householdSyncSignOutTitle;
+  /// **'Sign out of your account?'**
+  String get accountSignOutTitle;
 
-  /// No description provided for @householdSyncSignOutBody.
+  /// No description provided for @accountSignOutBody.
   ///
   /// In en, this message translates to:
   /// **'This device stops syncing and keeps its setup. The household\'s other devices keep syncing.'**
-  String get householdSyncSignOutBody;
+  String get accountSignOutBody;
 
-  /// No description provided for @householdSyncSignOutWaiting.
+  /// No description provided for @accountSignOutWaiting.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 change made here hasn\'t been sent and will be lost.} other{{count} changes made here haven\'t been sent and will be lost.}}'**
-  String householdSyncSignOutWaiting(int count);
+  String accountSignOutWaiting(int count);
 
-  /// No description provided for @householdSyncDelete.
+  /// No description provided for @accountDelete.
   ///
   /// In en, this message translates to:
-  /// **'Delete household data'**
-  String get householdSyncDelete;
+  /// **'Delete account data'**
+  String get accountDelete;
 
-  /// No description provided for @householdSyncDeleteTitle.
+  /// No description provided for @accountDeleteTitle.
   ///
   /// In en, this message translates to:
-  /// **'Delete household data?'**
-  String get householdSyncDeleteTitle;
+  /// **'Delete account data?'**
+  String get accountDeleteTitle;
 
-  /// No description provided for @householdSyncDeleteBody.
+  /// No description provided for @accountDeleteBody.
   ///
   /// In en, this message translates to:
-  /// **'This deletes the household\'s profiles, channels, settings, watch state, logos and devices from the backend. Every device signs out of Household sync and keeps its own setup.'**
-  String get householdSyncDeleteBody;
+  /// **'This deletes the household\'s profiles, channels, settings, watch state, logos and devices from the backend. Every device signs out of your account and keeps its own setup.'**
+  String get accountDeleteBody;
 
-  /// No description provided for @householdSyncDeleted.
+  /// No description provided for @accountDeleted.
   ///
   /// In en, this message translates to:
-  /// **'Household data deleted. Every device keeps its own setup.'**
-  String get householdSyncDeleted;
+  /// **'Account data deleted. Every device keeps its own setup.'**
+  String get accountDeleted;
 
-  /// No description provided for @householdSyncJustNow.
+  /// No description provided for @accountJustNow.
   ///
   /// In en, this message translates to:
   /// **'just now'**
-  String get householdSyncJustNow;
+  String get accountJustNow;
 
-  /// No description provided for @householdSyncMinutesAgo.
+  /// No description provided for @accountMinutesAgo.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 minute ago} other{{count} minutes ago}}'**
-  String householdSyncMinutesAgo(int count);
+  String accountMinutesAgo(int count);
 
-  /// No description provided for @householdSyncHoursAgo.
+  /// No description provided for @accountHoursAgo.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 hour ago} other{{count} hours ago}}'**
-  String householdSyncHoursAgo(int count);
+  String accountHoursAgo(int count);
 
-  /// No description provided for @householdSyncJoinReplaceServer.
+  /// No description provided for @accountJoinReplaceServer.
   ///
   /// In en, this message translates to:
   /// **'Replace it with this server\'s setup'**
-  String get householdSyncJoinReplaceServer;
+  String get accountJoinReplaceServer;
 
-  /// No description provided for @householdSyncServerIntro.
+  /// No description provided for @accountServerIntro.
   ///
   /// In en, this message translates to:
   /// **'Keep this server\'s profiles, channels and settings in step with the household\'s TVs. The server\'s accounts and their profiles stay on the server.'**
-  String get householdSyncServerIntro;
+  String get accountServerIntro;
 }
 
 class _AppLocalizationsDelegate

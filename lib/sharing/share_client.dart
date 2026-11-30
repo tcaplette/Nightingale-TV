@@ -498,7 +498,7 @@ class ShareClient implements PresenceBackend, PartyBackend {
   @override
   /// The account's share profile. An account that had one and has none now
   /// was deleted with Delete sharing account while the same account keeps a
-  /// household (household-sync D16): its sign-in stays valid for Household
+  /// household (2026-11-29-household-sync D16): its sign-in stays valid for Household
   /// sync, so Sharing signs out here instead, and shows setup.
   Future<ShareProfile?> profile() => _call(() async {
         final rows = await _sb.from('share_profiles').select().eq('user_id', _uid);

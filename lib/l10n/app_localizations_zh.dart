@@ -2630,6 +2630,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get account => '账户';
 
   @override
+  String get mediaServer => '媒体服务器';
+
+  @override
   String get watching => '观看';
 
   @override
@@ -6474,123 +6477,178 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get householdSync => '家庭同步';
+  String get accountIntroNever => '绝不存储视频、密码或服务器登录信息。每台设备自己登录你的服务器。';
 
   @override
-  String get householdSyncSignInTo => '登录家庭同步';
+  String get accountOptOut => '不登录的话，一切都像现在一样留在这台设备上。';
 
   @override
-  String get householdSyncIntroTitle => '让每台电视保持一致';
+  String get accountOfficialBackend => 'Nightingale TV 的后端';
 
   @override
-  String get householdSyncIntroWhat =>
-      '登录一次，这个家庭的个人资料、频道、设置和继续观看就会在每台已登录的电视、手机和电脑上保持一致。';
+  String get accountSignInTitle => '登录 Nightingale TV';
 
   @override
-  String householdSyncIntroStored(Object backend) {
-    return '存储在 $backend：你的邮箱，以及这个家庭的设置和观看进度。';
-  }
+  String get accountFeatureEverywhere => '你家庭的个人资料、频道和设置，出现在每台已登录的电视、手机和电脑上。';
 
   @override
-  String get householdSyncIntroNever => '绝不存储视频、密码或服务器登录信息。每台设备自己登录你的服务器。';
+  String get accountFeatureContinue => '“继续观看”可以在其中任意一台上接着看。';
 
   @override
-  String get householdSyncOptOut => '不登录的话，一切都像现在一样留在这台设备上。';
+  String get accountFeatureNewTv => '新电视登录后会自动完成设置。';
 
   @override
-  String get householdSyncOfficialBackend => 'Nightingale TV 的后端';
+  String get accountFeatureLive => '更改会在几秒内出现在其他设备上。';
 
   @override
-  String get householdSyncBackend => '后端';
+  String get accountStoredOfficial =>
+      '保存在 Nightingale TV 的后端：你的电子邮件，以及这个家庭的设置和观看进度。';
 
   @override
-  String householdSyncBackendIs(Object name) {
+  String get accountStoredOwn => '保存在你自己的 Supabase 项目中：你的电子邮件，以及这个家庭的设置和观看进度。';
+
+  @override
+  String get accountUseOfficial => '登录 Nightingale TV 的后端';
+
+  @override
+  String get accountOffline => '无法连接到后端。请检查网络连接后重试。';
+
+  @override
+  String get accountPasswordIntro => '用电子邮件和密码登录你的 Supabase 项目。不会发送任何电子邮件。';
+
+  @override
+  String get accountPassword => '密码';
+
+  @override
+  String get accountPasswordAgain => '再次输入密码';
+
+  @override
+  String get accountCreate => '创建账户';
+
+  @override
+  String get accountHaveAccount => '我已有账户';
+
+  @override
+  String get accountForgot => '忘记密码？';
+
+  @override
+  String get accountForgotBody =>
+      '请在 Supabase 控制台的 Authentication，然后 Users 中重置。';
+
+  @override
+  String get accountWrongPassword => '电子邮件和密码不匹配。';
+
+  @override
+  String get accountEmailTaken => '这个电子邮件已有账户。请改为登录。';
+
+  @override
+  String get accountWeakPassword => '请至少使用 8 个字符。';
+
+  @override
+  String get accountPasswordsDiffer => '两次输入的密码不一致。';
+
+  @override
+  String get accountConfirmEmail => '请在电子邮件中确认账户，然后登录。';
+
+  @override
+  String get onboardingContinue => '继续';
+
+  @override
+  String get onboardingSkip => '跳过';
+
+  @override
+  String get onboardingTryAgain => '重试';
+
+  @override
+  String get sharingDeleteKeepsAccount => '你的账户会保留，每台设备会继续同步它的设置。';
+
+  @override
+  String get accountBackend => '后端';
+
+  @override
+  String accountBackendIs(Object name) {
     return '后端：$name';
   }
 
   @override
-  String get householdSyncUseOwnBackend => '使用我自己的后端';
+  String get accountUseOwnBackend => '使用你自己的 Supabase';
 
   @override
-  String householdSyncUseBuild(Object name) {
+  String accountUseBuild(Object name) {
     return '使用 $name';
   }
 
   @override
-  String get householdSyncNoBackend =>
-      '此版本没有家庭同步的后端。请使用你自己的 Supabase 项目：SELF_HOSTING.md 说明了如何创建。';
+  String get accountNoBackend => '使用你自己的 Supabase 项目：SELF_HOSTING.md 说明了如何创建。';
 
   @override
-  String get householdSyncOwnBackendIntro =>
+  String get accountOwnBackendIntro =>
       '输入你的 Supabase 项目地址和它的公开密钥（publishable key）。';
 
   @override
-  String get householdSyncBackendTitle => '家庭同步后端';
+  String get accountBackendTitle => '你自己的 Supabase';
 
   @override
-  String get householdSyncBackendPageIntro =>
-      '粘贴你的 Supabase 项目地址和公开密钥。电视会先检查再保存。';
+  String get accountBackendPageIntro => '粘贴你的 Supabase 项目地址和公开密钥。电视会先检查再保存。';
 
   @override
-  String get householdSyncBackendAddress => '项目地址';
+  String get accountBackendAddress => '项目地址';
 
   @override
-  String get householdSyncBackendKey => '公开密钥（publishable key）';
+  String get accountBackendKey => '公开密钥（publishable key）';
 
   @override
-  String get householdSyncBackendSend => '发送到电视';
+  String get accountBackendSend => '发送到电视';
 
   @override
-  String get householdSyncBackendMissing => '请填写地址和密钥。';
+  String get accountBackendMissing => '请填写地址和密钥。';
 
   @override
-  String get householdSyncCheckTv => '请在电视上完成';
+  String get accountCheckTv => '请在电视上完成';
 
   @override
-  String get householdSyncCheckBackend => '检查并使用';
+  String get accountCheckBackend => '检查并使用';
 
   @override
-  String get householdSyncChecking => '正在检查…';
+  String get accountChecking => '正在检查…';
 
   @override
-  String get householdSyncSecretKey =>
+  String get accountSecretKey =>
       '请使用公开密钥（publishable key），切勿使用私密密钥（secret key）。';
 
   @override
-  String get householdSyncNotSetUp => '此后端未设置家庭同步。SELF_HOSTING.md 说明了方法。';
+  String get accountNotSetUp =>
+      '这个 Supabase 项目尚未为 Nightingale TV 设置。SELF_HOSTING.md 说明了如何设置。';
 
   @override
-  String get householdSyncUnreachable => '无法连接到此地址的 Supabase 项目。';
+  String get accountUnreachable => '无法连接到此地址的 Supabase 项目。';
 
   @override
-  String get householdSyncNeedsUpdate => '此后端需要更新。';
+  String get accountNeedsUpdate => '此后端需要更新。';
 
   @override
-  String get householdSyncNeedsUpdateOwn =>
-      '请运行 supabase/deploy.sh migrations。';
+  String get accountNeedsUpdateOwn => '请运行 supabase/deploy.sh migrations。';
 
   @override
-  String get householdSyncChangeBackendTitle => '更换后端？';
+  String get accountChangeBackendTitle => '更换后端？';
 
   @override
-  String get householdSyncChangeBackendBody =>
-      '这台设备将停止与当前后端同步，并保留它的设置。那里的内容不会被删除。';
+  String get accountChangeBackendBody => '这台设备将停止与当前后端同步，并保留它的设置。那里的内容不会被删除。';
 
   @override
-  String get householdSyncJoinTitle => '这台电视有自己的设置';
+  String get accountJoinTitle => '这台电视有自己的设置';
 
   @override
-  String get householdSyncJoinBody =>
-      '你的账户已经有一个家庭。请选择这台电视保留哪一个。无论哪种，都可以在备份与恢复中撤销。';
+  String get accountJoinBody => '你的账户已经有一个家庭。请选择这台电视保留哪一个。无论哪种，都可以在备份与恢复中撤销。';
 
   @override
-  String get householdSyncJoinAccount => '使用你账户中的家庭';
+  String get accountJoinAccount => '使用你账户中的家庭';
 
   @override
-  String get householdSyncJoinReplace => '用这台电视的设置替换';
+  String get accountJoinReplace => '用这台电视的设置替换';
 
   @override
-  String householdSyncSide(Object profiles, int count) {
+  String accountSide(Object profiles, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6600,24 +6658,24 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get householdSyncJoinUndoNote =>
-      '撤销后会恢复这台电视的设置，并退出家庭同步。之后每个个人资料需要重新登录它的服务器。';
+  String get accountJoinUndoNote =>
+      '撤销后，这台电视会恢复自己的设置，并从你的账户退出登录。之后每个个人资料都要重新登录自己的服务器。';
 
   @override
-  String householdSyncSignedInAs(Object email) {
+  String accountSignedInAs(Object email) {
     return '已登录为 $email';
   }
 
   @override
-  String householdSyncSynced(Object when) {
+  String accountSynced(Object when) {
     return '已同步（$when）';
   }
 
   @override
-  String get householdSyncNotYet => '尚未同步';
+  String get accountNotYet => '尚未同步';
 
   @override
-  String householdSyncSending(int count) {
+  String accountSending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6627,7 +6685,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String householdSyncCantReach(int count) {
+  String accountCantReach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6638,65 +6696,65 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get householdSyncFullFiles => '家庭同步已满：台标和文件。';
+  String get accountFullFiles => '你的账户已满：台标和文件。';
 
   @override
-  String get householdSyncFullRecords => '家庭同步已满：频道和设置。';
+  String get accountFullRecords => '你的账户已满：频道和设置。';
 
   @override
-  String get householdSyncFullDevices => '这个家庭已有 10 台设备。请先在“设备”中移除一台。';
+  String get accountFullDevices => '这个账户已有 10 台设备。请先在“设备”中移除一台。';
 
   @override
-  String get householdSyncWaitingUndo => '来自另一台设备的更改正在等待：无法先保存撤销点。';
+  String get accountWaitingUndo => '来自另一台设备的更改正在等待：无法先保存撤销点。';
 
   @override
-  String get householdSyncSignedOutRefused => '已退出登录。请重新登录以继续同步。';
+  String get accountSignedOutRefused => '已退出登录。请重新登录以继续同步。';
 
   @override
-  String get householdSyncRemoved => '这台设备已从家庭同步中移除。它的设置会保留。';
+  String get accountRemoved => '这台设备已从你的账户中移除。它的设置会保留。';
 
   @override
-  String get householdSyncSyncNow => '立即同步';
+  String get accountSyncNow => '立即同步';
 
   @override
-  String get householdSyncDevices => '设备';
+  String get accountDevices => '设备';
 
   @override
-  String get householdSyncThisDevice => '本设备';
+  String get accountThisDevice => '本设备';
 
   @override
-  String householdSyncLastSynced(Object when) {
+  String accountLastSynced(Object when) {
     return '上次同步：$when';
   }
 
   @override
-  String get householdSyncKindTv => 'Android TV';
+  String get accountKindTv => 'Android TV';
 
   @override
-  String get householdSyncKindPhone => '手机';
+  String get accountKindPhone => '手机';
 
   @override
-  String get householdSyncKindLinux => 'Linux';
+  String get accountKindLinux => 'Linux';
 
   @override
-  String get householdSyncKindServer => 'Docker 服务器';
+  String get accountKindServer => 'Docker 服务器';
 
   @override
-  String householdSyncRemoveTitle(Object name) {
+  String accountRemoveTitle(Object name) {
     return '移除 $name？';
   }
 
   @override
-  String get householdSyncRemoveBody => '它会在下次连接时停止同步，并保留它的设置。';
+  String get accountRemoveBody => '它会在下次连接时停止同步，并保留它的设置。';
 
   @override
-  String get householdSyncSignOutTitle => '退出家庭同步？';
+  String get accountSignOutTitle => '退出你的账户？';
 
   @override
-  String get householdSyncSignOutBody => '这台设备将停止同步并保留它的设置。家庭中的其他设备会继续同步。';
+  String get accountSignOutBody => '这台设备将停止同步并保留它的设置。家庭中的其他设备会继续同步。';
 
   @override
-  String householdSyncSignOutWaiting(int count) {
+  String accountSignOutWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6706,23 +6764,23 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get householdSyncDelete => '删除家庭数据';
+  String get accountDelete => '删除账户数据';
 
   @override
-  String get householdSyncDeleteTitle => '删除家庭数据？';
+  String get accountDeleteTitle => '删除账户数据？';
 
   @override
-  String get householdSyncDeleteBody =>
-      '这会从后端删除家庭的个人资料、频道、设置、观看进度、台标和设备。每台设备都会退出家庭同步，并保留自己的设置。';
+  String get accountDeleteBody =>
+      '这会从后端删除这个家庭的个人资料、频道、设置、观看进度、台标和设备。每台设备都会退出你的账户，并保留自己的设置。';
 
   @override
-  String get householdSyncDeleted => '家庭数据已删除。每台设备都保留自己的设置。';
+  String get accountDeleted => '账户数据已删除。每台设备都保留自己的设置。';
 
   @override
-  String get householdSyncJustNow => '刚刚';
+  String get accountJustNow => '刚刚';
 
   @override
-  String householdSyncMinutesAgo(int count) {
+  String accountMinutesAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6732,7 +6790,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String householdSyncHoursAgo(int count) {
+  String accountHoursAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6742,10 +6800,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get householdSyncJoinReplaceServer => '用这台服务器的设置替换';
+  String get accountJoinReplaceServer => '用这台服务器的设置替换';
 
   @override
-  String get householdSyncServerIntro =>
+  String get accountServerIntro =>
       '让这台服务器的个人资料、频道和设置与家庭的电视保持一致。服务器的账户及其个人资料分配留在服务器上。';
 }
 
@@ -9371,6 +9429,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get account => '帳戶';
+
+  @override
+  String get mediaServer => '媒體伺服器';
 
   @override
   String get watching => '觀看';
@@ -13217,123 +13278,178 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSync => '家庭同步';
+  String get accountIntroNever => '絕不儲存影片、密碼或伺服器登入資訊。每台裝置自行登入你的伺服器。';
 
   @override
-  String get householdSyncSignInTo => '登入家庭同步';
+  String get accountOptOut => '不登入的話，一切都像現在一樣留在這台裝置上。';
 
   @override
-  String get householdSyncIntroTitle => '讓每台電視保持一致';
+  String get accountOfficialBackend => 'Nightingale TV 的後端';
 
   @override
-  String get householdSyncIntroWhat =>
-      '登入一次，這個家庭的設定檔、頻道、設定和繼續觀看就會在每台已登入的電視、手機和電腦上保持一致。';
+  String get accountSignInTitle => '登入 Nightingale TV';
 
   @override
-  String householdSyncIntroStored(Object backend) {
-    return '儲存在 $backend：你的電子郵件，以及這個家庭的設定和觀看進度。';
-  }
+  String get accountFeatureEverywhere => '你家庭的設定檔、頻道和設定，出現在每台已登入的電視、手機和電腦上。';
 
   @override
-  String get householdSyncIntroNever => '絕不儲存影片、密碼或伺服器登入資訊。每台裝置自行登入你的伺服器。';
+  String get accountFeatureContinue => '「繼續觀看」可以在其中任何一台上接著看。';
 
   @override
-  String get householdSyncOptOut => '不登入的話，一切都像現在一樣留在這台裝置上。';
+  String get accountFeatureNewTv => '新電視登入後會自動完成設定。';
 
   @override
-  String get householdSyncOfficialBackend => 'Nightingale TV 的後端';
+  String get accountFeatureLive => '變更會在幾秒內出現在其他裝置上。';
 
   @override
-  String get householdSyncBackend => '後端';
+  String get accountStoredOfficial =>
+      '儲存在 Nightingale TV 的後端：你的電子郵件，以及這個家庭的設定和觀看進度。';
 
   @override
-  String householdSyncBackendIs(Object name) {
+  String get accountStoredOwn => '儲存在你自己的 Supabase 專案中：你的電子郵件，以及這個家庭的設定和觀看進度。';
+
+  @override
+  String get accountUseOfficial => '登入 Nightingale TV 的後端';
+
+  @override
+  String get accountOffline => '無法連線到後端。請檢查網路連線後再試一次。';
+
+  @override
+  String get accountPasswordIntro => '用電子郵件和密碼登入你的 Supabase 專案。不會傳送任何電子郵件。';
+
+  @override
+  String get accountPassword => '密碼';
+
+  @override
+  String get accountPasswordAgain => '再次輸入密碼';
+
+  @override
+  String get accountCreate => '建立帳戶';
+
+  @override
+  String get accountHaveAccount => '我已有帳戶';
+
+  @override
+  String get accountForgot => '忘記密碼？';
+
+  @override
+  String get accountForgotBody =>
+      '請在 Supabase 控制台的 Authentication，然後 Users 中重設。';
+
+  @override
+  String get accountWrongPassword => '電子郵件和密碼不相符。';
+
+  @override
+  String get accountEmailTaken => '這個電子郵件已有帳戶。請改為登入。';
+
+  @override
+  String get accountWeakPassword => '請至少使用 8 個字元。';
+
+  @override
+  String get accountPasswordsDiffer => '兩次輸入的密碼不一致。';
+
+  @override
+  String get accountConfirmEmail => '請在電子郵件中確認帳戶，然後登入。';
+
+  @override
+  String get onboardingContinue => '繼續';
+
+  @override
+  String get onboardingSkip => '略過';
+
+  @override
+  String get onboardingTryAgain => '再試一次';
+
+  @override
+  String get sharingDeleteKeepsAccount => '你的帳戶會保留，每台裝置會繼續同步它的設定。';
+
+  @override
+  String get accountBackend => '後端';
+
+  @override
+  String accountBackendIs(Object name) {
     return '後端：$name';
   }
 
   @override
-  String get householdSyncUseOwnBackend => '使用我自己的後端';
+  String get accountUseOwnBackend => '使用你自己的 Supabase';
 
   @override
-  String householdSyncUseBuild(Object name) {
+  String accountUseBuild(Object name) {
     return '使用 $name';
   }
 
   @override
-  String get householdSyncNoBackend =>
-      '此版本沒有家庭同步的後端。請使用你自己的 Supabase 專案：SELF_HOSTING.md 說明了如何建立。';
+  String get accountNoBackend => '使用你自己的 Supabase 專案：SELF_HOSTING.md 說明了如何建立。';
 
   @override
-  String get householdSyncOwnBackendIntro =>
+  String get accountOwnBackendIntro =>
       '輸入你的 Supabase 專案位址和它的公開金鑰（publishable key）。';
 
   @override
-  String get householdSyncBackendTitle => '家庭同步後端';
+  String get accountBackendTitle => '你自己的 Supabase';
 
   @override
-  String get householdSyncBackendPageIntro =>
-      '貼上你的 Supabase 專案位址和公開金鑰。電視會先檢查再儲存。';
+  String get accountBackendPageIntro => '貼上你的 Supabase 專案位址和公開金鑰。電視會先檢查再儲存。';
 
   @override
-  String get householdSyncBackendAddress => '專案位址';
+  String get accountBackendAddress => '專案位址';
 
   @override
-  String get householdSyncBackendKey => '公開金鑰（publishable key）';
+  String get accountBackendKey => '公開金鑰（publishable key）';
 
   @override
-  String get householdSyncBackendSend => '傳送到電視';
+  String get accountBackendSend => '傳送到電視';
 
   @override
-  String get householdSyncBackendMissing => '請填寫位址和金鑰。';
+  String get accountBackendMissing => '請填寫位址和金鑰。';
 
   @override
-  String get householdSyncCheckTv => '請在電視上完成';
+  String get accountCheckTv => '請在電視上完成';
 
   @override
-  String get householdSyncCheckBackend => '檢查並使用';
+  String get accountCheckBackend => '檢查並使用';
 
   @override
-  String get householdSyncChecking => '正在檢查…';
+  String get accountChecking => '正在檢查…';
 
   @override
-  String get householdSyncSecretKey =>
+  String get accountSecretKey =>
       '請使用公開金鑰（publishable key），切勿使用私密金鑰（secret key）。';
 
   @override
-  String get householdSyncNotSetUp => '此後端未設定家庭同步。SELF_HOSTING.md 說明了方法。';
+  String get accountNotSetUp =>
+      '這個 Supabase 專案尚未為 Nightingale TV 設定。SELF_HOSTING.md 說明了如何設定。';
 
   @override
-  String get householdSyncUnreachable => '無法連線到此位址的 Supabase 專案。';
+  String get accountUnreachable => '無法連線到此位址的 Supabase 專案。';
 
   @override
-  String get householdSyncNeedsUpdate => '此後端需要更新。';
+  String get accountNeedsUpdate => '此後端需要更新。';
 
   @override
-  String get householdSyncNeedsUpdateOwn =>
-      '請執行 supabase/deploy.sh migrations。';
+  String get accountNeedsUpdateOwn => '請執行 supabase/deploy.sh migrations。';
 
   @override
-  String get householdSyncChangeBackendTitle => '變更後端？';
+  String get accountChangeBackendTitle => '變更後端？';
 
   @override
-  String get householdSyncChangeBackendBody =>
-      '這台裝置將停止與目前的後端同步，並保留它的設定。那裡的內容不會被刪除。';
+  String get accountChangeBackendBody => '這台裝置將停止與目前的後端同步，並保留它的設定。那裡的內容不會被刪除。';
 
   @override
-  String get householdSyncJoinTitle => '這台電視有自己的設定';
+  String get accountJoinTitle => '這台電視有自己的設定';
 
   @override
-  String get householdSyncJoinBody =>
-      '你的帳戶已經有一個家庭。請選擇這台電視保留哪一個。無論哪種，都可以在備份與還原中復原。';
+  String get accountJoinBody => '你的帳戶已經有一個家庭。請選擇這台電視保留哪一個。無論哪種，都可以在備份與還原中復原。';
 
   @override
-  String get householdSyncJoinAccount => '使用你帳戶中的家庭';
+  String get accountJoinAccount => '使用你帳戶中的家庭';
 
   @override
-  String get householdSyncJoinReplace => '用這台電視的設定取代';
+  String get accountJoinReplace => '用這台電視的設定取代';
 
   @override
-  String householdSyncSide(Object profiles, int count) {
+  String accountSide(Object profiles, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -13343,24 +13459,24 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSyncJoinUndoNote =>
-      '復原後會還原這台電視的設定，並登出家庭同步。之後每個設定檔需要重新登入它的伺服器。';
+  String get accountJoinUndoNote =>
+      '復原後，這台電視會恢復自己的設定，並從你的帳戶登出。之後每個設定檔都要重新登入自己的伺服器。';
 
   @override
-  String householdSyncSignedInAs(Object email) {
+  String accountSignedInAs(Object email) {
     return '已登入為 $email';
   }
 
   @override
-  String householdSyncSynced(Object when) {
+  String accountSynced(Object when) {
     return '已同步（$when）';
   }
 
   @override
-  String get householdSyncNotYet => '尚未同步';
+  String get accountNotYet => '尚未同步';
 
   @override
-  String householdSyncSending(int count) {
+  String accountSending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -13370,7 +13486,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String householdSyncCantReach(int count) {
+  String accountCantReach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -13381,65 +13497,65 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSyncFullFiles => '家庭同步已滿：台標和檔案。';
+  String get accountFullFiles => '你的帳戶已滿：台標和檔案。';
 
   @override
-  String get householdSyncFullRecords => '家庭同步已滿：頻道和設定。';
+  String get accountFullRecords => '你的帳戶已滿：頻道和設定。';
 
   @override
-  String get householdSyncFullDevices => '這個家庭已有 10 台裝置。請先在「裝置」中移除一台。';
+  String get accountFullDevices => '這個帳戶已有 10 台裝置。請先在「裝置」中移除一台。';
 
   @override
-  String get householdSyncWaitingUndo => '來自另一台裝置的變更正在等待：無法先儲存復原點。';
+  String get accountWaitingUndo => '來自另一台裝置的變更正在等待：無法先儲存復原點。';
 
   @override
-  String get householdSyncSignedOutRefused => '已登出。請重新登入以繼續同步。';
+  String get accountSignedOutRefused => '已登出。請重新登入以繼續同步。';
 
   @override
-  String get householdSyncRemoved => '這台裝置已從家庭同步中移除。它的設定會保留。';
+  String get accountRemoved => '這台裝置已從你的帳戶中移除。它的設定會保留。';
 
   @override
-  String get householdSyncSyncNow => '立即同步';
+  String get accountSyncNow => '立即同步';
 
   @override
-  String get householdSyncDevices => '裝置';
+  String get accountDevices => '裝置';
 
   @override
-  String get householdSyncThisDevice => '本裝置';
+  String get accountThisDevice => '本裝置';
 
   @override
-  String householdSyncLastSynced(Object when) {
+  String accountLastSynced(Object when) {
     return '上次同步：$when';
   }
 
   @override
-  String get householdSyncKindTv => 'Android TV';
+  String get accountKindTv => 'Android TV';
 
   @override
-  String get householdSyncKindPhone => '手機';
+  String get accountKindPhone => '手機';
 
   @override
-  String get householdSyncKindLinux => 'Linux';
+  String get accountKindLinux => 'Linux';
 
   @override
-  String get householdSyncKindServer => 'Docker 伺服器';
+  String get accountKindServer => 'Docker 伺服器';
 
   @override
-  String householdSyncRemoveTitle(Object name) {
+  String accountRemoveTitle(Object name) {
     return '移除 $name？';
   }
 
   @override
-  String get householdSyncRemoveBody => '它會在下次連線時停止同步，並保留它的設定。';
+  String get accountRemoveBody => '它會在下次連線時停止同步，並保留它的設定。';
 
   @override
-  String get householdSyncSignOutTitle => '登出家庭同步？';
+  String get accountSignOutTitle => '登出你的帳戶？';
 
   @override
-  String get householdSyncSignOutBody => '這台裝置將停止同步並保留它的設定。家庭中的其他裝置會繼續同步。';
+  String get accountSignOutBody => '這台裝置將停止同步並保留它的設定。家庭中的其他裝置會繼續同步。';
 
   @override
-  String householdSyncSignOutWaiting(int count) {
+  String accountSignOutWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -13449,23 +13565,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSyncDelete => '刪除家庭資料';
+  String get accountDelete => '刪除帳戶資料';
 
   @override
-  String get householdSyncDeleteTitle => '刪除家庭資料？';
+  String get accountDeleteTitle => '刪除帳戶資料？';
 
   @override
-  String get householdSyncDeleteBody =>
-      '這會從後端刪除家庭的設定檔、頻道、設定、觀看進度、台標和裝置。每台裝置都會登出家庭同步，並保留自己的設定。';
+  String get accountDeleteBody =>
+      '這會從後端刪除這個家庭的設定檔、頻道、設定、觀看進度、台標和裝置。每台裝置都會登出你的帳戶，並保留自己的設定。';
 
   @override
-  String get householdSyncDeleted => '家庭資料已刪除。每台裝置都保留自己的設定。';
+  String get accountDeleted => '帳戶資料已刪除。每台裝置都保留自己的設定。';
 
   @override
-  String get householdSyncJustNow => '剛剛';
+  String get accountJustNow => '剛剛';
 
   @override
-  String householdSyncMinutesAgo(int count) {
+  String accountMinutesAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -13475,7 +13591,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String householdSyncHoursAgo(int count) {
+  String accountHoursAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -13485,10 +13601,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSyncJoinReplaceServer => '用這台伺服器的設定取代';
+  String get accountJoinReplaceServer => '用這台伺服器的設定取代';
 
   @override
-  String get householdSyncServerIntro =>
+  String get accountServerIntro =>
       '讓這台伺服器的設定檔、頻道和設定與家庭的電視保持一致。伺服器的帳戶及其設定檔指派留在伺服器上。';
 }
 
@@ -16115,6 +16231,9 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
 
   @override
   String get account => '帳戶';
+
+  @override
+  String get mediaServer => '媒體伺服器';
 
   @override
   String get watching => '觀看';
@@ -19962,123 +20081,178 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSync => '家庭同步';
+  String get accountIntroNever => '絕不儲存影片、密碼或伺服器登入資訊。每部裝置自行登入你的伺服器。';
 
   @override
-  String get householdSyncSignInTo => '登入家庭同步';
+  String get accountOptOut => '不登入的話，一切都像現在一樣留在這部裝置上。';
 
   @override
-  String get householdSyncIntroTitle => '讓每台電視保持一致';
+  String get accountOfficialBackend => 'Nightingale TV 的後端';
 
   @override
-  String get householdSyncIntroWhat =>
-      '登入一次，這個家庭的個人檔案、頻道、設定和繼續觀看就會在每部已登入的電視、手機和電腦上保持一致。';
+  String get accountSignInTitle => '登入 Nightingale TV';
 
   @override
-  String householdSyncIntroStored(Object backend) {
-    return '儲存在 $backend：你的電子郵件，以及這個家庭的設定和觀看進度。';
-  }
+  String get accountFeatureEverywhere => '你家庭的設定檔、頻道和設定，出現在每部已登入的電視、手機和電腦上。';
 
   @override
-  String get householdSyncIntroNever => '絕不儲存影片、密碼或伺服器登入資訊。每部裝置自行登入你的伺服器。';
+  String get accountFeatureContinue => '「繼續觀看」可以在其中任何一部上接着看。';
 
   @override
-  String get householdSyncOptOut => '不登入的話，一切都像現在一樣留在這部裝置上。';
+  String get accountFeatureNewTv => '新電視登入後會自動完成設定。';
 
   @override
-  String get householdSyncOfficialBackend => 'Nightingale TV 的後端';
+  String get accountFeatureLive => '變更會在幾秒內出現在其他裝置上。';
 
   @override
-  String get householdSyncBackend => '後端';
+  String get accountStoredOfficial =>
+      '儲存在 Nightingale TV 的後端：你的電郵，以及這個家庭的設定和觀看進度。';
 
   @override
-  String householdSyncBackendIs(Object name) {
+  String get accountStoredOwn => '儲存在你自己的 Supabase 項目中：你的電郵，以及這個家庭的設定和觀看進度。';
+
+  @override
+  String get accountUseOfficial => '登入 Nightingale TV 的後端';
+
+  @override
+  String get accountOffline => '無法連接到後端。請檢查網絡連線後再試一次。';
+
+  @override
+  String get accountPasswordIntro => '用電郵和密碼登入你的 Supabase 項目。不會傳送任何電郵。';
+
+  @override
+  String get accountPassword => '密碼';
+
+  @override
+  String get accountPasswordAgain => '再次輸入密碼';
+
+  @override
+  String get accountCreate => '建立帳戶';
+
+  @override
+  String get accountHaveAccount => '我已有帳戶';
+
+  @override
+  String get accountForgot => '忘記密碼？';
+
+  @override
+  String get accountForgotBody =>
+      '請在 Supabase 控制台的 Authentication，然後 Users 中重設。';
+
+  @override
+  String get accountWrongPassword => '電郵和密碼不相符。';
+
+  @override
+  String get accountEmailTaken => '這個電郵已有帳戶。請改為登入。';
+
+  @override
+  String get accountWeakPassword => '請至少使用 8 個字元。';
+
+  @override
+  String get accountPasswordsDiffer => '兩次輸入的密碼不一致。';
+
+  @override
+  String get accountConfirmEmail => '請在電郵中確認帳戶，然後登入。';
+
+  @override
+  String get onboardingContinue => '繼續';
+
+  @override
+  String get onboardingSkip => '略過';
+
+  @override
+  String get onboardingTryAgain => '再試一次';
+
+  @override
+  String get sharingDeleteKeepsAccount => '你的帳戶會保留，每部裝置會繼續同步它的設定。';
+
+  @override
+  String get accountBackend => '後端';
+
+  @override
+  String accountBackendIs(Object name) {
     return '後端：$name';
   }
 
   @override
-  String get householdSyncUseOwnBackend => '使用我自己的後端';
+  String get accountUseOwnBackend => '使用你自己的 Supabase';
 
   @override
-  String householdSyncUseBuild(Object name) {
+  String accountUseBuild(Object name) {
     return '使用 $name';
   }
 
   @override
-  String get householdSyncNoBackend =>
-      '此版本沒有家庭同步的後端。請使用你自己的 Supabase 專案：SELF_HOSTING.md 說明了如何建立。';
+  String get accountNoBackend => '使用你自己的 Supabase 項目：SELF_HOSTING.md 說明了如何建立。';
 
   @override
-  String get householdSyncOwnBackendIntro =>
+  String get accountOwnBackendIntro =>
       '輸入你的 Supabase 專案地址和它的公開金鑰（publishable key）。';
 
   @override
-  String get householdSyncBackendTitle => '家庭同步後端';
+  String get accountBackendTitle => '你自己的 Supabase';
 
   @override
-  String get householdSyncBackendPageIntro =>
-      '貼上你的 Supabase 專案地址和公開金鑰。電視會先檢查再儲存。';
+  String get accountBackendPageIntro => '貼上你的 Supabase 專案地址和公開金鑰。電視會先檢查再儲存。';
 
   @override
-  String get householdSyncBackendAddress => '專案地址';
+  String get accountBackendAddress => '專案地址';
 
   @override
-  String get householdSyncBackendKey => '公開金鑰（publishable key）';
+  String get accountBackendKey => '公開金鑰（publishable key）';
 
   @override
-  String get householdSyncBackendSend => '傳送到電視';
+  String get accountBackendSend => '傳送到電視';
 
   @override
-  String get householdSyncBackendMissing => '請填寫地址和金鑰。';
+  String get accountBackendMissing => '請填寫地址和金鑰。';
 
   @override
-  String get householdSyncCheckTv => '請在電視上完成';
+  String get accountCheckTv => '請在電視上完成';
 
   @override
-  String get householdSyncCheckBackend => '檢查並使用';
+  String get accountCheckBackend => '檢查並使用';
 
   @override
-  String get householdSyncChecking => '正在檢查…';
+  String get accountChecking => '正在檢查…';
 
   @override
-  String get householdSyncSecretKey =>
+  String get accountSecretKey =>
       '請使用公開金鑰（publishable key），切勿使用私密金鑰（secret key）。';
 
   @override
-  String get householdSyncNotSetUp => '此後端未設定家庭同步。SELF_HOSTING.md 說明了方法。';
+  String get accountNotSetUp =>
+      '這個 Supabase 項目尚未為 Nightingale TV 設定。SELF_HOSTING.md 說明了如何設定。';
 
   @override
-  String get householdSyncUnreachable => '無法連線到此地址的 Supabase 專案。';
+  String get accountUnreachable => '無法連線到此地址的 Supabase 專案。';
 
   @override
-  String get householdSyncNeedsUpdate => '此後端需要更新。';
+  String get accountNeedsUpdate => '此後端需要更新。';
 
   @override
-  String get householdSyncNeedsUpdateOwn =>
-      '請執行 supabase/deploy.sh migrations。';
+  String get accountNeedsUpdateOwn => '請執行 supabase/deploy.sh migrations。';
 
   @override
-  String get householdSyncChangeBackendTitle => '變更後端？';
+  String get accountChangeBackendTitle => '變更後端？';
 
   @override
-  String get householdSyncChangeBackendBody =>
-      '這部裝置將停止與目前的後端同步，並保留它的設定。那裡的內容不會被刪除。';
+  String get accountChangeBackendBody => '這部裝置將停止與目前的後端同步，並保留它的設定。那裡的內容不會被刪除。';
 
   @override
-  String get householdSyncJoinTitle => '這部電視有自己的設定';
+  String get accountJoinTitle => '這部電視有自己的設定';
 
   @override
-  String get householdSyncJoinBody =>
-      '你的帳戶已經有一個家庭。請選擇這部電視保留哪一個。無論哪種，都可以在備份與還原中復原。';
+  String get accountJoinBody => '你的帳戶已經有一個家庭。請選擇這部電視保留哪一個。無論哪種，都可以在備份與還原中復原。';
 
   @override
-  String get householdSyncJoinAccount => '使用你帳戶中的家庭';
+  String get accountJoinAccount => '使用你帳戶中的家庭';
 
   @override
-  String get householdSyncJoinReplace => '用這部電視的設定取代';
+  String get accountJoinReplace => '用這部電視的設定取代';
 
   @override
-  String householdSyncSide(Object profiles, int count) {
+  String accountSide(Object profiles, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -20088,24 +20262,24 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSyncJoinUndoNote =>
-      '復原後會還原這部電視的設定，並登出家庭同步。之後每個個人檔案需要重新登入它的伺服器。';
+  String get accountJoinUndoNote =>
+      '復原後，這部電視會恢復自己的設定，並從你的帳戶登出。之後每個設定檔都要重新登入自己的伺服器。';
 
   @override
-  String householdSyncSignedInAs(Object email) {
+  String accountSignedInAs(Object email) {
     return '已登入為 $email';
   }
 
   @override
-  String householdSyncSynced(Object when) {
+  String accountSynced(Object when) {
     return '已同步（$when）';
   }
 
   @override
-  String get householdSyncNotYet => '尚未同步';
+  String get accountNotYet => '尚未同步';
 
   @override
-  String householdSyncSending(int count) {
+  String accountSending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -20115,7 +20289,7 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   }
 
   @override
-  String householdSyncCantReach(int count) {
+  String accountCantReach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -20126,65 +20300,65 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSyncFullFiles => '家庭同步已滿：台標和檔案。';
+  String get accountFullFiles => '你的帳戶已滿：台標和檔案。';
 
   @override
-  String get householdSyncFullRecords => '家庭同步已滿：頻道和設定。';
+  String get accountFullRecords => '你的帳戶已滿：頻道和設定。';
 
   @override
-  String get householdSyncFullDevices => '這個家庭已有 10 部裝置。請先在「裝置」中移除一部。';
+  String get accountFullDevices => '這個帳戶已有 10 部裝置。請先在「裝置」中移除一部。';
 
   @override
-  String get householdSyncWaitingUndo => '來自另一部裝置的變更正在等待：無法先儲存復原點。';
+  String get accountWaitingUndo => '來自另一部裝置的變更正在等待：無法先儲存復原點。';
 
   @override
-  String get householdSyncSignedOutRefused => '已登出。請重新登入以繼續同步。';
+  String get accountSignedOutRefused => '已登出。請重新登入以繼續同步。';
 
   @override
-  String get householdSyncRemoved => '這部裝置已從家庭同步中移除。它的設定會保留。';
+  String get accountRemoved => '這部裝置已從你的帳戶中移除。它的設定會保留。';
 
   @override
-  String get householdSyncSyncNow => '立即同步';
+  String get accountSyncNow => '立即同步';
 
   @override
-  String get householdSyncDevices => '裝置';
+  String get accountDevices => '裝置';
 
   @override
-  String get householdSyncThisDevice => '本裝置';
+  String get accountThisDevice => '本裝置';
 
   @override
-  String householdSyncLastSynced(Object when) {
+  String accountLastSynced(Object when) {
     return '上次同步：$when';
   }
 
   @override
-  String get householdSyncKindTv => 'Android TV';
+  String get accountKindTv => 'Android TV';
 
   @override
-  String get householdSyncKindPhone => '手機';
+  String get accountKindPhone => '手機';
 
   @override
-  String get householdSyncKindLinux => 'Linux';
+  String get accountKindLinux => 'Linux';
 
   @override
-  String get householdSyncKindServer => 'Docker 伺服器';
+  String get accountKindServer => 'Docker 伺服器';
 
   @override
-  String householdSyncRemoveTitle(Object name) {
+  String accountRemoveTitle(Object name) {
     return '移除 $name？';
   }
 
   @override
-  String get householdSyncRemoveBody => '它會在下次連線時停止同步，並保留它的設定。';
+  String get accountRemoveBody => '它會在下次連線時停止同步，並保留它的設定。';
 
   @override
-  String get householdSyncSignOutTitle => '登出家庭同步？';
+  String get accountSignOutTitle => '登出你的帳戶？';
 
   @override
-  String get householdSyncSignOutBody => '這部裝置將停止同步並保留它的設定。家庭中的其他裝置會繼續同步。';
+  String get accountSignOutBody => '這部裝置將停止同步並保留它的設定。家庭中的其他裝置會繼續同步。';
 
   @override
-  String householdSyncSignOutWaiting(int count) {
+  String accountSignOutWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -20194,23 +20368,23 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSyncDelete => '刪除家庭資料';
+  String get accountDelete => '刪除帳戶資料';
 
   @override
-  String get householdSyncDeleteTitle => '刪除家庭資料？';
+  String get accountDeleteTitle => '刪除帳戶資料？';
 
   @override
-  String get householdSyncDeleteBody =>
-      '這會從後端刪除家庭的個人檔案、頻道、設定、觀看進度、台標和裝置。每部裝置都會登出家庭同步，並保留自己的設定。';
+  String get accountDeleteBody =>
+      '這會從後端刪除這個家庭的設定檔、頻道、設定、觀看進度、台標和裝置。每部裝置都會登出你的帳戶，並保留自己的設定。';
 
   @override
-  String get householdSyncDeleted => '家庭資料已刪除。每部裝置都保留自己的設定。';
+  String get accountDeleted => '帳戶資料已刪除。每部裝置都保留自己的設定。';
 
   @override
-  String get householdSyncJustNow => '剛剛';
+  String get accountJustNow => '剛剛';
 
   @override
-  String householdSyncMinutesAgo(int count) {
+  String accountMinutesAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -20220,7 +20394,7 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   }
 
   @override
-  String householdSyncHoursAgo(int count) {
+  String accountHoursAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -20230,9 +20404,9 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   }
 
   @override
-  String get householdSyncJoinReplaceServer => '用這部伺服器的設定取代';
+  String get accountJoinReplaceServer => '用這部伺服器的設定取代';
 
   @override
-  String get householdSyncServerIntro =>
+  String get accountServerIntro =>
       '讓這部伺服器的個人檔案、頻道和設定與家庭的電視保持一致。伺服器的帳戶及其個人檔案指派留在伺服器上。';
 }

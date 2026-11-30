@@ -2743,7 +2743,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get libraryLabel => 'BIBLIOTECA';
 
   @override
-  String get account => 'CUENTA';
+  String get account => 'Cuenta';
+
+  @override
+  String get mediaServer => 'SERVIDOR MULTIMEDIA';
 
   @override
   String get watching => 'VIENDO';
@@ -6817,130 +6820,198 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get householdSync => 'Sincronización del hogar';
-
-  @override
-  String get householdSyncSignInTo =>
-      'Iniciar sesión en Sincronización del hogar';
-
-  @override
-  String get householdSyncIntroTitle => 'Todos los televisores al día';
-
-  @override
-  String get householdSyncIntroWhat =>
-      'Inicia sesión una vez y los perfiles, canales, ajustes y Seguir viendo de este hogar serán los mismos en cada televisor, teléfono y ordenador conectado.';
-
-  @override
-  String householdSyncIntroStored(Object backend) {
-    return 'Se guarda en $backend: tu correo, y la configuración y el estado de reproducción de este hogar.';
-  }
-
-  @override
-  String get householdSyncIntroNever =>
+  String get accountIntroNever =>
       'Nunca se guarda ningún vídeo, contraseña ni inicio de sesión de servidor. Cada dispositivo inicia sesión en tus servidores por sí mismo.';
 
   @override
-  String get householdSyncOptOut =>
+  String get accountOptOut =>
       'Si no inicias sesión, todo se queda en este dispositivo, como ahora.';
 
   @override
-  String get householdSyncOfficialBackend => 'Backend de Nightingale TV';
+  String get accountOfficialBackend => 'Backend de Nightingale TV';
 
   @override
-  String get householdSyncBackend => 'Backend';
+  String get accountSignInTitle => 'Iniciar sesión en Nightingale TV';
 
   @override
-  String householdSyncBackendIs(Object name) {
+  String get accountFeatureEverywhere =>
+      'Los perfiles, canales y ajustes de tu hogar en cada televisor, teléfono y ordenador con la sesión iniciada.';
+
+  @override
+  String get accountFeatureContinue =>
+      'Seguir viendo continúa en cualquiera de ellos.';
+
+  @override
+  String get accountFeatureNewTv =>
+      'Un televisor nuevo se configura solo al iniciar sesión.';
+
+  @override
+  String get accountFeatureLive =>
+      'Los cambios aparecen en los demás dispositivos en segundos.';
+
+  @override
+  String get accountStoredOfficial =>
+      'Se guarda en el backend de Nightingale TV: tu correo y la configuración y el estado de reproducción de este hogar.';
+
+  @override
+  String get accountStoredOwn =>
+      'Se guarda en tu propio proyecto de Supabase: tu correo y la configuración y el estado de reproducción de este hogar.';
+
+  @override
+  String get accountUseOfficial =>
+      'Iniciar sesión en el backend de Nightingale TV';
+
+  @override
+  String get accountOffline =>
+      'No se pudo conectar con el backend. Revisa la conexión a internet y vuelve a intentarlo.';
+
+  @override
+  String get accountPasswordIntro =>
+      'Inicia sesión con un correo y una contraseña en tu proyecto de Supabase. No se envía ningún correo.';
+
+  @override
+  String get accountPassword => 'Contraseña';
+
+  @override
+  String get accountPasswordAgain => 'Repite la contraseña';
+
+  @override
+  String get accountCreate => 'Crear cuenta';
+
+  @override
+  String get accountHaveAccount => 'Ya tengo una cuenta';
+
+  @override
+  String get accountForgot => '¿Olvidaste la contraseña?';
+
+  @override
+  String get accountForgotBody =>
+      'Restablécela en tu panel de Supabase, en Authentication y luego Users.';
+
+  @override
+  String get accountWrongPassword =>
+      'Ese correo y esa contraseña no coinciden.';
+
+  @override
+  String get accountEmailTaken =>
+      'Este correo ya tiene una cuenta. Inicia sesión en su lugar.';
+
+  @override
+  String get accountWeakPassword => 'Usa al menos 8 caracteres.';
+
+  @override
+  String get accountPasswordsDiffer => 'Las dos contraseñas no coinciden.';
+
+  @override
+  String get accountConfirmEmail =>
+      'Confirma la cuenta desde tu correo y luego inicia sesión.';
+
+  @override
+  String get onboardingContinue => 'Continuar';
+
+  @override
+  String get onboardingSkip => 'Omitir';
+
+  @override
+  String get onboardingTryAgain => 'Reintentar';
+
+  @override
+  String get sharingDeleteKeepsAccount =>
+      'Tu cuenta se mantiene, y cada dispositivo sigue sincronizando su configuración.';
+
+  @override
+  String get accountBackend => 'Backend';
+
+  @override
+  String accountBackendIs(Object name) {
     return 'Backend: $name';
   }
 
   @override
-  String get householdSyncUseOwnBackend => 'Usar mi propio backend';
+  String get accountUseOwnBackend => 'Usar tu propio Supabase';
 
   @override
-  String householdSyncUseBuild(Object name) {
+  String accountUseBuild(Object name) {
     return 'Usar $name';
   }
 
   @override
-  String get householdSyncNoBackend =>
-      'Esta versión no tiene backend para Sincronización del hogar. Usa tu propio proyecto de Supabase: SELF_HOSTING.md explica cómo crear uno.';
+  String get accountNoBackend =>
+      'Usa tu propio proyecto de Supabase: SELF_HOSTING.md explica cómo crear uno.';
 
   @override
-  String get householdSyncOwnBackendIntro =>
+  String get accountOwnBackendIntro =>
       'Escribe la dirección de tu proyecto de Supabase y su clave pública (publishable key).';
 
   @override
-  String get householdSyncBackendTitle => 'Backend de Sincronización del hogar';
+  String get accountBackendTitle => 'Tu propio Supabase';
 
   @override
-  String get householdSyncBackendPageIntro =>
+  String get accountBackendPageIntro =>
       'Pega la dirección y la clave pública de tu proyecto de Supabase. Tu televisor las comprueba antes de guardarlas.';
 
   @override
-  String get householdSyncBackendAddress => 'Dirección del proyecto';
+  String get accountBackendAddress => 'Dirección del proyecto';
 
   @override
-  String get householdSyncBackendKey => 'Clave pública (publishable key)';
+  String get accountBackendKey => 'Clave pública (publishable key)';
 
   @override
-  String get householdSyncBackendSend => 'Enviar al televisor';
+  String get accountBackendSend => 'Enviar al televisor';
 
   @override
-  String get householdSyncBackendMissing => 'Rellena la dirección y la clave.';
+  String get accountBackendMissing => 'Rellena la dirección y la clave.';
 
   @override
-  String get householdSyncCheckTv => 'Termina en tu televisor';
+  String get accountCheckTv => 'Termina en tu televisor';
 
   @override
-  String get householdSyncCheckBackend => 'Comprobar y usar';
+  String get accountCheckBackend => 'Comprobar y usar';
 
   @override
-  String get householdSyncChecking => 'Comprobando…';
+  String get accountChecking => 'Comprobando…';
 
   @override
-  String get householdSyncSecretKey =>
+  String get accountSecretKey =>
       'Usa la clave pública (publishable key), nunca la clave secreta (secret key).';
 
   @override
-  String get householdSyncNotSetUp =>
-      'Este backend no está preparado para Sincronización del hogar. SELF_HOSTING.md explica cómo.';
+  String get accountNotSetUp =>
+      'Este proyecto de Supabase no está configurado para Nightingale TV. SELF_HOSTING.md explica cómo.';
 
   @override
-  String get householdSyncUnreachable =>
+  String get accountUnreachable =>
       'No se pudo conectar con un proyecto de Supabase en esta dirección.';
 
   @override
-  String get householdSyncNeedsUpdate => 'Este backend necesita actualizarse.';
+  String get accountNeedsUpdate => 'Este backend necesita actualizarse.';
 
   @override
-  String get householdSyncNeedsUpdateOwn =>
-      'Ejecuta supabase/deploy.sh migrations.';
+  String get accountNeedsUpdateOwn => 'Ejecuta supabase/deploy.sh migrations.';
 
   @override
-  String get householdSyncChangeBackendTitle => '¿Cambiar de backend?';
+  String get accountChangeBackendTitle => '¿Cambiar de backend?';
 
   @override
-  String get householdSyncChangeBackendBody =>
+  String get accountChangeBackendBody =>
       'Este dispositivo deja de sincronizarse con el backend actual y conserva su configuración. Allí no se borra nada.';
 
   @override
-  String get householdSyncJoinTitle =>
-      'Este televisor tiene su propia configuración';
+  String get accountJoinTitle => 'Este televisor tiene su propia configuración';
 
   @override
-  String get householdSyncJoinBody =>
+  String get accountJoinBody =>
       'Tu cuenta ya tiene un hogar. Elige cuál conserva este televisor. En cualquier caso, Copia de seguridad y restauración puede deshacerlo.';
 
   @override
-  String get householdSyncJoinAccount => 'Usar el hogar de tu cuenta';
+  String get accountJoinAccount => 'Usar el hogar de tu cuenta';
 
   @override
-  String get householdSyncJoinReplace =>
+  String get accountJoinReplace =>
       'Reemplazarlo por la configuración de este televisor';
 
   @override
-  String householdSyncSide(Object profiles, int count) {
+  String accountSide(Object profiles, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6951,24 +7022,24 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get householdSyncJoinUndoNote =>
-      'Deshacerlo recupera la configuración de este televisor y cierra su sesión en Sincronización del hogar. Después cada perfil vuelve a iniciar sesión en sus servidores.';
+  String get accountJoinUndoNote =>
+      'Deshacerlo recupera la configuración de este televisor y cierra su sesión en tu cuenta. Después, cada perfil vuelve a iniciar sesión en sus servidores.';
 
   @override
-  String householdSyncSignedInAs(Object email) {
+  String accountSignedInAs(Object email) {
     return 'Sesión iniciada como $email';
   }
 
   @override
-  String householdSyncSynced(Object when) {
+  String accountSynced(Object when) {
     return 'Sincronizado $when';
   }
 
   @override
-  String get householdSyncNotYet => 'Aún no sincronizado';
+  String get accountNotYet => 'Aún no sincronizado';
 
   @override
-  String householdSyncSending(int count) {
+  String accountSending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6979,7 +7050,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String householdSyncCantReach(int count) {
+  String accountCantReach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6991,74 +7062,71 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get householdSyncFullFiles =>
-      'Sincronización del hogar está llena: logotipos y archivos.';
+  String get accountFullFiles => 'Tu cuenta está llena: logotipos y archivos.';
 
   @override
-  String get householdSyncFullRecords =>
-      'Sincronización del hogar está llena: canales y ajustes.';
+  String get accountFullRecords => 'Tu cuenta está llena: canales y ajustes.';
 
   @override
-  String get householdSyncFullDevices =>
-      'Este hogar tiene 10 dispositivos. Quita uno primero en Dispositivos.';
+  String get accountFullDevices =>
+      'Esta cuenta tiene 10 dispositivos. Quita uno en Dispositivos primero.';
 
   @override
-  String get householdSyncWaitingUndo =>
+  String get accountWaitingUndo =>
       'Hay cambios de otro dispositivo en espera: no se pudo guardar antes un punto para deshacer.';
 
   @override
-  String get householdSyncSignedOutRefused =>
+  String get accountSignedOutRefused =>
       'Sesión cerrada. Vuelve a iniciar sesión para seguir sincronizando.';
 
   @override
-  String get householdSyncRemoved =>
-      'Este dispositivo se quitó de Sincronización del hogar. Su configuración se conserva.';
+  String get accountRemoved =>
+      'Este dispositivo se quitó de tu cuenta. Su configuración se conserva.';
 
   @override
-  String get householdSyncSyncNow => 'Sincronizar ahora';
+  String get accountSyncNow => 'Sincronizar ahora';
 
   @override
-  String get householdSyncDevices => 'Dispositivos';
+  String get accountDevices => 'Dispositivos';
 
   @override
-  String get householdSyncThisDevice => 'Este dispositivo';
+  String get accountThisDevice => 'Este dispositivo';
 
   @override
-  String householdSyncLastSynced(Object when) {
+  String accountLastSynced(Object when) {
     return 'Última sincronización $when';
   }
 
   @override
-  String get householdSyncKindTv => 'Android TV';
+  String get accountKindTv => 'Android TV';
 
   @override
-  String get householdSyncKindPhone => 'Teléfono';
+  String get accountKindPhone => 'Teléfono';
 
   @override
-  String get householdSyncKindLinux => 'Linux';
+  String get accountKindLinux => 'Linux';
 
   @override
-  String get householdSyncKindServer => 'Servidor Docker';
+  String get accountKindServer => 'Servidor Docker';
 
   @override
-  String householdSyncRemoveTitle(Object name) {
+  String accountRemoveTitle(Object name) {
     return '¿Quitar $name?';
   }
 
   @override
-  String get householdSyncRemoveBody =>
+  String get accountRemoveBody =>
       'Dejará de sincronizarse la próxima vez que se conecte y conservará su configuración.';
 
   @override
-  String get householdSyncSignOutTitle =>
-      '¿Cerrar sesión en Sincronización del hogar?';
+  String get accountSignOutTitle => '¿Cerrar sesión en tu cuenta?';
 
   @override
-  String get householdSyncSignOutBody =>
+  String get accountSignOutBody =>
       'Este dispositivo deja de sincronizarse y conserva su configuración. Los demás dispositivos del hogar siguen sincronizándose.';
 
   @override
-  String householdSyncSignOutWaiting(int count) {
+  String accountSignOutWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -7069,24 +7137,24 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get householdSyncDelete => 'Borrar los datos del hogar';
+  String get accountDelete => 'Borrar los datos de la cuenta';
 
   @override
-  String get householdSyncDeleteTitle => '¿Borrar los datos del hogar?';
+  String get accountDeleteTitle => '¿Borrar los datos de la cuenta?';
 
   @override
-  String get householdSyncDeleteBody =>
-      'Se borrarán del backend los perfiles, canales, ajustes, estado de reproducción, logotipos y dispositivos del hogar. Cada dispositivo cierra sesión en Sincronización del hogar y conserva su propia configuración.';
+  String get accountDeleteBody =>
+      'Esto borra del backend los perfiles, canales, ajustes, el estado de reproducción, los logotipos y los dispositivos del hogar. Cada dispositivo cierra sesión en tu cuenta y conserva su propia configuración.';
 
   @override
-  String get householdSyncDeleted =>
-      'Datos del hogar borrados. Cada dispositivo conserva su propia configuración.';
+  String get accountDeleted =>
+      'Datos de la cuenta borrados. Cada dispositivo conserva su propia configuración.';
 
   @override
-  String get householdSyncJustNow => 'ahora mismo';
+  String get accountJustNow => 'ahora mismo';
 
   @override
-  String householdSyncMinutesAgo(int count) {
+  String accountMinutesAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -7097,7 +7165,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String householdSyncHoursAgo(int count) {
+  String accountHoursAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -7108,10 +7176,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get householdSyncJoinReplaceServer =>
+  String get accountJoinReplaceServer =>
       'Reemplazarlo por la configuración de este servidor';
 
   @override
-  String get householdSyncServerIntro =>
+  String get accountServerIntro =>
       'Mantén los perfiles, canales y ajustes de este servidor al día con los televisores del hogar. Las cuentas del servidor y sus perfiles se quedan en el servidor.';
 }

@@ -168,8 +168,8 @@ class BackupRestorer {
   /// or the undo point can't be saved. [beforeClosing] runs once both
   /// are done, just before everything closes (the screen stops playback).
   /// Told once a restore is done, with the restored backup's reason:
-  /// Household sync signs out after undoing a join, and otherwise sends the
-  /// restored setup to the household (household-sync D14, backup-restore).
+  /// Account signs out after undoing a join, and otherwise sends the
+  /// restored setup to the household (2026-11-29-household-sync D14, backup-restore).
   static Future<void> Function(String reason)? onRestored;
 
   Future<void> restore(List<int> bytes, {Future<void> Function()? beforeClosing}) async {
@@ -210,7 +210,7 @@ class BackupRestorer {
     try {
       await onRestored?.call(archive.reason);
     } on Object catch (e) {
-      debugPrint('Household sync after the restore: $e');
+      debugPrint('Account after the restore: $e');
     }
   }
 

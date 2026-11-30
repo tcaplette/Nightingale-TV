@@ -507,7 +507,7 @@ class AppSettings {
       : id;
 
   factory AppSettings.fromJson(Map<String, Object?> j) {
-    // A profile that came by Household sync has no device id here (it never
+    // A profile that came by Account has no device id here (it never
     // leaves a device): this device makes its own, and start() saves it.
     final saved = j['installId'];
     final installId = saved is String ? migrateDeviceId(saved) : AppSettings.fresh().installId;
@@ -2075,9 +2075,9 @@ class AppState extends ChangeNotifier {
     return orphans;
   }
 
-  // ---- Household sync (household-sync design D8) ------------------------------
+  // ---- Account (2026-11-29-household-sync design D8) ------------------------------
 
-  /// Household sync wrote [files] of this profile: the state changes in place,
+  /// Account wrote [files] of this profile: the state changes in place,
   /// on the same load paths [start] takes, without a restart. Synced channels
   /// keep the anchors the other device saved, so nothing is rebased and every
   /// device airs the same program. What's playing plays on; the guide shows

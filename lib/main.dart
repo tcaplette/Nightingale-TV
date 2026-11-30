@@ -23,6 +23,7 @@ import 'export/export_service.dart';
 import 'l10n/tr.dart';
 import 'licenses.dart';
 import 'platform/android_back_bridge.dart';
+import 'platform/install_info.dart';
 import 'platform/linux_wakelock.dart';
 import 'platform/platform_info.dart';
 import 'playback/device_effects.dart';
@@ -40,11 +41,13 @@ import 'reporting/report_breadcrumbs.dart';
 import 'reporting/startup_trail.dart';
 import 'server/server_log.dart';
 import 'server/youtube/youtube_client_config.dart';
-import 'setup/accounts.dart';
+import 'setup/accounts.dart' hide Account;
 import 'setup/server_db.dart';
 import 'setup/setup_server.dart';
 import 'setup/web_files.dart';
-import 'household_sync/household_sync.dart';
+import 'account/account.dart';
+import 'account/account_build.dart';
+import 'account/backend.dart';
 import 'sharing/share_service.dart';
 import 'sharing/sharing.dart';
 import 'store/unlock.dart';
@@ -61,6 +64,7 @@ import 'ui/unlock_screen.dart';
 import 'ui/widgets/nightingale_mark.dart';
 import 'ui/widgets/screen_layout.dart';
 import 'ui/widgets/tv_canvas.dart';
+import 'ui/account/account_gate.dart';
 
 Future<void> main(List<String> args) async {
   if (serverModeRequested(args, Platform.environment)) return _serverMain();
@@ -129,6 +133,17 @@ Future<void> main(List<String> args) async {
   // locked in the free flavor, own builds or on Linux. Before the first
   // screen, so an expired trial never shows the TV first.
   final unlock = household.unlock = await Unlock.forThisInstall(household.root);
+  // Which kind of build this is for Account (account D1), once, before the
+  // first frame: the onboarding modal shows for it from the first frame on.
+  AccountBuild.current = await AccountBuild.resolve(
+      flavor: appFlavor,
+      info: () => InstallSwitching.info(),
+      serverMode: false,
+      buildBackend: AccountBackend.buildBackend,
+      override: AccountBuild.overridden);
+  // Account (account): made before the first frame so the onboarding modal
+  // can wait for it; loaded once the household has started.
+  final account = household.account = Account(household: household);
   await unlock.start();
   PlaybackDiagnostics.mark('storage open');
   // The phone remote is for a TV or a PC across the room; on a phone or
@@ -173,12 +188,11 @@ Future<void> main(List<String> args) async {
   await ErrorReports.holdForChecks();
   await household.start();
   PlaybackDiagnostics.mark('profile started');
-  // Household sync (household-sync): nothing exists while signed out; signed
-  // in, it connects while the app is in front and awake (D17).
-  final householdSync = household.householdSync = HouseholdSync(household: household);
-  await householdSync.load();
-  AppLifecycleListener(onHide: () => unawaited(householdSync.paused()), onShow: () => unawaited(householdSync.resumed()));
-  exitHooks.add(householdSync.paused);
+  // Account: nothing exists while signed out; signed in, it connects while
+  // the app is in front and awake (2026-11-29-household-sync D17).
+  await account.load();
+  AppLifecycleListener(onHide: () => unawaited(account.paused()), onShow: () => unawaited(account.resumed()));
+  exitHooks.add(account.paused);
   await remote?.load();
   await startExport(household);
   PlaybackDiagnostics.mark('remote and export loaded');
@@ -256,10 +270,10 @@ Future<void> _serverMain() async {
   exitHooks.add(setup.stop);
   watchServerSignals(household.closeAll);
   await household.start();
-  // Household sync (household-sync D18): the web admin's admins set it up;
+  // Account (2026-11-29-household-sync D18): the web admin's admins set it up;
   // signed in, it stays connected while the server runs.
-  final householdSync = household.householdSync = HouseholdSync(household: household, serverMode: true);
-  await householdSync.load();
+  final account = household.account = Account(household: household, serverMode: true);
+  await account.load();
   ServerLog.info('Household loaded: ${household.profiles.map((p) => p.name).join(', ')}.');
   await setup.rememberSecrets();
   await startExport(household);
@@ -455,7 +469,12 @@ class _ShellState extends State<_Shell> {
                             })))))),
         // The Unlock screen in place of the home screen once the Play
         // version's trial is over (play-unlock).
-        home: UnlockGate(household: widget.household, child: widget.home),
+        // Account comes first (account D3): the onboarding modal in place of
+        // the home while it's due, before Welcome back and the server step.
+        home: AccountGate(
+            account: widget.household.account,
+            loading: const _Starting(inCanvas: true),
+            child: UnlockGate(household: widget.household, child: widget.home)),
       );
 }
 
@@ -499,7 +518,7 @@ class _ProfileSessionState extends State<ProfileSession> {
   late final StillWatching _still = StillWatching(_tuner, _sleep);
   late final RemoteControl? _remote = HouseholdScope.read(context).remote;
   late final ShareService? _sharing = HouseholdScope.read(context).sharing;
-  late final HouseholdSync? _householdSync = HouseholdScope.read(context).householdSync;
+  late final Account? _account = HouseholdScope.read(context).account;
 
   /// Android: stops playback in the background and tunes back in on return.
   AppLifecycleListener? _lifecycle;
@@ -525,15 +544,15 @@ class _ProfileSessionState extends State<ProfileSession> {
     // Asleep, sharing sends nothing either (share-accounts).
     _sharing?.presence.tuner = _tuner;
     _sharing?.party.tuner = _tuner;
-    _householdSync;
+    _account;
     _sleep.addListener(_sleepChanged);
   }
 
   void _sleepChanged() {
     final asleep = _sleep.phase == SleepPhase.asleep;
     _sharing?.asleep = asleep;
-    // Asleep, Household sync sends nothing either (household-sync D17).
-    _householdSync?.asleep = asleep;
+    // Asleep, Account sends nothing either (2026-11-29-household-sync D17).
+    _account?.asleep = asleep;
   }
 
   /// Out of sight (Home, another app, screen off): nothing plays, transcodes
@@ -577,7 +596,7 @@ class _ProfileSessionState extends State<ProfileSession> {
     if (identical(_sharing?.presence.tuner, _tuner)) _sharing?.presence.tuner = null;
     if (identical(_sharing?.party.tuner, _tuner)) _sharing?.party.tuner = null;
     _sharing?.asleep = false;
-    _householdSync?.asleep = false;
+    _account?.asleep = false;
     _still.dispose();
     _sleep.dispose();
     final tuner = _tuner;

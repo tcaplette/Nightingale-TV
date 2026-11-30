@@ -186,7 +186,7 @@ class ButtonRow extends StatelessWidget {
   final List<Widget> children;
   final double spacing;
 
-  // Landscape too: a long action ("Delete household data") in a narrow
+  // Landscape too: a long action ("Delete account data") in a narrow
   // dialog moves to a second line instead of overflowing.
   // Inside a row (no width to wrap in) it stays one row, as before.
   @override

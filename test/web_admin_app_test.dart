@@ -276,22 +276,65 @@ void main() {
     });
   });
 
-  group('Household sync (household-sync 6.2)', () {
-    testWidgets('a user sees no Household sync page', (tester) async {
+  group('Account (account 6.1–6.3)', () {
+    testWidgets('a user sees no Account page and no onboarding', (tester) async {
       api
         ..signedIn = true
-        ..role = 'user';
+        ..role = 'user'
+        ..onboardingDue = true;
       await start(tester);
-      expect(find.text('Household sync'), findsNothing);
+      expect(find.text('Account'), findsNothing);
+      expect(find.text('Your own Supabase'), findsNothing, reason: 'no onboarding for a user');
+      expect(api.calls, isNot(contains('GET account')));
     });
 
-    testWidgets('keyboard only: own backend, a wrong code then the right one, and Use the household from your account',
+    testWidgets('an admin of a new server gets the onboarding: Your own Supabase only, and Skip', (tester) async {
+      api
+        ..signedIn = true
+        ..onboardingDue = true;
+      await start(tester);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('Your own Supabase'), findsOneWidget);
+      expect(find.text('Sign in to Nightingale TV'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Skip'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Skip'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(api.calls, contains('POST account/onboarding'));
+      expect(api.onboardingDue, isFalse);
+    });
+
+    testWidgets('the onboarding: Create account, then the join choice on the Account page', (tester) async {
+      api
+        ..signedIn = true
+        ..onboardingDue = true;
+      await start(tester);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Project address'), 'https://mine.supabase.co');
+      await tester.enterText(find.widgetWithText(TextField, 'Publishable key'), 'sb_publishable_x');
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in with an email and password on your Supabase project. No email is sent.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Create account'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Email'), 'admin@example.org');
+      await tester.enterText(find.widgetWithText(TextField, 'Password'), 'long enough');
+      await tester.enterText(find.widgetWithText(TextField, 'Password again'), 'long enough');
+      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.pumpAndSettle();
+      expect(api.lastBody['POST account/sign-in/password'], {'email': 'admin@example.org', 'password': 'long enough', 'create': true});
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('This TV has its own setup'), findsOneWidget, reason: 'the Account page asks the join choice');
+    });
+
+    testWidgets('keyboard only: own backend, a wrong password then the right one, and Use the household from your account',
         (tester) async {
       api.signedIn = true;
       await start(tester);
-      go(tester, '/household-sync');
+      go(tester, '/account');
       await tester.pumpAndSettle();
-      expect(find.text('Use my own backend'), findsWidgets);
+      expect(find.text('Your own Supabase'), findsWidgets);
       await tester.enterText(find.widgetWithText(TextField, 'Project address'), 'https://mine.supabase.co');
       await tester.enterText(find.widgetWithText(TextField, 'Publishable key'), 'sb_secret_x');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -300,27 +343,45 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Publishable key'), 'sb_publishable_x');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(api.lastBody['PUT household-sync/backend'], {'url': 'https://mine.supabase.co', 'key': 'sb_publishable_x'});
+      expect(api.lastBody['PUT account/backend'], {'url': 'https://mine.supabase.co', 'key': 'sb_publishable_x'});
       await tester.enterText(find.widgetWithText(TextField, 'Email'), 'admin@example.org');
+      await tester.enterText(find.widgetWithText(TextField, 'Password'), 'wrong password');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, '6-digit code'), '000000');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(find.text('That code isn\'t right'), findsOneWidget);
-      await tester.enterText(find.widgetWithText(TextField, '6-digit code'), '123456');
+      expect(find.text('That email and password don\'t match.'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Password'), 'right password');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(find.text('This TV has its own setup'), findsOneWidget);
       expect(find.text('Replace it with this server\'s setup'), findsOneWidget);
-      // Tab to the first choice and press Enter.
       final button = find.widgetWithText(FilledButton, 'Use the household from your account');
       Focus.of(tester.element(find.descendant(of: button, matching: find.byType(Text)))).requestFocus();
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(api.lastBody['POST household-sync/join'], {'choice': 'account'});
+      expect(api.lastBody['POST account/join'], {'choice': 'account'});
       expect(find.text('Synced just now'), findsOneWidget);
+    });
+
+    testWidgets('Forgot your password? says where to reset it', (tester) async {
+      api
+        ..signedIn = true
+        ..hsStage = 'signedOut';
+      await start(tester);
+      go(tester, '/account');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Forgot your password?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset it in your Supabase dashboard, under Authentication, then Users.'), findsOneWidget);
+    });
+
+    testWidgets('/household-sync is Not found', (tester) async {
+      api.signedIn = true;
+      await start(tester);
+      go(tester, '/household-sync');
+      await tester.pumpAndSettle();
+      expect(find.text('Your own Supabase'), findsNothing);
+      expect(find.byType(NotFound), findsOneWidget);
     });
 
     for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
@@ -329,12 +390,12 @@ void main() {
           ..signedIn = true
           ..hsStage = 'choosingJoin';
         await start(tester, size: kind == PointerDeviceKind.touch ? const Size(360, 780) : const Size(1280, 900));
-        go(tester, '/household-sync');
+        go(tester, '/account');
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Replace it with this server\'s setup'));
         await tester.tap(find.text('Replace it with this server\'s setup'), kind: kind);
         await tester.pumpAndSettle();
-        expect(api.lastBody['POST household-sync/join'], {'choice': 'replace'});
+        expect(api.lastBody['POST account/join'], {'choice': 'replace'});
         expect(find.text('Synced just now'), findsOneWidget);
         await tester.tap(find.text('Devices'), kind: kind);
         await tester.pumpAndSettle();
@@ -351,7 +412,7 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'Sign out'), kind: kind);
         await tester.pumpAndSettle();
         expect(api.hsStage, 'signedOut');
-        expect(find.widgetWithText(FilledButton, 'Send code'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget, reason: 'the password step again');
         expect(tester.takeException(), isNull, reason: 'nothing overflows');
       });
     }
@@ -360,13 +421,17 @@ void main() {
 
 /// An in-memory `/api/v1/` with one admin, one profile, one channel.
 class FakeApi {
-  /// Household sync on the server: noBackend → signedOut → choosingJoin →
+  /// Account on the server: noBackend → signedOut → choosingJoin →
   /// signedIn.
   String hsStage = 'noBackend';
   bool hsAccountHasHousehold = true;
 
+  /// The server has never answered the onboarding (off unless a test says).
+  bool onboardingDue = false;
+
   Map<String, Object?> get hsJson => {
         'stage': hsStage,
+        'onboardingDue': onboardingDue && hsStage != 'signedIn',
         if (hsStage != 'noBackend') 'backend': {'address': 'mine.supabase.co', 'own': true},
         if (hsStage == 'signedIn' || hsStage == 'choosingJoin') 'email': 'admin@example.org',
         if (hsStage == 'signedIn') 'status': {'phase': 'idle', 'waiting': 0, 'text': 'Synced just now'},
@@ -425,42 +490,49 @@ class FakeApi {
         path.startsWith('profiles/p1/')) {
       return json({'error': 'Changed in another window. Showing the latest.', 'current': channelView}, status: 409);
     }
-    if (path.startsWith('household-sync') && role != 'admin') return json({'error': 'Admins only.'}, status: 403);
+    if (path.startsWith('account') && role != 'admin') return json({'error': 'Admins only.'}, status: 403);
     switch (key) {
-      case 'GET household-sync':
+      case 'GET account':
         return json(hsJson);
-      case 'PUT household-sync/backend':
+      case 'PUT account/backend':
         final b = (body as Map).cast<String, Object?>();
         if ('${b['key']}'.startsWith('sb_secret_')) {
           return json({'error': 'Use the publishable key, never the secret key.'}, status: 400);
         }
         hsStage = 'signedOut';
         return json(hsJson);
-      case 'POST household-sync/sign-in/start':
-        return json({'ok': true});
-      case 'POST household-sync/sign-in/verify':
-        if ((body as Map)['code'] != '123456') return json({'error': 'That code isn\'t right'}, status: 400);
+      case 'POST account/sign-in/password':
+        final b = (body as Map).cast<String, Object?>();
+        if (b['create'] == true && '${b['password']}'.length < 8) {
+          return json({'error': 'Use at least 8 characters.'}, status: 400);
+        }
+        if (b['create'] != true && b['password'] != 'right password') {
+          return json({'error': 'That email and password don\'t match.'}, status: 400);
+        }
         hsStage = hsAccountHasHousehold ? 'choosingJoin' : 'signedIn';
         return json(hsJson);
-      case 'POST household-sync/join':
+      case 'POST account/onboarding':
+        onboardingDue = false;
+        return json(hsJson);
+      case 'POST account/join':
         hsStage = (body as Map)['choice'] == 'cancel' ? 'signedOut' : 'signedIn';
         return json(hsJson);
-      case 'POST household-sync/sync-now':
+      case 'POST account/sync-now':
         return json(hsJson);
-      case 'GET household-sync/devices':
+      case 'GET account/devices':
         return json({
           'devices': [
             {'id': 'd1', 'name': 'nas', 'kindText': 'Docker server', 'lastSeenText': 'just now', 'thisDevice': true},
             {'id': 'd2', 'name': 'Living room', 'kindText': 'Android TV', 'lastSeenText': '5 minutes ago', 'thisDevice': false},
           ]
         });
-      case 'DELETE household-sync/devices/d2':
+      case 'DELETE account/devices/d2':
         return json({
           'devices': [
             {'id': 'd1', 'name': 'nas', 'kindText': 'Docker server', 'lastSeenText': 'just now', 'thisDevice': true},
           ]
         });
-      case 'POST household-sync/sign-out':
+      case 'POST account/sign-out':
         hsStage = 'signedOut';
         return json(hsJson);
       case 'GET me':

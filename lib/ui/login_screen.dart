@@ -11,7 +11,6 @@ import '../server/youtube/youtube_client_config.dart';
 import '../server/smb/smb_share.dart' show smbJoin;
 import '../theme/tv_theme.dart';
 import 'backup_screen.dart';
-import 'household_sync_screen.dart';
 import 'guide_color_screen.dart' show GuideColorList;
 import 'widgets/nightingale_mark.dart';
 import 'widgets/folder_map_row.dart';
@@ -450,20 +449,6 @@ class _LoginScreenState extends State<LoginScreen> {
               expand: true,
               onPressed: _s.busy ? null : () => restoreOnFirstRun(context),
             ),
-            // …or join the household's account (household-sync).
-            if (HouseholdScope.read(context).householdSync != null) ...[
-              const SizedBox(height: 20),
-              TvButton(
-                key: const ValueKey('householdSync'),
-                label: tr.householdSyncSignInTo,
-                icon: Icons.sync,
-                expand: true,
-                onPressed: _s.busy
-                    ? null
-                    : () => Navigator.of(context)
-                        .push(MaterialPageRoute<void>(builder: (_) => const HouseholdSyncScreen(signIn: true))),
-              ),
-            ],
           ],
         ];
       case SignInStage.method:

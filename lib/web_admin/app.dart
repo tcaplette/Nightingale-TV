@@ -6,7 +6,7 @@ import '../ui/widgets/nightingale_mark.dart';
 import 'api_client.dart';
 import 'language.dart';
 import 'pages/backups_page.dart';
-import 'pages/household_sync_page.dart';
+import 'pages/account_page.dart';
 import 'pages/blocks_page.dart';
 import 'pages/channels_page.dart';
 import 'pages/commercials_page.dart';
@@ -219,7 +219,7 @@ class WebRouter extends RouterDelegate<Uri> with ChangeNotifier, PopNavigatorRou
           child: WatchChannelPage(
               key: ValueKey('watch/$id/$cid'), profileId: id, channelId: cid, from: location.queryParameters['from'] ?? 'watch'));
     } else {
-      page = Shell(location: location, child: _pageFor(segments));
+      page = AccountOnboarding(child: Shell(location: location, child: _pageFor(segments)));
     }
     return Navigator(
       key: navigatorKey,
@@ -248,8 +248,8 @@ class WebRouter extends RouterDelegate<Uri> with ChangeNotifier, PopNavigatorRou
         return const ExportPage();
       case ['backups']:
         return const BackupsPage();
-      case ['household-sync'] when session.isAdmin:
-        return const HouseholdSyncPage();
+      case ['account'] when session.isAdmin:
+        return const AccountPage();
       case ['users']:
         return const UsersPage();
       case ['password']:
@@ -313,7 +313,7 @@ List<_Destination> get _destinations => [
   _Destination(tr.serverAndSign, Icons.dns_outlined, '/setup'),
   _Destination(tr.liveTvExport2, Icons.cast_outlined, '/export', admin: true),
   _Destination(tr.backups2, Icons.backup_outlined, '/backups', admin: true),
-  _Destination(tr.householdSync, Icons.sync, '/household-sync', admin: true),
+  _Destination(tr.account, Icons.account_circle_outlined, '/account', admin: true),
   _Destination(tr.users, Icons.manage_accounts_outlined, '/users', admin: true),
   _Destination(tr.changePassword, Icons.password, '/password'),
     ];

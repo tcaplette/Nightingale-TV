@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
 import '../platform/platform_info.dart';
@@ -126,8 +127,8 @@ class AppStorage {
   }
 
   /// Told of every write and delete of a state file, with the data written
-  /// (null for a delete), unless it came from Household sync itself
-  /// (household-sync design D8): the engine turns them into changes to send.
+  /// (null for a delete), unless it came from Account itself
+  /// (2026-11-29-household-sync design D8): the engine turns them into changes to send.
   /// Set once, at start-up, when the household is signed in.
   static void Function(AppStorage storage, String name, Object? data)? onWritten;
 
@@ -149,13 +150,18 @@ class AppStorage {
       await Future.wait([for (final w in _pending.toList()) w.catchError((Object _) {})]);
     }
   }
+
+  /// Whether any write is still under way (widget tests pump until none is).
+  @visibleForTesting
+  static bool get writesPending => _pending.isNotEmpty;
+
   static var _tmpCounter = 0;
 
   /// Writes atomically (temp file + rename) so a crash mid-write never leaves
   /// a truncated state file behind. Writes to the same file happen one after
   /// another, in the order they were asked for. [data] is encoded now, in
   /// small UTF-8 pieces (smb-probe-cache-memory D1), so the caller may change
-  /// it while the write waits its turn. [fromSync]: written by Household sync,
+  /// it while the write waits its turn. [fromSync]: written by Account,
   /// so [onWritten] isn't told (it would be sent back).
   Future<void> writeJson(String name, Object? data, {bool private = false, bool fromSync = false}) {
     final chunks = encodeJsonChunks(data);
