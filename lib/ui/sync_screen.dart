@@ -7,6 +7,7 @@ import '../theme/tv_theme.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/directional_icons.dart';
 
 /// Shown while the first library scan runs (or if it failed).
 class SyncScreen extends StatelessWidget {
@@ -22,7 +23,7 @@ class SyncScreen extends StatelessWidget {
     final width = portrait ? min(1000.0, layout.canvas.width - 2 * layout.gutter) : 1000.0;
     final buttons = [
       TvButton(label: tr.tryAgain, icon: Icons.refresh, autofocus: true, onPressed: app.refreshLibrary),
-      TvButton(label: tr.signOut, icon: Icons.logout, onPressed: app.signOut),
+      TvButton(label: tr.signOut, icon: DirectionalIcons.logout, onPressed: app.signOut),
     ];
     return DecoratedBox(
       decoration: g.backdrop,

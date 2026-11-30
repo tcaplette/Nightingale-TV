@@ -226,7 +226,11 @@ class Smb1Client {
     });
   }
 
-  static Never _throw(int status, {bool guest = false}) {
+  static Never _throw(int status, {bool guest = false}) => throw failure(status, guest: guest);
+
+  /// The failure an SMB1 [status] answer means; [guest] when a guest's
+  /// sign-in or tree connect was refused.
+  static SmbException failure(int status, {bool guest = false}) {
     final kind = switch (status) {
       0xC000006D || 0xC000006A || 0xC0000064 || 0xC0000234 || 0xC0000072 || 0xC000006E || 0xC000015B || 0xC0000071 ||
       0xC0000193 || 0xC0000224 =>
@@ -237,7 +241,7 @@ class Smb1Client {
         SmbErrorKind.gone,
       _ => SmbErrorKind.other,
     };
-    throw SmbException(kind, 'SMB1 status 0x${status.toRadixString(16)}');
+    return SmbException(kind, 'SMB1 status 0x${status.toRadixString(16)}', protocol: SmbProtocol.smb1, status: status);
   }
 
   // ---- Sign-in ---------------------------------------------------------------

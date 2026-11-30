@@ -67,7 +67,7 @@ void main() {
         reason: 'off the air');
   });
 
-  test('watched to the end counts as watched; a partial viewing reports the resume point from before it', () {
+  test('watched to the end counts as watched; a partial channel viewing reports the resume point from before it', () {
     expect(stoppedPosition(episode, const Duration(minutes: 22)), const Duration(minutes: 22));
     expect(stoppedPosition(episode, const Duration(minutes: 20)), const Duration(minutes: 20),
         reason: 'missing only the end credits');
@@ -76,7 +76,7 @@ void main() {
     expect(stoppedPosition(episode, const Duration(seconds: 30), resumePoint: five), five,
         reason: 'a glimpse keeps the resume point made elsewhere');
     expect(stoppedPosition(episode, const Duration(minutes: 14), resumePoint: five), five,
-        reason: 'even past it, a partial viewing never moves it');
+        reason: 'even past it, a partial channel viewing never moves it (on demand reports where it stopped)');
     expect(stoppedPosition(episode, const Duration(minutes: 21), resumePoint: five), const Duration(minutes: 21),
         reason: 'watched: reported where it got to');
     expect(stoppedPosition(episode, const Duration(minutes: 21), resumePoint: five, cut: true), five,

@@ -5,6 +5,7 @@ import 'package:nightingale_tv/backup/backup_archive.dart';
 import 'package:nightingale_tv/backup/backup_scheduler.dart';
 import 'package:nightingale_tv/backup/backup_store.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
+import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/profiles/household.dart';
 import 'package:nightingale_tv/setup/accounts.dart';
 import 'package:nightingale_tv/setup/setup_server.dart';
@@ -56,6 +57,11 @@ void main() {
     expect((answers[4].json as Map)['error'], 'Connectez-vous d\'abord.');
   });
 
+  test('a Saudi browser gets Arabic (arabic-language)', () async {
+    final answer = await asking('ar-SA,ar;q=0.9,en;q=0.8');
+    expect((answer.json as Map)['error'], stringsFor('ar').signInFirst);
+  });
+
   test('English when the request names no supported language', () async {
     expect(((await asking('ko')).json as Map)['error'], 'Sign in first.');
     expect(((await asking(null)).json as Map)['error'], 'Sign in first.');
@@ -81,6 +87,13 @@ void main() {
       expect(r.status, 200);
       expect(household.profileById(id)!.language, 'zh-Hant-HK');
       expect((r.json as Map).toString(), contains('zh-Hant-HK'));
+    });
+
+    test('Arabic is saved', () async {
+      final id = await signedInProfile();
+      final r = await admin.edit('PUT', '/api/v1/profiles/$id', body: {'language': 'ar'}, revisionOf: '/api/v1/profiles');
+      expect(r.status, 200);
+      expect(household.profileById(id)!.language, 'ar');
     });
 
     test('an unsupported value is refused', () async {

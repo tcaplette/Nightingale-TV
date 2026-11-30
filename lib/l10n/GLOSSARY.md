@@ -43,6 +43,16 @@ Programme titles, descriptions, library names and server names are never transla
 | Nightingale TV's client (YouTube) | Client von Nightingale TV | Client de Nightingale TV | Cliente de Nightingale TV | Cliente do Nightingale TV | Client di Nightingale TV |
 | Watch (web admin page) | Ansehen | Regarder | Ver | Assistir | Guarda |
 | Server mode (Docker server) | Servermodus | Mode serveur | Modo servidor | Modo servidor | Modalità server |
+| Stream (export, web player) | Stream | Flux | Emisión | Transmissão | Flusso |
+| Mute | Stumm | Couper le son | Silenciar | Silenciar | Disattiva audio |
+| On demand (On Demand screen, channel) | Auf Abruf | À la demande | A la carta | Sob demanda | On demand |
+| Continue watching | Weiterschauen | Reprendre la lecture | Seguir viendo | Continuar assistindo | Continua a guardare |
+| Season | Staffel | Saison | Temporada | Temporada | Stagione |
+| Household sync | Haushalts-Sync | Synchronisation du foyer | Sincronización del hogar | Sincronização da casa | Sincronizzazione della casa |
+| Household | Haushalt | Foyer | Hogar | Casa | Casa |
+| Backend (Household sync) | Backend | Back-end | Backend | Backend | Backend |
+| Device | Gerät | Appareil | Dispositivo | Dispositivo | Dispositivo |
+| Publishable key (Supabase) | Publishable Key | Clé publique (publishable key) | Clave pública (publishable key) | Chave pública (publishable key) | Chiave pubblica (publishable key) |
 
 ## Japanese and Chinese
 
@@ -82,6 +92,8 @@ Programme titles, descriptions, library names and server names are never transla
 | File | ファイル | 文件 | 檔案 | 檔案 |
 | Watch (web admin page) | 視聴 | 观看 | 觀看 | 觀看 |
 | Server mode (Docker server) | サーバーモード | 服务器模式 | 伺服器模式 | 伺服器模式 |
+| Stream (export, web player) | ストリーム | 流 | 串流 | 串流 |
+| Mute | ミュート | 静音 | 靜音 | 靜音 |
 | Remote | リモコン | 遥控器 | 遙控器 | 遙控器 |
 | Sound | 音声 | 声音 | 聲音 | 聲音 |
 | Default | デフォルト | 默认 | 預設 | 預設 |
@@ -102,6 +114,14 @@ Programme titles, descriptions, library names and server names are never transla
 | Watch history | 履歴 | 历史记录 | 記錄 | 記錄 |
 | Guest | ゲスト | 访客 | 訪客 | 訪客 |
 | Home video | ホームビデオ | 家庭视频 | 家庭影片 | 家庭影片 |
+| On demand (On Demand screen, channel) | オンデマンド | 点播 | 隨選 | 點播 |
+| Continue watching | 続きを見る | 继续观看 | 繼續觀看 | 繼續觀看 |
+| Season | シーズン | 季 | 季 | 季 |
+| Household sync | 世帯の同期 | 家庭同步 | 家庭同步 | 家庭同步 |
+| Household | 世帯 | 家庭 | 家庭 | 家庭 |
+| Backend (Household sync) | バックエンド | 后端 | 後端 | 後端 |
+| Device | デバイス | 设备 | 裝置 | 裝置 |
+| Publishable key (Supabase) | 公開キー（publishable key） | 公开密钥（publishable key） | 公開金鑰（publishable key） | 公開金鑰（publishable key） |
 
 ### Taiwan and Hong Kong differences
 
@@ -114,10 +134,83 @@ Hong Kong text is written from the Taiwan text with these words changed. It is n
 | Software | 軟體 | 軟件 |
 | Profile (user) | 設定檔 | 個人檔案 |
 | Up next | 接下來 | 稍後播放 |
+| On demand | 隨選 | 點播 |
 | Click, tap | 點選 | 點按 |
 | Italy, Italian | 義大利 | 意大利 |
 | Optimize | 最佳化 | 優化 |
 | Address | 位址 | 地址 |
+| Device count word (台 / 部) | 台 | 部 |
+
+## Arabic
+
+Modern Standard Arabic, as Arabic streaming apps and Android write it (arabic-language D9).
+
+| English | العربية |
+|---|---|
+| Guide | دليل البرامج |
+| Channel | قناة |
+| Lineup | قائمة القنوات |
+| Programming block | فترة برامجية |
+| Commercial break | فاصل إعلاني |
+| Commercials | إعلانات |
+| Bumper | فاصل تعريفي |
+| Pool | مجموعة |
+| Slot | فترة |
+| Tail | تعبئة |
+| Profile | ملف شخصي |
+| Live TV | البث المباشر |
+| Up next | التالي |
+| Show | برنامج |
+| Episode | حلقة |
+| Movie | فيلم |
+| Library | مكتبة |
+| Sign in | تسجيل الدخول |
+| Captions | ترجمة |
+| Quality (picture, player) | الجودة |
+| Auto (quality YouTube chooses) | تلقائي |
+| Original (quality, no limit) | الأصلية |
+| Backup | نسخة احتياطية |
+| Grown-up | بالغ |
+| Kid | طفل |
+| Settings | الإعدادات |
+| Video | فيديو |
+| Screen | الشاشة |
+| Network | الشبكة |
+| Software | البرمجيات |
+| Server | الخادم |
+| File | ملف |
+| Watch (web admin page) | مشاهدة |
+| Server mode (Docker server) | وضع الخادم |
+| Stream (export, web player) | بث |
+| Mute | كتم الصوت |
+| Remote | جهاز التحكم |
+| Sound | الصوت |
+| Default | افتراضي |
+| Account | حساب |
+| Password | كلمة المرور |
+| Download | تنزيل |
+| Information | معلومات |
+| Share (SMB) | مجلد مشترك |
+| Subscription (YouTube) | اشتراك |
+| Google client | عميل Google |
+| Daily limit (YouTube) | الحد اليومي |
+| Household sync | مزامنة المنزل |
+| Household | المنزل |
+| Backend (Household sync) | الخادم الخلفي |
+| Device | الجهاز |
+| Publishable key (Supabase) | المفتاح العام (publishable key) |
+| Nightingale TV's client (YouTube) | عميل Nightingale TV |
+| Folder | مجلد |
+| Convert | تحويل |
+| Pair | إقران |
+| Watch history | سجل المشاهدة |
+| Guest | ضيف |
+| Home video | فيديو منزلي |
+| On demand (On Demand screen, channel) | حسب الطلب |
+| Continue watching | متابعة المشاهدة |
+| Season | موسم |
+| Off the air | خارج البث |
+| Server address | عنوان الخادم |
 
 ## Register
 
@@ -125,14 +218,21 @@ German `du`, French `vous`, Spanish `tú`, Brazilian Portuguese `você`, Italian
 
 Japanese uses the polite です/ます form in sentences and plain noun phrases on buttons and titles. Katakana loanwords follow Japanese TV apps (チャンネル, ガイド only in 番組ガイド-style compounds, プロフィール); 番組 is a programme.
 
+Arabic is plain, modern Modern Standard Arabic, as in Arabic streaming apps and Android: the masculine singular imperative on buttons and in instructions (اختر، اضغط، أدخل), which Arabic interfaces use as the unmarked form; full sentences elsewhere. No diacritics, except where a word would be ambiguous without them. Brand and product names stay in Latin script: YouTube, Jellyfin, Plex, Emby, Google, Nightingale TV, SMB, M3U, XMLTV.
+
 Chinese uses a neutral, polite register with no 您/你 mixing: Simplified uses 你 as mainland apps do; Taiwan and Hong Kong use 你. Mainland vocabulary for Simplified (频道, 节目, 视频, 设置, 屏幕); Taiwan vocabulary for Traditional (頻道, 節目, 影片, 設定, 螢幕, 軟體, 網路, 登入); Hong Kong vocabulary for Hong Kong (屏幕, 軟件, 網絡, 個人檔案).
 
 ## Rules
 
-- Times are 24-hour outside English; dates put the day first in the European languages and the month first, with 月 and 日, in Japanese and Chinese.
+- Times are 24-hour outside English and Arabic; dates put the day first in the European languages and the month first, with 月 and 日, in Japanese and Chinese.
+- Arabic uses the 12-hour clock with ص and م, the day before the month, and Western digits (0–9) everywhere: times, dates, counts, channel numbers and PINs (arabic-language D5).
 - Counts use the language's plural forms, or a label form ("Kanäle: 3") that reads correctly for any number. Japanese and Chinese have one form and use counters (3 チャンネル, 3 个频道, 3 個頻道).
 - Keep placeholders such as `{name}` exactly as they are.
 - Capital `ẞ` isn't in the bundled fonts: write `SS` in upper-case text.
 - Keep key hints (`OK`, `ESC`, `▲▼`) as they are; only translate the words.
 - Japanese and Chinese use full-width punctuation in sentences (。、！？「」（）：) and 、 between list items. A space separates CJK text from a Latin word or number only where the source has one (`CM 枠` is written that way on purpose; `3 チャンネル` keeps its space).
 - After a Japanese or Chinese change, run `python3 tool/subset_cjk_font.py` so the bundled font has every character.
+- Arabic punctuation: the Arabic comma ، between list items and clauses, ؛ and ؟; و is joined to the word after it ("سام وأليكس"). Latin punctuation stays only inside Latin text.
+- In Arabic, every placeholder that can hold a title, a name or other text from a server or a user is wrapped in directional isolates, U+2068 before and U+2069 after (`«⁨{title}⁩»`), so an English title keeps its own order and punctuation. Numbers and plural counts are not wrapped. The tests check this.
+- Arabic plurals give all six forms, `zero`, `one`, `two`, `few`, `many` and `other`: the dual for two, the plural for 3–10, and the singular accusative for 11–99. The tests check this.
+- Key hints name the remote's physical keys. In Arabic, keys that mean "next", "open" or "later" swap with the layout (`◀ فتح` where English has `▶ Open`); Up, Down and the transport bar's keys don't.

@@ -52,8 +52,9 @@ ReportStep reportStep(Viewing? active, String channelId, ScheduledProgram next) 
 /// Watched far enough to count as watched (the end credits may be missed).
 const watchedShare = 0.9;
 
-/// The position to report when a viewing of [program] stops, having got
-/// to [reached]: where it got to when it was watched to the end (or nearly),
+/// The position to report when a channel viewing of [program] stops (an
+/// on-demand viewing reports where it stopped instead), having got to
+/// [reached]: where it got to when it was watched to the end (or nearly),
 /// otherwise the item's resume point from before the viewing ([resumePoint],
 /// 0 for none), so channel surfing neither fills "Continue Watching" nor
 /// wipes a resume point made elsewhere (play-reporting). [cut]: Truncate

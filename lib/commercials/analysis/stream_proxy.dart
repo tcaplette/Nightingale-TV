@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../live/url_privacy.dart';
+import '../../server/http_body.dart';
 
 /// How fast the proxy may download for the analyzer.
 @immutable
@@ -65,6 +66,12 @@ class LoopbackStreamProxy {
 
   /// The Jellyfin stream URL for an item.
   final Uri Function(String itemId) upstream;
+
+  /// A transfer the server goes silent on (or drops) mid-file is reopened
+  /// from the byte it got to when it has been silent this long, so the
+  /// reader never sees the break.
+  @visibleForTesting
+  static Duration stallAfter = const Duration(seconds: 3);
 
   /// The auth headers to send upstream.
   final Map<String, String> Function() headers;
@@ -250,7 +257,19 @@ class _ProxyCore {
       }
       final length = upstream.contentLength;
       if (length != null) response.headers.contentLength = length;
-      await response.addStream(_metered(upstream.stream));
+      final asked = range == null ? null : RegExp(r'^bytes=(\d+)-(\d*)$').firstMatch(range.trim());
+      // On the connection itself: ffmpeg hanging up (a seek) is noticed,
+      // so the upstream request ends with it.
+      final out = await HttpBody.start(response);
+      final bool sent;
+      if (range != null && asked == null) {
+        sent = await out.send(_metered(upstream.stream));
+      } else {
+        final from = asked == null ? 0 : int.parse(asked.group(1)!);
+        final to = asked == null || asked.group(2)!.isEmpty ? null : int.parse(asked.group(2)!);
+        sent = await out.send(_metered(_resuming(upstream, uri, headers, from, to)));
+      }
+      if (sent) await out.close();
     } on Object catch (e) {
       // ffmpeg closes connections when it seeks; that's not an error.
       if (e is! HttpException && e is! SocketException) debugPrint('Stream proxy: ${scrubUrlsIn('$e')}');
@@ -265,6 +284,69 @@ class _ProxyCore {
       } on Object {
         // The reader is gone.
       }
+    }
+  }
+
+  /// [first]'s body. When the server sends nothing for
+  /// [LoopbackStreamProxy.stallAfter], or drops the transfer, it's asked
+  /// again for the rest (`Range` from byte [from] on, to [to]) and the body
+  /// carries on, if the server takes ranges.
+  Stream<List<int>> _resuming(http.StreamedResponse first, Uri uri, Map<String, String> headers, int from, int? to) async* {
+    final resumable = first.statusCode == HttpStatus.partialContent || first.headers[HttpHeaders.acceptRangesHeader] == 'bytes';
+    var body = StreamIterator(first.stream);
+    var at = from;
+    var reopens = 0;
+    try {
+      while (true) {
+        final next = body.moveNext();
+        bool more;
+        Object? broke;
+        try {
+          more = resumable ? await next.timeout(LoopbackStreamProxy.stallAfter) : await next;
+        } on TimeoutException {
+          more = false;
+          broke = 'no data for ${LoopbackStreamProxy.stallAfter.inSeconds} s';
+        } on http.ClientException catch (e) {
+          if (!resumable) rethrow;
+          more = false;
+          broke = e.message;
+        } on IOException catch (e) {
+          if (!resumable) rethrow;
+          more = false;
+          broke = e;
+        }
+        if (broke == null) {
+          if (!more) return;
+          final chunk = body.current;
+          at += chunk.length;
+          reopens = 0;
+          yield chunk;
+          continue;
+        }
+        // The rest, asked again (a few times in a row at most).
+        if (to != null && at > to) return;
+        if (++reopens > 5) return;
+        unawaited(next.then((_) {}, onError: (Object _) {}));
+        unawaited(body.cancel().then((_) {}, onError: (Object _) {}));
+        debugPrint('Stream proxy: ${scrubUrlsIn('$broke')}; asking again from byte $at.');
+        final again = http.Request('GET', uri)
+          ..headers.addAll(headers)
+          ..headers[HttpHeaders.rangeHeader] = 'bytes=$at-${to ?? ''}';
+        final http.StreamedResponse reply;
+        try {
+          reply = await client.send(again).timeout(LoopbackStreamProxy.stallAfter * 3);
+        } on Object catch (e) {
+          debugPrint('Stream proxy: couldn\'t ask again: ${scrubUrlsIn('$e')}');
+          return;
+        }
+        if (reply.statusCode != HttpStatus.partialContent) {
+          unawaited(reply.stream.drain<void>().then((_) {}, onError: (Object _) {}));
+          return;
+        }
+        body = StreamIterator(reply.stream);
+      }
+    } finally {
+      unawaited(body.cancel().then((_) {}, onError: (Object _) {}));
     }
   }
 

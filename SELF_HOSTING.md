@@ -1,6 +1,8 @@
-# Running your own sharing backend
+# Running your own backend
 
 [Sharing](README.md#sharing) (friends, shared channels, what friends are watching, watching together) needs a backend. The official builds use the official one, whose keys are not in this repository. If you build Nightingale TV from source, you can run the same backend on your own [Supabase](https://supabase.com) project, send sign-in codes through your own email service, and serve invite links from your own website. This guide walks through it.
+
+The same backend also runs [Household sync](README.md#household-sync). If that's all you want, steps 1 to 5 are enough; see [Household sync on your own backend](#household-sync-on-your-own-backend).
 
 Channels built from SMB shares share like any other, as a recipe each friend rebuilds from their own servers; home videos are never sent, and the backend needs nothing new for them.
 
@@ -72,6 +74,7 @@ cp supabase/functions/.env.example supabase/functions/.env
 
 - `PREVIEW_SALT`: a random string of 32 characters or more, for example from `openssl rand -hex 24`. The invite preview uses it to count requests per address without storing the address.
 - `INVITE_ORIGIN`: your invite website's origin from step 6, with no trailing slash, such as `https://invites.example.org` or `https://<user>.github.io`. Browsers may read invite previews only from this origin.
+- `HS_CRON_SECRET`: another random string of 32 characters or more (`openssl rand -hex 24` again). The database's nightly Household sync clean-up uses it to call the `household-gc` function; nothing else can.
 
 ## 5. Deploy
 
@@ -81,10 +84,10 @@ supabase/deploy.sh all
 
 This runs four steps in order. Each one can also be run on its own:
 
-- `migrations`: the tables, the data rules (row-level security) and the database functions;
-- `secrets`: the function secrets from step 4;
+- `migrations`: the tables, the data rules (row-level security) and the database functions, for Sharing and Household sync, plus Household sync's file storage and its nightly clean-up schedule;
+- `secrets`: the function secrets from step 4, and the project's address and `HS_CRON_SECRET` in the database's Vault for the clean-up schedule;
 - `auth`: the email settings from step 3;
-- `functions`: every Edge Function (`functions <name>…` deploys only those).
+- `functions`: every Edge Function, Sharing's and Household sync's (`functions <name>…` deploys only those).
 
 The script checks everything it needs before it makes a request, and stops with the name of anything missing, such as `SUPABASE_DB_HOST is missing` or `smtp_pass is not filled in`. Migrations that are already applied are skipped, so you can run `deploy.sh all` again after every update of your checkout.
 
@@ -151,6 +154,24 @@ tool/check_public_secrets.sh
 ```
 
 It reads the four private files (`sharing.env`, `supabase-credentials.txt`, `supabase/auth-config.json`, `supabase/functions/.env`) and fails if any of their values appears in a file that would be published, meaning any file the `.gitignore` files don't exclude. It also fails if a private file isn't listed in `.gitignore`. It never prints a value, only the file and the name of the key it found. Values every user sees anyway, such as the invite host and the email sender's name, are not counted.
+
+## Household sync on your own backend
+
+The backend from step 5 also runs Household sync. Steps 1 to 5 are all it needs: no invite page, no `sharing.env` and no build of your own. If you skip step 6, set `site_url` (step 3) and `INVITE_ORIGIN` (step 4) to any site of yours; Household sync doesn't use them.
+
+You need two values from your project's dashboard:
+
+- **Project address**: `https://<project ref>.supabase.co`;
+- **Publishable key**: the `sb_publishable_…` key from **Project Settings → API Keys**. Enter only the publishable key, never the secret key. The app refuses a secret key.
+
+Then point each device at your project:
+
+- **On a TV, phone or computer**, with any build, official releases included: open **Menu → Household sync**, choose **Use my own backend**, and enter the two values. On a TV, **Use your phone or computer** shows a QR code: open it on a phone or computer on the same network, paste both values there and choose **Send to the TV**. Then choose **Check and use** on the device. Builds without a backend of their own, debug builds included, offer only **Use my own backend**.
+- **In the Docker server's web admin**: sign in as an admin, open **Household sync** and enter the same two values. The server only ever uses your own backend.
+
+The app checks the project before it keeps the values. "This backend isn't set up for Household sync" means step 5 hasn't run against that project; "This backend needs updating" means run `supabase/deploy.sh migrations` from an up-to-date checkout. The backend you choose is kept on that device only. Sign in on every device with the same email, and they share one household on your project.
+
+The free plan is enough for a household. Its built-in email sender isn't, which is why step 3 matters: sign-in codes go out through your SMTP service.
 
 ## Trying it out
 

@@ -28,6 +28,10 @@ import 'setup_client.dart';
 import 'login_screen_test.dart' show FakePlexAccount, server;
 
 void main() {
+  // Exported channels draw their cards; the requests here are real
+  // connections, so the binding's mock HTTP is taken off again.
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null;
   late Directory dir;
   late Household household;
   late Accounts auth;
@@ -149,6 +153,15 @@ void main() {
       expect(wasm.headers.value('content-type'), 'application/wasm');
       expect(wasm.bytes, [0, 97, 115, 109]);
       expect((await client.get('/canvaskit/missing.js')).status, 404);
+      // The web player's hls.js, from the bundle's web/vendor (the real
+      // file, as the build copies it), with the page's CSP.
+      final vendor = Directory('${web.path}/vendor/hls')..createSync(recursive: true);
+      File('web/vendor/hls/hls.light.min.js').copySync('${vendor.path}/hls.light.min.js');
+      final hls = await client.get('/vendor/hls/hls.light.min.js');
+      expect(hls.status, 200);
+      expect(hls.headers.contentType?.mimeType, 'text/javascript');
+      expect(hls.bytes, File('web/vendor/hls/hls.light.min.js').readAsBytesSync());
+      expect(hls.headers.value('content-security-policy'), WebFiles.contentSecurityPolicy);
       File('${dir.path}/secret.txt').writeAsStringSync('secret');
       for (final path in ['/../secret.txt', '/%2e%2e/secret.txt', '/canvaskit/%2e%2e%2f%2e%2e%2fsecret.txt']) {
         expect(utf8.decode((await client.get(path)).bytes), isNot(contains('secret')), reason: path);
@@ -187,6 +200,9 @@ void main() {
         final r = await client.get(path);
         expect(r.headers.value('content-security-policy'), WebFiles.contentSecurityPolicy, reason: path);
         expect(r.headers.value('content-security-policy'), contains("connect-src 'self' blob:;"));
+        // The web player: its video and hls.js's worker, from here and blob: only.
+        expect(r.headers.value('content-security-policy'), contains("media-src 'self' blob:;"));
+        expect(r.headers.value('content-security-policy'), contains("worker-src 'self' blob:;"));
         expect(r.headers.value('x-content-type-options'), 'nosniff', reason: path);
         // YouTube's embed refuses a page with no referrer (docker-youtube D5);
         // other sites never get a path or the setup token.
@@ -462,7 +478,9 @@ void main() {
       final port = export.serverOf(id)!.port!;
       final lineup = await HttpClient().getUrl(Uri.parse('http://127.0.0.1:$port/lineup.json')).then((r) => r.close());
       final channels = jsonDecode(await utf8.decodeStream(lineup)) as List;
-      expect(channels, hasLength(app.channels.where((c) => !c.hidden).length));
+      // The lineup's channels, then the On Demand channel (on-demand D9).
+      expect(channels, hasLength(app.channels.where((c) => !c.hidden).length + 1));
+      expect((channels.last as Map)['GuideName'], 'On Demand');
 
       final status = (await client.get('/api/v1/status')).json! as Map;
       final p = (status['profiles'] as List).single as Map;

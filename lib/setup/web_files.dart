@@ -23,9 +23,12 @@ class WebFiles {
   /// Only the setup server's own origin; WebAssembly for CanvasKit; blob:
   /// to read files picked in the browser (uploads). YouTube's IFrame Player
   /// API and its embedded player, for the Watch page (docker-youtube D5).
+  /// The web player's video from the server and blob: (Media Source), and
+  /// hls.js's worker (docker-web-player D6).
   static const contentSecurityPolicy = "default-src 'self'; "
       "script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com https://s.ytimg.com; "
       "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; "
+      "media-src 'self' blob:; worker-src 'self' blob:; "
       "frame-src https://www.youtube.com; frame-ancestors 'none'";
 
   /// YouTube's embed needs to know which site it's on (error 153 without a

@@ -34,6 +34,8 @@ class StreamContext {
     Future<String?> Function()? logoPng,
     this.songCard,
     this.log,
+    this.followsClock = true,
+    this.offAirMessage,
   })  : expectedStartup = expectedStartup ?? (() => const Duration(seconds: 3)),
         recordStartup = recordStartup ?? ((_) {}),
         isSilent = isSilent ?? ((_) => false),
@@ -42,6 +44,10 @@ class StreamContext {
         logoPng = logoPng ?? (() async => null);
 
   final Channel channel;
+
+  /// What its Off Air card says when nothing is scheduled (the On Demand
+  /// channel's "Pick something in On Demand").
+  final String? Function()? offAirMessage;
 
   /// The channel's schedule right now; null once it's hidden or deleted,
   /// and for a channel with nothing to play (a block channel with no blocks).
@@ -83,6 +89,12 @@ class StreamContext {
 
   /// Diagnostics: what the stream plans and how its encoders start.
   final void Function(String line)? log;
+
+  /// A channel's stream keeps to the clock, rejoining the schedule when it
+  /// falls behind. A web viewer's own stream behind live doesn't: when it's
+  /// late (a slow start, a stall) it plays on from where it was, a little
+  /// further behind, and never skips what it hasn't shown.
+  final bool followsClock;
 }
 
 /// One exported channel as a never-ending MPEG-TS stream (design D3/D4):
@@ -111,6 +123,9 @@ class ChannelStream {
   ({String sourceId, DateTime end})? _endedEarly;
   ({String sourceId, DateTime end, DateTime until})? _failed;
 
+  /// The last piece whose encoder stalled ([stallLimit]).
+  ({String sourceId, DateTime end})? _stalled;
+
   /// After this much lag, the stream rejoins the schedule at now.
   static const reanchorAfter = Duration(seconds: 2);
 
@@ -118,6 +133,11 @@ class ChannelStream {
   static const minSegment = Duration(milliseconds: 500);
   static const offAirPiece = Duration(seconds: 60);
   static const failurePiece = Duration(seconds: 30);
+
+  /// An encoder that sends nothing this long mid-program (its source
+  /// stopped arriving) is stopped, and the channel rejoins the schedule; a
+  /// second stall in the same piece is a failure.
+  static const stallLimit = Duration(seconds: 8);
 
   /// What the muxer sends: the stream itself.
   Stream<List<int>> get output => _muxer!.stdout;
@@ -127,12 +147,24 @@ class ChannelStream {
 
   bool get running => !_stopped;
 
+  /// The schedule time at stream time 0 (on [StreamContext.clock]); it moves
+  /// when the stream rejoins the schedule after falling behind, or (one not
+  /// following the clock) when it falls further behind.
+  DateTime get anchor => _anchor;
+
+  /// How much later than [StreamContext.clock] a stream that doesn't follow
+  /// the clock has fallen.
+  Duration _slip = Duration.zero;
+
+  /// The time on the stream's own clock.
+  DateTime _now() => ctx.clock().subtract(_slip);
+
   /// When stream time [s] goes out.
   DateTime _wallAt(Duration s) => _anchor.add(s);
   Duration get _streamTime => Duration(microseconds: _splicer.clock * 100 ~/ 9);
 
   Future<void> start() async {
-    _anchor = ctx.clock();
+    _anchor = _now();
     final muxer = _muxer = await ctx.start('ffmpeg', EncodeArgs.muxer);
     unawaited(muxer.stderr.transform(const Utf8Decoder(allowMalformed: true)).forEach((e) {
       debugPrint('Live TV export muxer (channel ${ctx.channel.number}): ${e.trim()}');
@@ -197,7 +229,7 @@ class ChannelStream {
     // Tuning: the first program's encoder starts at once, aimed at where
     // the schedule will be when it's ready; the tuning card plays until
     // then.
-    final t1 = ctx.clock().add(ctx.expectedStartup());
+    final t1 = _now().add(ctx.expectedStartup());
     var plan = _plan(t1, allowReanchor: false);
     if (plan is _ProgramPlan) {
       await _startEncoder(plan);
@@ -213,6 +245,15 @@ class ChannelStream {
       while (!_stopped && (!plan.ready || _wallAt(_streamTime).isBefore(plan.t.subtract(minSegment)))) {
         await _writeCard(tuning, 1);
       }
+      // Ready late: a stream off the clock starts the program where it was
+      // aimed, that much further behind.
+      // The extra tuning card isn't schedule time: the program's first frame
+      // is what was aimed at.
+      final late = _wallAt(_streamTime).difference(plan.t);
+      if (!ctx.followsClock && late > minSegment) {
+        _anchor = _anchor.subtract(late);
+        _fallBehind(late);
+      }
     }
     while (!_stopped && plan != null) {
       await _play(plan);
@@ -223,16 +264,21 @@ class ChannelStream {
 
   /// What plays from schedule time [t] (see D4).
   _Plan? _plan(DateTime t, {bool allowReanchor = true}) {
-    final now = ctx.clock();
+    var now = _now();
     if (allowReanchor && now.difference(t) > reanchorAfter) {
-      ctx.log?.call('rejoined the schedule ${now.difference(t).inMilliseconds} ms behind');
-      _anchor = now.subtract(_streamTime);
-      t = now;
+      if (ctx.followsClock) {
+        ctx.log?.call('rejoined the schedule ${now.difference(t).inMilliseconds} ms behind');
+        _anchor = now.subtract(_streamTime);
+        t = now;
+      } else {
+        _fallBehind(now.difference(t));
+        now = _now();
+      }
     }
     final schedule = ctx.schedule();
     if (schedule == null) {
       // In the lineup with nothing to play: off the air, as the TV is.
-      return ctx.inLineup?.call() ?? false ? _CardPlan(const OffAirCard(), offAirPiece) : null;
+      return ctx.inLineup?.call() ?? false ? _CardPlan(OffAirCard(text: ctx.offAirMessage?.call()), offAirPiece) : null;
     }
     var segment = schedule.playbackAt(t);
     for (var i = 0; i < 8 && segment.end.difference(t) < minSegment; i++) {
@@ -246,7 +292,9 @@ class ChannelStream {
       return _CardPlan(OfflineCardSpec(ctx.channel, segment.end), remaining > offAirPiece ? offAirPiece : remaining);
     }
     if (item == null) {
-      return _CardPlan(OffAirCard.at(schedule, t), remaining > offAirPiece ? offAirPiece : remaining);
+      final text = ctx.offAirMessage?.call();
+      return _CardPlan(text != null ? OffAirCard(text: text) : OffAirCard.at(schedule, t),
+          remaining > offAirPiece ? offAirPiece : remaining);
     }
     final failed = _failed;
     if (failed != null && failed.sourceId == item.sourceId && failed.end == segment.end && now.isBefore(failed.until)) {
@@ -278,6 +326,13 @@ class ChannelStream {
     return fresh;
   }
 
+  /// Plays on [by] later than planned (a stream that doesn't follow the
+  /// clock): its own clock moves back; what it shows carries on.
+  void _fallBehind(Duration by) {
+    ctx.log?.call('fell ${by.inMilliseconds} ms further behind');
+    _slip += by;
+  }
+
   /// Starts the next program's encoder [lead] before [end] (stream time).
   void _planAhead(Duration end) {
     final lead = ctx.expectedStartup() + const Duration(seconds: 3);
@@ -285,7 +340,7 @@ class ChannelStream {
         ? const Duration(seconds: 3)
         : (lead > const Duration(seconds: 20) ? const Duration(seconds: 20) : lead);
     final at = _wallAt(end).subtract(clamped);
-    var wait = at.difference(ctx.clock());
+    var wait = at.difference(_now());
     if (wait.isNegative) wait = Duration.zero;
     _aheadTimer?.cancel();
     _aheadTimer = Timer(wait, () {
@@ -369,7 +424,7 @@ class ChannelStream {
         final took = ctx.clock().difference(started);
         if (has) ctx.recordStartup(took);
         ctx.log?.call('encoder ${plan.sourceId} first output after ${took.inMilliseconds} ms'
-            '${has ? '' : ' (none)'}; due ${plan.t.difference(ctx.clock()).inMilliseconds} ms from now');
+            '${has ? '' : ' (none)'}; due ${plan.t.difference(_now()).inMilliseconds} ms from now');
         return has;
       });
     } on Object catch (e) {
@@ -406,26 +461,39 @@ class ChannelStream {
     if (black > 0) ctx.log?.call('black ${black}s waiting for ${plan.sourceId}');
     final output = plan.output;
     final has = await plan.first!;
+    var stalled = false;
     if (has && output != null && !_stopped) {
       _splicer.begin();
       await _write(_splicer.add(output.current));
-      while (!_stopped && await output.moveNext()) {
+      while (!_stopped) {
+        final more = await output.moveNext().timeout(stallLimit, onTimeout: () => !(stalled = true));
+        if (!more) break;
         await _write(_splicer.add(output.current));
       }
       await _write(_splicer.end());
     }
     final process = plan.process;
+    if (stalled && process != null && _encoders.remove(process)) await _kill(process);
     final code = process == null ? -1 : await process.exitCode;
     await plan.stderrDone;
     if (process != null) _encoders.remove(process);
     _release(plan);
     if (_stopped) return;
     final item = plan.segment.item!;
+    if (stalled) {
+      final again = _stalled;
+      final repeat = again != null && again.sourceId == plan.sourceId && again.end == plan.segment.end;
+      debugPrint('Live TV export: channel ${ctx.channel.number}: ${item.id} sent nothing for '
+          '${stallLimit.inSeconds} s${repeat ? ' again' : ''}; ${repeat ? 'standing by' : 'rejoining the schedule'}.');
+      _stalled = (sourceId: plan.sourceId, end: plan.segment.end);
+      if (repeat) _failed = (sourceId: plan.sourceId, end: plan.segment.end, until: _now().add(failurePiece));
+      return;
+    }
     if (plan.produced == 0 || (code != 0 && !has)) {
       final why = plan.errors.isEmpty ? 'exit code $code' : plan.errors.join(' | ');
       debugPrint('Live TV export: channel ${ctx.channel.number} couldn\'t play ${item.id} '
           '(${plan.encoder?.codec}): $why');
-      _failed = (sourceId: plan.sourceId, end: plan.segment.end, until: ctx.clock().add(failurePiece));
+      _failed = (sourceId: plan.sourceId, end: plan.segment.end, until: _now().add(failurePiece));
       if (plan.encoder?.hardware ?? false) {
         debugPrint('Live TV export: channel ${ctx.channel.number} switches to libx264.');
         ctx.encoder = VideoEncoder.x264;

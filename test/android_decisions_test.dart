@@ -11,6 +11,7 @@ import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/channels/schedule.dart';
 import 'package:nightingale_tv/commercials/break_plan.dart';
 import 'package:nightingale_tv/platform/platform_info.dart';
+import 'package:nightingale_tv/playback/hdr_mark.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
 
 import 'fake_playback.dart';
@@ -382,6 +383,94 @@ void main() {
       final ad = await advance();
       expect(ad.isCommercial, isTrue);
       expect(isTranscode(player.opens.last.url), isTrue);
+    });
+  });
+
+  group('a decoder that ignores the request for SDR (hdr-sdr-fallback D3)', () {
+    const channel = MethodChannel('nightingale_tv/player');
+    late List<Object?> hdrTypes;
+    late int queries;
+
+    String? ranges(Map<String, Object?>? profile) {
+      for (final cp in (profile?['CodecProfiles'] as List? ?? const []).cast<Map<String, Object?>>()) {
+        for (final c in (cp['Conditions'] as List).cast<Map<String, Object?>>()) {
+          if (c['Property'] == 'VideoRangeType') return '${c['Value']}';
+        }
+      }
+      return null;
+    }
+
+    setUp(() async {
+      hdrTypes = [];
+      queries = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'capabilities':
+            queries++;
+            return {
+              'video': [
+                {'codec': 'hevc', 'profiles': ['main', 'main 10'], 'bitDepth': 10, 'maxWidth': 3840, 'maxHeight': 2160, 'maxFps': 60},
+              ],
+              'audio': ['aac', 'mp3'],
+              'hdrToSdr': true,
+              'hdrTypes': hdrTypes,
+            };
+          case 'hdrTypes':
+            return hdrTypes;
+        }
+        return null;
+      });
+      HdrMark.instance.reset();
+      await HdrMark.instance.load(app.storage);
+      // The app asked before the mock was there.
+      app.forgetDeviceProfile('test');
+      await app.setGlobalPlan(BreakPlan.automatic);
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      HdrMark.instance.reset();
+    });
+
+    test('marking decides the playing item again, with the SDR-only profile; the mark is saved once and kept', () async {
+      final part = await tuneIntoPart(app.channels.first);
+      final id = part.item!.sourceId;
+      expect(client.decisions.where((d) => d.id == id), hasLength(1));
+      expect(ranges(client.decisions.last.profile), isNull, reason: 'Android 13+ converts HDR itself');
+
+      expect(await HdrMark.instance.mark(), isTrue);
+      await settle();
+      final again = client.decisions.where((d) => d.id == id).toList();
+      expect(again, hasLength(2), reason: 'the playing item is decided again');
+      expect(ranges(again.last.profile), 'SDR|DOVIWithSDR');
+      expect(queries, 2, reason: 'the capabilities are asked again');
+      expect(app.savedDecision(id, null), isNotNull, reason: 'the new decision is kept');
+
+      expect(await HdrMark.instance.mark(), isFalse, reason: 'once');
+      await settle();
+      expect(client.decisions.where((d) => d.id == id), hasLength(2));
+
+      await app.storage.flush();
+      final restarted = await app.storage.readJson(HdrMark.file);
+      expect(restarted, {'hdrToSdrIgnored': true});
+      HdrMark.instance.reset();
+      await HdrMark.instance.load(app.storage);
+      expect(HdrMark.instance.marked, isTrue, reason: 'survives a restart');
+    });
+
+    test('a marked device sends the SDR-only profile from its first decision', () async {
+      await HdrMark.instance.mark();
+      await tuneIntoPart(app.channels.first);
+      expect(client.decisions.every((d) => ranges(d.profile) == 'SDR|DOVIWithSDR'), isTrue);
+    });
+
+    test('a display that starts showing HDR10 is noticed at the next decision', () async {
+      await HdrMark.instance.mark();
+      await tuneIntoPart(app.channels.first);
+      hdrTypes = ['hdr10'];
+      await tuner.channelUp();
+      await settle();
+      expect(ranges(client.decisions.last.profile), 'SDR|DOVIWithSDR|HDR10|HDR10Plus|DOVIWithHDR10|DOVIWithHDR10Plus');
     });
   });
 }

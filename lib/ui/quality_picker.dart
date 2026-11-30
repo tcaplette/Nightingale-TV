@@ -63,7 +63,7 @@ Future<String?> showQualityPicker(BuildContext context, Tuner tuner) async {
                     ],
                     for (final preset in PlaybackSettings.presets) ...[
                       Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: TvToggle(
                           label: preset.label,
                           radio: true,

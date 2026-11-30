@@ -18,6 +18,7 @@ class SessionRecord extends ChangeNotifier {
     required this.version,
     required this.platform,
     required this.started,
+    this.boot,
     this.recording = true,
     this.foreground = true,
     this.cleanExit = false,
@@ -40,6 +41,7 @@ class SessionRecord extends ChangeNotifier {
       required String platform,
       required bool recording,
       DateTime? started,
+      String? boot,
       SessionRecord? previous,
       DateTime Function()? now}) {
     final clock = now ?? DateTime.now;
@@ -48,6 +50,7 @@ class SessionRecord extends ChangeNotifier {
       version: version,
       platform: platform,
       started: started ?? clock(),
+      boot: boot,
       recording: recording,
       reports: [...?previous?.reports],
       now: clock,
@@ -58,7 +61,8 @@ class SessionRecord extends ChangeNotifier {
   static const file = 'reports/session.json';
 
   /// Android's own clean-exit mark (MainActivity.onDestroy when the
-  /// activity is finishing): the session id it ended.
+  /// activity is finishing, or the shutdown broadcast): the session id it
+  /// ended, then `shutdown` on a second line for the broadcast.
   static const cleanExitFile = 'reports/clean_exit';
 
   static const trailSize = 40;
@@ -77,11 +81,19 @@ class SessionRecord extends ChangeNotifier {
   final String platform;
   final DateTime started;
 
+  /// The device boot this launch ran in (`PlatformInfo.bootId`); null when
+  /// unknown, or in records from 1.2.8 and older.
+  final String? boot;
+
   /// Reporting was on: only then is anything about this session reported
   /// later.
   bool recording;
   bool foreground;
   bool cleanExit;
+
+  /// Android's shutdown broadcast ended this session (its clean-exit mark
+  /// says so). Read from the mark by the next launch, never saved.
+  bool shutdown = false;
 
   /// The furthest start-up step reached ([StartupTrail]).
   String? stage;
@@ -138,6 +150,7 @@ class SessionRecord extends ChangeNotifier {
       version: '${json['version'] ?? ''}',
       platform: '${json['platform'] ?? ''}',
       started: started,
+      boot: json['boot'] as String?,
       recording: json['recording'] != false,
       foreground: json['foreground'] == true,
       cleanExit: json['cleanExit'] == true,
@@ -156,6 +169,7 @@ class SessionRecord extends ChangeNotifier {
         'version': version,
         'platform': platform,
         'started': started.toUtc().toIso8601String(),
+        'boot': boot,
         'recording': recording,
         'foreground': foreground,
         'cleanExit': cleanExit,
@@ -193,10 +207,11 @@ class SessionRecord extends ChangeNotifier {
     _pending = Timer(throttle, () => unawaited(saveNow()));
   }
 
-  /// A scrubbed trail entry; the oldest goes past [trailSize].
-  void addCrumb(TrailEntry entry) {
+  /// A scrubbed trail entry; the oldest goes past [trailSize]. [first]
+  /// puts it ahead of the entries already kept.
+  void addCrumb(TrailEntry entry, {bool first = false}) {
     if (!recording) return;
-    trail.add(entry);
+    trail.insert(first ? 0 : trail.length, entry);
     if (trail.length > trailSize) trail.removeRange(0, trail.length - trailSize);
     saveSoon();
   }

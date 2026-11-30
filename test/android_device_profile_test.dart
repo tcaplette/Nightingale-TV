@@ -3,6 +3,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 import 'package:nightingale_tv/playback/android_device_profile.dart';
+import 'package:nightingale_tv/server/emby_client.dart';
 
 const _h264 = VideoDecoderCaps(
     codec: 'h264', profiles: ['baseline', 'main', 'high'], maxWidth: 3840, maxHeight: 2160, maxFps: 60, fps1080: 60);
@@ -12,6 +13,8 @@ DeviceCapabilities caps({
   List<VideoDecoderCaps> extra = const [],
   Set<String> audio = const {'aac', 'mp3', 'opus', 'flac', 'pcm'},
   Set<String> passthrough = const {},
+  bool hdrToSdr = true,
+  Set<String> hdrTypes = const {},
 }) =>
     DeviceCapabilities(
       video: [
@@ -30,6 +33,8 @@ DeviceCapabilities caps({
       audio: audio,
       passthrough: passthrough,
       maxChannels: 6,
+      hdrToSdr: hdrToSdr,
+      hdrTypes: hdrTypes,
     );
 
 List<Map<String, Object?>> _list(Map<String, Object?> p, String key) => (p[key] as List).cast<Map<String, Object?>>();
@@ -175,6 +180,73 @@ void main() {
     expect(c.passthrough, {'ac3'});
     expect(c.maxChannels, 8);
     expect(c.decoders, hasLength(1));
+  });
+
+  group('video range (hdr-sdr-fallback D2)', () {
+    test('a device that converts HDR itself (13+) is sent HDR as it is: no condition', () {
+      final p = androidDeviceProfile(caps());
+      for (final codec in ['h264', 'hevc']) {
+        expect(_condition(p, codec, 'VideoRangeType'), isNull, reason: codec);
+      }
+    });
+
+    test('a device that can\'t, with an SDR display: SDR and Dolby Vision on SDR only, for every codec', () {
+      final p = androidDeviceProfile(caps(hdrToSdr: false));
+      for (final codec in ['h264', 'hevc']) {
+        expect(_condition(p, codec, 'VideoRangeType'), 'EqualsAny SDR|DOVIWithSDR', reason: codec);
+      }
+    });
+
+    test('H.264 has the condition even when the device lists no H.264 decoder', () {
+      final p = androidDeviceProfile(const DeviceCapabilities(video: [], audio: {'aac'}));
+      expect(_condition(p, 'h264', 'VideoRangeType'), 'EqualsAny SDR|DOVIWithSDR');
+      final converts = androidDeviceProfile(const DeviceCapabilities(video: [], audio: {'aac'}, hdrToSdr: true));
+      expect(_list(converts, 'CodecProfiles'), isEmpty);
+    });
+
+    test('the display\'s formats are allowed: none, HDR10, HLG, both', () {
+      String ranges(Set<String> types) =>
+          _condition(androidDeviceProfile(caps(hdrToSdr: false, hdrTypes: types)), 'hevc', 'VideoRangeType')!;
+      expect(ranges({}), 'EqualsAny SDR|DOVIWithSDR');
+      expect(ranges({'hdr10'}), 'EqualsAny SDR|DOVIWithSDR|HDR10|HDR10Plus|DOVIWithHDR10|DOVIWithHDR10Plus');
+      expect(ranges({'hdr10plus'}), 'EqualsAny SDR|DOVIWithSDR|HDR10|HDR10Plus|DOVIWithHDR10|DOVIWithHDR10Plus');
+      expect(ranges({'hlg'}), 'EqualsAny SDR|DOVIWithSDR|HLG|DOVIWithHLG');
+      expect(ranges({'hdr10', 'hlg'}),
+          'EqualsAny SDR|DOVIWithSDR|HDR10|HDR10Plus|DOVIWithHDR10|DOVIWithHDR10Plus|HLG|DOVIWithHLG');
+    });
+
+    test('a marked device loses hdrToSdr and keeps everything else', () {
+      final c = caps(hdrTypes: {'hlg'}).withoutHdrToSdr();
+      expect(c.hdrToSdr, isFalse);
+      expect(c.hdrTypes, {'hlg'});
+      expect(c.videoCodec('hevc')!.bitDepth, 10);
+      expect(c.maxChannels, 6);
+    });
+
+    test('Emby gets the same rule as VideoRange, in its own names; Dolby Vision is converted there', () {
+      String? embyRanges(Set<String> types) {
+        final p = EmbyClient.embyProfile(androidDeviceProfile(caps(hdrToSdr: false, hdrTypes: types)));
+        expect(_condition(p, 'hevc', 'VideoRangeType'), isNull, reason: 'Emby doesn\'t read it');
+        return _condition(p, 'hevc', 'VideoRange');
+      }
+
+      expect(embyRanges({}), 'EqualsAny SDR');
+      expect(embyRanges({'hdr10'}), 'EqualsAny SDR|HDR 10|HDR 10+');
+      expect(embyRanges({'hlg'}), 'EqualsAny SDR|HLG');
+      final p = EmbyClient.embyProfile(androidDeviceProfile(caps()));
+      expect(_condition(p, 'hevc', 'VideoRange'), isNull, reason: 'nothing added where the device converts');
+      expect(_condition(p, 'hevc', 'VideoProfile'), 'EqualsAny main|main 10', reason: 'the rest as it was');
+    });
+
+    test('read from DeviceCapabilities.kt; missing (an older native side) means no and none', () {
+      final c = DeviceCapabilities.fromMap({'video': const [], 'hdrToSdr': true, 'hdrTypes': ['hdr10', 'hlg']});
+      expect(c.hdrToSdr, isTrue);
+      expect(c.hdrTypes, {'hdr10', 'hlg'});
+      final old = DeviceCapabilities.fromMap({'video': const []});
+      expect(old.hdrToSdr, isFalse);
+      expect(old.hdrTypes, isEmpty);
+      expect(DeviceCapabilities.fallback.hdrToSdr, isFalse);
+    });
   });
 
   group('a conversion with no cap', () {

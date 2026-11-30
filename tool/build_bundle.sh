@@ -16,6 +16,7 @@ tool/check_version.sh
 tool/build_ffmpeg_android.sh
 source tool/store_checks.sh
 source tool/debug_files.sh
+store_need_java
 store_refuse_test_defines error_reporting.env
 store_refuse_test_defines sharing.env
 

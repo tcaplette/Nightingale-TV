@@ -178,6 +178,29 @@ void main() {
       await household.root.flush();
     }
 
+    test('a share account deleted while its household stays (household-sync D16): Sharing signs out here', () async {
+      var profiles = '[]';
+      await link(mom);
+      await open(answer: (r) => http.Response(r.url.path == '/rest/v1/share_profiles' ? profiles : '[]', 200,
+          headers: {'content-type': 'application/json'}, request: r));
+      await household.select(mom);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final client = service.active!;
+      // Not set up yet: no profile is just setup.
+      expect(await client.profile(), isNull);
+      expect(client.linked.value, isTrue);
+      // Set up: the profile is seen once…
+      profiles = '[{"user_id":"u-${mom.id}","display_name":"Sam","handle":"sam","avatar":"fox","avatar_color":0,"station":""}]';
+      expect(await client.profile(), isNotNull);
+      // …and then deleted (the account stays for Household sync).
+      profiles = '[]';
+      await expectLater(client.profile(), throwsA(isA<ShareSignedOut>()));
+      expect(client.linked.value, isFalse, reason: 'shows setup');
+      final store = ShareSessionStore(household.root);
+      await store.load();
+      expect(store.isLinked(mom.id), isFalse, reason: 'the local share session is cleared');
+    });
+
     test('no profile linked: nothing is sent, whatever happens', () async {
       await open();
       await household.select(mom);

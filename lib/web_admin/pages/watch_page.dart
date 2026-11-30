@@ -7,11 +7,15 @@ import '../../l10n/tr.dart';
 import '../api_client.dart';
 import '../app.dart';
 import '../widgets/common.dart';
+import '../../channels/channel.dart';
+import '../widgets/channel_icon.dart';
 import '../youtube_frame.dart';
+import '../../ui/widgets/server_text.dart';
 
-/// Watch (youtube-web-player): a profile's YouTube channels with what's on
-/// now and next. YouTube's terms allow them only in YouTube's own player,
-/// so this is where the server's YouTube channels are watched.
+/// Watch (web-player): every channel of a profile in guide order, with the
+/// guide's tabs as filters and what's on now and next. A YouTube channel
+/// opens YouTube's player (YouTube's terms allow it in no other); every
+/// other channel opens the web player.
 class WatchPage extends StatefulWidget {
   const WatchPage({super.key, required this.profileId});
   final String profileId;
@@ -24,6 +28,7 @@ class _WatchPageState extends State<WatchPage> {
   Map<String, Object?>? _data;
   String? _error;
   Timer? _poll;
+  String _tab = 'all';
   late final ApiClient _api = context.api;
 
   @override
@@ -42,7 +47,7 @@ class _WatchPageState extends State<WatchPage> {
 
   Future<void> _load() async {
     try {
-      final d = (await _api.get('profiles/${widget.profileId}/youtube/channels'))! as Map<String, Object?>;
+      final d = (await _api.get('profiles/${widget.profileId}/watch/channels'))! as Map<String, Object?>;
       if (mounted) setState(() => _data = d);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -65,8 +70,12 @@ class _WatchPageState extends State<WatchPage> {
         if (_error == null) const Center(child: CircularProgressIndicator()) else ErrorText(_error),
       ]);
     }
-    final channels = (d['channels'] as List).cast<Map<String, Object?>>();
+    final all = (d['channels'] as List).cast<Map<String, Object?>>();
     final notes = (d['notes'] as List? ?? const []).cast<Map<String, Object?>>();
+    final tabs = (d['tabs'] as List? ?? const []).cast<Map<String, Object?>>();
+    final tab = tabs.where((t) => t['id'] == _tab).firstOrNull ?? tabs.firstOrNull;
+    final ids = (tab?['channels'] as List?)?.cast<String>().toSet();
+    final channels = [for (final c in all) if (ids == null || ids.contains(c['id'])) c];
     final scheme = Theme.of(context).colorScheme;
     return PageBody(title: tr.watch, children: [
       for (final n in notes)
@@ -74,20 +83,41 @@ class _WatchPageState extends State<WatchPage> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(_note(n), key: ValueKey('note-${n['kind']}'), style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600)),
         ),
+      if (tabs.length > 1)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final t in tabs)
+              ChoiceChip(
+                key: ValueKey('watch-tab-${t['id']}'),
+                label: ServerText('${t['name']}'),
+                selected: t == tab,
+                onSelected: (_) => setState(() => _tab = '${t['id']}'),
+              ),
+          ]),
+        ),
       if (channels.isEmpty)
-        Section(children: [Text(tr.watchNoChannels)])
+        Section(children: [Text(tr.noChannelsYet2)])
       else
         Section(children: [
           for (final c in channels)
             ListTile(
               key: ValueKey('watch-${c['id']}'),
               contentPadding: EdgeInsets.zero,
-              leading: _Logo(profileId: widget.profileId, channelId: '${c['id']}', name: '${c['name']}'),
-              title: Text('${c['number']}  ${c['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              leading: c['icon'] is Map
+                  ? ChannelIconView(
+                      icon: ChannelIcon.fromJson((c['icon']! as Map).cast<String, Object?>()),
+                      profileId: widget.profileId,
+                      channelId: '${c['id']}',
+                      size: 40,
+                      fallbackText: '${c['name']}',
+                    )
+                  : null,
+              title: ServerText('${c['number']}  ${c['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (c['now'] case final Map now) Text(tr.nowPlaying('${now['title']}'), maxLines: 1, overflow: TextOverflow.ellipsis),
                 if (c['next'] case final Map next) Text(tr.upNext('${next['title']}'), maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (c['now'] == null) Text(tr.noVideosYet),
+                if (c['now'] == null && c['kind'] == 'youtube') Text(tr.noVideosYet),
               ]),
               trailing: const Icon(Icons.play_circle_outline),
               onTap: () => context.go('/profiles/${widget.profileId}/watch/${Uri.encodeComponent('${c['id']}')}'),
@@ -97,29 +127,18 @@ class _WatchPageState extends State<WatchPage> {
   }
 }
 
-/// A channel's avatar, through the server.
-class _Logo extends StatelessWidget {
-  const _Logo({required this.profileId, required this.channelId, required this.name});
-  final String profileId, channelId, name;
-
-  @override
-  Widget build(BuildContext context) {
-    final initial = CircleAvatar(radius: 20, child: Text(name.isEmpty ? '?' : name.characters.first));
-    return ClipOval(
-      child: Image.network(context.api.href('profiles/$profileId/channels/${Uri.encodeComponent(channelId)}/logo'),
-          width: 40, height: 40, fit: BoxFit.cover, errorBuilder: (_, _, _) => initial),
-    );
-  }
-}
-
 /// A YouTube channel playing in the whole window: YouTube's player at the
 /// scheduled point, the next video when one ends, paused while the tab is
 /// hidden. The channel's number and name sit in a bar above the player,
-/// never over it. Esc, Back and the browser's back return to the list.
+/// never over it. Esc, Back and the browser's back return to the page it
+/// was opened from.
 class WatchPlayerPage extends StatefulWidget {
-  const WatchPlayerPage({super.key, required this.profileId, required this.channelId});
+  const WatchPlayerPage({super.key, required this.profileId, required this.channelId, this.from = 'watch'});
   final String profileId;
   final String channelId;
+
+  /// The page it was opened from (`watch` or `guide`), where Back goes.
+  final String from;
 
   @override
   State<WatchPlayerPage> createState() => _WatchPlayerPageState();
@@ -214,7 +233,7 @@ class _WatchPlayerPageState extends State<WatchPlayerPage> {
     // Esc from the page and from Flutter can both arrive: once is enough.
     if (_left || !mounted) return;
     _left = true;
-    context.go('/profiles/${widget.profileId}/watch');
+    context.go('/profiles/${widget.profileId}/${widget.from == 'guide' ? 'guide' : 'watch'}');
   }
 
   @override

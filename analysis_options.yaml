@@ -16,6 +16,10 @@ analyzer:
     - third_party/**
     - android/**
     - web/**
+    # Generated from app_ar.arb: its messages wrap placeholders in Unicode
+    # directional isolates on purpose (arabic-language D6), which the
+    # Trojan Source lints flag. language_arb_test checks where they go.
+    - lib/l10n/app_localizations_ar.dart
 
 linter:
   # The lint rules applied to this project can be customized in the

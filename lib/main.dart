@@ -26,6 +26,7 @@ import 'platform/android_back_bridge.dart';
 import 'platform/linux_wakelock.dart';
 import 'platform/platform_info.dart';
 import 'playback/device_effects.dart';
+import 'playback/hdr_mark.dart';
 import 'playback/playback_diagnostics.dart';
 import 'playback/sleep_timer.dart';
 import 'playback/still_watching.dart';
@@ -43,6 +44,7 @@ import 'setup/accounts.dart';
 import 'setup/server_db.dart';
 import 'setup/setup_server.dart';
 import 'setup/web_files.dart';
+import 'household_sync/household_sync.dart';
 import 'sharing/share_service.dart';
 import 'sharing/sharing.dart';
 import 'store/unlock.dart';
@@ -122,6 +124,7 @@ Future<void> main(List<String> args) async {
   // Automatic follows the device's languages while the app runs.
   WidgetsBinding.instance.addObserver(household.language);
   await DeviceEffects.instance.load(household.root);
+  await HdrMark.instance.load(household.root);
   // The Play version's free trial and unlock purchase (play-unlock); never
   // locked in the free flavor, own builds or on Linux. Before the first
   // screen, so an expired trial never shows the TV first.
@@ -170,6 +173,12 @@ Future<void> main(List<String> args) async {
   await ErrorReports.holdForChecks();
   await household.start();
   PlaybackDiagnostics.mark('profile started');
+  // Household sync (household-sync): nothing exists while signed out; signed
+  // in, it connects while the app is in front and awake (D17).
+  final householdSync = household.householdSync = HouseholdSync(household: household);
+  await householdSync.load();
+  AppLifecycleListener(onHide: () => unawaited(householdSync.paused()), onShow: () => unawaited(householdSync.resumed()));
+  exitHooks.add(householdSync.paused);
   await remote?.load();
   await startExport(household);
   PlaybackDiagnostics.mark('remote and export loaded');
@@ -247,6 +256,10 @@ Future<void> _serverMain() async {
   exitHooks.add(setup.stop);
   watchServerSignals(household.closeAll);
   await household.start();
+  // Household sync (household-sync D18): the web admin's admins set it up;
+  // signed in, it stays connected while the server runs.
+  final householdSync = household.householdSync = HouseholdSync(household: household, serverMode: true);
+  await householdSync.load();
   ServerLog.info('Household loaded: ${household.profiles.map((p) => p.name).join(', ')}.');
   await setup.rememberSecrets();
   await startExport(household);
@@ -486,6 +499,7 @@ class _ProfileSessionState extends State<ProfileSession> {
   late final StillWatching _still = StillWatching(_tuner, _sleep);
   late final RemoteControl? _remote = HouseholdScope.read(context).remote;
   late final ShareService? _sharing = HouseholdScope.read(context).sharing;
+  late final HouseholdSync? _householdSync = HouseholdScope.read(context).householdSync;
 
   /// Android: stops playback in the background and tunes back in on return.
   AppLifecycleListener? _lifecycle;
@@ -511,10 +525,16 @@ class _ProfileSessionState extends State<ProfileSession> {
     // Asleep, sharing sends nothing either (share-accounts).
     _sharing?.presence.tuner = _tuner;
     _sharing?.party.tuner = _tuner;
+    _householdSync;
     _sleep.addListener(_sleepChanged);
   }
 
-  void _sleepChanged() => _sharing?.asleep = _sleep.phase == SleepPhase.asleep;
+  void _sleepChanged() {
+    final asleep = _sleep.phase == SleepPhase.asleep;
+    _sharing?.asleep = asleep;
+    // Asleep, Household sync sends nothing either (household-sync D17).
+    _householdSync?.asleep = asleep;
+  }
 
   /// Out of sight (Home, another app, screen off): nothing plays, transcodes
   /// or reports, since Android may end the process at any time from here.
@@ -557,6 +577,7 @@ class _ProfileSessionState extends State<ProfileSession> {
     if (identical(_sharing?.presence.tuner, _tuner)) _sharing?.presence.tuner = null;
     if (identical(_sharing?.party.tuner, _tuner)) _sharing?.party.tuner = null;
     _sharing?.asleep = false;
+    _householdSync?.asleep = false;
     _still.dispose();
     _sleep.dispose();
     final tuner = _tuner;

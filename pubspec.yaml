@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.2.7+5009
+version: 1.2.8+5010
 
 environment:
   sdk: ^3.13.5
@@ -123,6 +123,8 @@ flutter:
     - assets/reactions/
     # Licences of the SMB and FFmpeg libraries the app bundles (lib/licenses.dart).
     - assets/licenses/
+    # The bundled Arabic font's licence, written by tool/subset_arabic_font.py.
+    - assets/fonts/OFL-NotoSansArabic.txt
     # YouTube's embedded player page (youtube-playback D8).
     - assets/youtube/
     # The app's Google client for YouTube sign-in, git-ignored
@@ -158,4 +160,12 @@ flutter:
       fonts:
         - asset: assets/fonts/NotoSansCJK-UI-Regular.otf
         - asset: assets/fonts/NotoSansCJK-UI-Bold.otf
+          weight: 700
+    # Arabic interface text and Arabic titles from servers (arabic-language
+    # D7): Noto Sans Arabic UI cut to the Arabic blocks by
+    # tool/subset_arabic_font.py, used as a fallback after the CJK font.
+    - family: NotoSansArabicUI
+      fonts:
+        - asset: assets/fonts/NotoSansArabic-UI-Regular.ttf
+        - asset: assets/fonts/NotoSansArabic-UI-Bold.ttf
           weight: 700

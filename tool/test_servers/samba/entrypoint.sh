@@ -7,6 +7,9 @@
 #         (password), private (nobody's, so "No access")
 #   1446  Windows' rules, signing required and no guests: signed (password)
 #   1447  SMB1 only: old (password), oldguest (no sign-in)
+#   1448  A router sharing a USB drive: SMB1 only, announces nothing, and
+#         Media is defined only for SMB_USER, so a guest is told it doesn't
+#         exist (NT_STATUS_BAD_NETWORK_NAME) and doesn't see it in the list
 #
 # "wsdd" instead answers WS-Discovery as a Windows computer would.
 set -eu
@@ -54,7 +57,7 @@ share() { # name, path, options...
   for option in "$@"; do printf '  %s\n' "$option"; done
 }
 
-mkdir -p /run/samba-1445 /run/samba-1446 /run/samba-1447 /var/lib/samba/private
+mkdir -p /run/samba-1445 /run/samba-1446 /run/samba-1447 /run/samba-1448 /var/lib/samba/private
 user="valid users = $SMB_USER"
 {
   global NTVSAMBA 1445
@@ -83,13 +86,22 @@ user="valid users = $SMB_USER"
   share old /srv/media "$user" "read only = no"
   share oldguest /srv/formats "guest ok = yes" "read only = no"
 } > /etc/samba/smb-1447.conf
+{
+  global NTVROUTER 1448
+  echo "  server min protocol = CORE"
+  echo "  server max protocol = NT1"
+  echo "  ntlm auth = yes"
+  echo "  map to guest = Bad User"
+  echo "  include = /etc/samba/smb-1448-%U.conf"
+} > /etc/samba/smb-1448.conf
+share Media /srv/media "$user" "read only = no" > "/etc/samba/smb-1448-$SMB_USER.conf"
 
 for user in "$SMB_USER" other; do
   printf '%s\n%s\n' "$SMB_PASSWORD" "$SMB_PASSWORD" | smbpasswd -c /etc/samba/smb-1445.conf -s -a "$user" >/dev/null
 done
 
 nmbd -D -s /etc/samba/smb-1445.conf || true
-for port in 1445 1446 1447; do
+for port in 1445 1446 1447 1448; do
   smbd -F --no-process-group -s "/etc/samba/smb-$port.conf" &
 done
 wait

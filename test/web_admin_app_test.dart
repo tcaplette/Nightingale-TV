@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -273,10 +275,105 @@ void main() {
       expect(block.source.ratingFloor, isNull, reason: 'no shortcut defaults on a kid profile');
     });
   });
+
+  group('Household sync (household-sync 6.2)', () {
+    testWidgets('a user sees no Household sync page', (tester) async {
+      api
+        ..signedIn = true
+        ..role = 'user';
+      await start(tester);
+      expect(find.text('Household sync'), findsNothing);
+    });
+
+    testWidgets('keyboard only: own backend, a wrong code then the right one, and Use the household from your account',
+        (tester) async {
+      api.signedIn = true;
+      await start(tester);
+      go(tester, '/household-sync');
+      await tester.pumpAndSettle();
+      expect(find.text('Use my own backend'), findsWidgets);
+      await tester.enterText(find.widgetWithText(TextField, 'Project address'), 'https://mine.supabase.co');
+      await tester.enterText(find.widgetWithText(TextField, 'Publishable key'), 'sb_secret_x');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('Use the publishable key, never the secret key.'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Publishable key'), 'sb_publishable_x');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(api.lastBody['PUT household-sync/backend'], {'url': 'https://mine.supabase.co', 'key': 'sb_publishable_x'});
+      await tester.enterText(find.widgetWithText(TextField, 'Email'), 'admin@example.org');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, '6-digit code'), '000000');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('That code isn\'t right'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, '6-digit code'), '123456');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('This TV has its own setup'), findsOneWidget);
+      expect(find.text('Replace it with this server\'s setup'), findsOneWidget);
+      // Tab to the first choice and press Enter.
+      final button = find.widgetWithText(FilledButton, 'Use the household from your account');
+      Focus.of(tester.element(find.descendant(of: button, matching: find.byType(Text)))).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(api.lastBody['POST household-sync/join'], {'choice': 'account'});
+      expect(find.text('Synced just now'), findsOneWidget);
+    });
+
+    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+      testWidgets('${kind.name} only: replace, devices, remove one, sign out', (tester) async {
+        api
+          ..signedIn = true
+          ..hsStage = 'choosingJoin';
+        await start(tester, size: kind == PointerDeviceKind.touch ? const Size(360, 780) : const Size(1280, 900));
+        go(tester, '/household-sync');
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Replace it with this server\'s setup'));
+        await tester.tap(find.text('Replace it with this server\'s setup'), kind: kind);
+        await tester.pumpAndSettle();
+        expect(api.lastBody['POST household-sync/join'], {'choice': 'replace'});
+        expect(find.text('Synced just now'), findsOneWidget);
+        await tester.tap(find.text('Devices'), kind: kind);
+        await tester.pumpAndSettle();
+        expect(find.text('nas · This device'), findsOneWidget);
+        await tester.ensureVisible(find.text('Remove').last);
+        await tester.tap(find.text('Remove').last, kind: kind);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Remove'), kind: kind);
+        await tester.pumpAndSettle();
+        expect(find.text('Living room'), findsNothing);
+        await tester.ensureVisible(find.text('Sign out'));
+        await tester.tap(find.text('Sign out'), kind: kind);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Sign out'), kind: kind);
+        await tester.pumpAndSettle();
+        expect(api.hsStage, 'signedOut');
+        expect(find.widgetWithText(FilledButton, 'Send code'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'nothing overflows');
+      });
+    }
+  });
 }
 
 /// An in-memory `/api/v1/` with one admin, one profile, one channel.
 class FakeApi {
+  /// Household sync on the server: noBackend → signedOut → choosingJoin →
+  /// signedIn.
+  String hsStage = 'noBackend';
+  bool hsAccountHasHousehold = true;
+
+  Map<String, Object?> get hsJson => {
+        'stage': hsStage,
+        if (hsStage != 'noBackend') 'backend': {'address': 'mine.supabase.co', 'own': true},
+        if (hsStage == 'signedIn' || hsStage == 'choosingJoin') 'email': 'admin@example.org',
+        if (hsStage == 'signedIn') 'status': {'phase': 'idle', 'waiting': 0, 'text': 'Synced just now'},
+        if (hsStage == 'choosingJoin')
+          'join': {'accountProfiles': ['Den'], 'accountChannels': 3, 'localProfiles': ['Home'], 'localChannels': 12},
+      };
+
   bool hasUsers = true;
   bool signedIn = false;
   String role = 'admin';
@@ -328,7 +425,44 @@ class FakeApi {
         path.startsWith('profiles/p1/')) {
       return json({'error': 'Changed in another window. Showing the latest.', 'current': channelView}, status: 409);
     }
+    if (path.startsWith('household-sync') && role != 'admin') return json({'error': 'Admins only.'}, status: 403);
     switch (key) {
+      case 'GET household-sync':
+        return json(hsJson);
+      case 'PUT household-sync/backend':
+        final b = (body as Map).cast<String, Object?>();
+        if ('${b['key']}'.startsWith('sb_secret_')) {
+          return json({'error': 'Use the publishable key, never the secret key.'}, status: 400);
+        }
+        hsStage = 'signedOut';
+        return json(hsJson);
+      case 'POST household-sync/sign-in/start':
+        return json({'ok': true});
+      case 'POST household-sync/sign-in/verify':
+        if ((body as Map)['code'] != '123456') return json({'error': 'That code isn\'t right'}, status: 400);
+        hsStage = hsAccountHasHousehold ? 'choosingJoin' : 'signedIn';
+        return json(hsJson);
+      case 'POST household-sync/join':
+        hsStage = (body as Map)['choice'] == 'cancel' ? 'signedOut' : 'signedIn';
+        return json(hsJson);
+      case 'POST household-sync/sync-now':
+        return json(hsJson);
+      case 'GET household-sync/devices':
+        return json({
+          'devices': [
+            {'id': 'd1', 'name': 'nas', 'kindText': 'Docker server', 'lastSeenText': 'just now', 'thisDevice': true},
+            {'id': 'd2', 'name': 'Living room', 'kindText': 'Android TV', 'lastSeenText': '5 minutes ago', 'thisDevice': false},
+          ]
+        });
+      case 'DELETE household-sync/devices/d2':
+        return json({
+          'devices': [
+            {'id': 'd1', 'name': 'nas', 'kindText': 'Docker server', 'lastSeenText': 'just now', 'thisDevice': true},
+          ]
+        });
+      case 'POST household-sync/sign-out':
+        hsStage = 'signedOut';
+        return json(hsJson);
       case 'GET me':
         return json({'id': 'u1', 'name': 'sam', 'role': role, 'profiles': ['p1'], 'needsPassword': false, 'grownUp': true});
       case 'GET profiles':

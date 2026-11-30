@@ -391,6 +391,30 @@ void main() {
       expect(client.stopped, hasLength(1), reason: 'the failed job is stopped');
     });
 
+    test('a stream that ends before its picture opens again once; a second time is an error', () async {
+      player.onOpen = (_) => OpenResult.noPicture;
+      await tuneIntoPart(app.channels.first);
+      expect(tuner.status, TunerStatus.tuning);
+      // The link stalled until the player went to the part's end.
+      player.complete();
+      await settle();
+      expect(player.opens, hasLength(2), reason: 'opened again at the scheduled position');
+      expect(tuner.status, TunerStatus.tuning);
+      player.complete();
+      await settle();
+      expect(tuner.status, isNot(TunerStatus.tuning), reason: 'not held until the next hand-over');
+      // One that plays the second time starts the count again.
+      player.onOpen = (_) => OpenResult.noPicture;
+      await tuneIntoPart(app.channels.first);
+      final opens = player.opens.length;
+      player.complete();
+      await settle();
+      player.showPicture(player.opens.last.start!);
+      await settle();
+      expect(tuner.status, TunerStatus.playing);
+      expect(player.opens, hasLength(opens + 1));
+    });
+
     test('an error after playing started doesn\'t switch to a transcode', () async {
       await setPlayback();
       await tuneIntoPart(app.channels.first);
@@ -1434,7 +1458,7 @@ test('rapid surfing over five transcoding channels leaves at most one job runnin
       await tuner.stop();
     });
 
-    test('on: a partial viewing keeps the resume point from before it, read before the start', () async {
+    test('on: a partial channel viewing keeps the resume point from before it, read before the start', () async {
       client.resumeFor = (_) => const Duration(minutes: 5);
       final item = await watchAndSurf();
       expect(client.resumeReads.first, item.id);

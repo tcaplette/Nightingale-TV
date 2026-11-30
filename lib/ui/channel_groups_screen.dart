@@ -9,6 +9,7 @@ import 'widgets/adaptive.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
 
 /// The guide's tabs (channel-groups): their order, which are shown, and the
 /// profile's own groups. Everything is a [TvButton], so the D-pad, the air
@@ -64,7 +65,7 @@ class _ChannelGroupsScreenState extends State<ChannelGroupsScreen> {
           app.tabName(id),
           if (groups.containsKey(id)) tr.channels4(groups[id]!.channelIds.length),
           if (GuideTabs.isAutomatic(id) || id == GuideTabs.favorites) tr.automatic2,
-        ].join('  '),
+        ].joinShown('  '),
         icon: groups.containsKey(id) ? Icons.edit : Icons.auto_awesome,
         expand: true,
         onPressed: () => _open(id),
@@ -129,7 +130,7 @@ class _ChannelGroupsScreenState extends State<ChannelGroupsScreen> {
               ChannelLogo(icon: c.icon, size: 40, width: 64, fallbackText: c.displayName),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(c.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(26)),
+                child: ServerText(c.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(26)),
               ),
             ],
           ),
@@ -141,7 +142,7 @@ class _ChannelGroupsScreenState extends State<ChannelGroupsScreen> {
       hints: tr.moveOkSelectEsc,
       onBack: () => Navigator.of(context).pop(),
       child: AdaptiveColumns(
-        mainPadding: const EdgeInsets.fromLTRB(100, 32, 40, 40),
+        mainPadding: const EdgeInsetsDirectional.fromSTEB(100, 32, 40, 40),
         sideWidth: 560,
         main: [
           Text(
@@ -150,7 +151,7 @@ class _ChannelGroupsScreenState extends State<ChannelGroupsScreen> {
           ),
           const SizedBox(height: 20),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: TvButton(label: tr.newGroup, icon: Icons.add, autofocus: true, onPressed: _newGroup),
           ),
           const SizedBox(height: 24),
@@ -161,7 +162,7 @@ class _ChannelGroupsScreenState extends State<ChannelGroupsScreen> {
             ),
         ],
         side: Container(
-          margin: portrait ? EdgeInsets.zero : const EdgeInsets.fromLTRB(0, 40, 80, 40),
+          margin: portrait ? EdgeInsets.zero : const EdgeInsetsDirectional.fromSTEB(0, 40, 80, 40),
           padding: EdgeInsets.all(portrait ? 28 : 36),
           decoration: BoxDecoration(
             color: g.panel,
@@ -246,7 +247,7 @@ class _GroupEditorScreenState extends State<GroupEditorScreen> {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: layout.pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             if (layout.isPortrait) ...[
               // Upright, the buttons go under the name.

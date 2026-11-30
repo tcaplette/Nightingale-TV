@@ -13,6 +13,7 @@ import '../widgets/channel_icon.dart';
 import '../widgets/common.dart';
 import '../widgets/source_editor.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// A profile's channels: search, open one to edit, add custom, block and
 /// music channels, reset the lineup; the main logo mode and premieres.
@@ -128,7 +129,7 @@ class _ChannelsPageState extends State<ChannelsPage> {
       Text(tr.ofChannels2(shown.length, channels.length), style: Theme.of(context).textTheme.bodySmall),
     ];
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(narrow ? 16 : 24, 16, narrow ? 16 : 24, 48),
+      padding: EdgeInsetsDirectional.fromSTEB(narrow ? 16 : 24, 16, narrow ? 16 : 24, 48),
       itemCount: header.length + shown.length,
       itemBuilder: (context, i) {
         if (i < header.length) return header[i];
@@ -143,14 +144,14 @@ class _ChannelsPageState extends State<ChannelsPage> {
             leading: ChannelIconView(
                 icon: icon, profileId: widget.profileId, channelId: c['id'] as String, fallbackText: channelLabel(c)),
             title: Text('${c['number']}  ${channelLabel(c)}', overflow: TextOverflow.ellipsis),
-            subtitle: Text(
+            subtitle: ServerText(
               [
                 if (now != null) now['title'] as String,
                 if (view['live'] != null) tr.live3('${(view['live'] as Map)['source']}'),
                 if (c['blockOnly'] == true) tr.blockChannel2,
                 if (view['music'] == true) tr.music,
                 if (c['hidden'] == true) tr.hidden,
-              ].join(' · '),
+              ].joinShown(' · '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -232,7 +233,7 @@ class _MainRetro extends StatelessWidget {
             label: (v) => v.label,
             onChanged: (v) => put({'surround': v.name})),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: TextButton(onPressed: onChooseImage, child: Text(tr.chooseSurroundImage)),
         ),
         _RetroDropdown<CrtStyle>(
@@ -304,7 +305,7 @@ class _MainSettings extends StatelessWidget {
     return ExpansionTile(
       title: Text(tr.mainSettings),
       subtitle: Text(tr.logoAndPremieres(mode.label.toLowerCase(), premieres.enabled ? formatClockMinute(premieres.startMinute) : tr.offLower)),
-      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      childrenPadding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 16),
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(tr.channelLogo2, style: Theme.of(context).textTheme.labelLarge),
@@ -599,7 +600,7 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
         ),
       ],
       children: [
-        if (isLive) Text([tr.liveFrom('${live['source']}'), if (live['number'] != null) '${live['number']}'].join(' · ')),
+        if (isLive) Text([tr.liveFrom('${live['source']}'), if (live['number'] != null) '${live['number']}'].joinShown(' · ')),
         Section(title: tr.nameAndNumber, children: [
           TextField(
             controller: _name,
@@ -608,6 +609,8 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
           ),
           const SizedBox(height: 12),
           TextField(
+            // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+            textDirection: TextDirection.ltr,
             controller: _number,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
@@ -619,7 +622,7 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
           ),
           const SizedBox(height: 12),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: FilledButton(
               onPressed: () {
                 final n = int.tryParse(_number.text.trim());
@@ -681,7 +684,7 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
               onChanged: (s) => setState(() => _source = s),
             ),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: FilledButton(
                 onPressed: _source == null || !_source!.hasPicks
                     ? null
@@ -707,7 +710,7 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
             ),
             if (view['canReshuffle'] == true)
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.shuffle),
                   label: Text(tr.reshuffle),
@@ -744,7 +747,7 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
             ),
             if (ownPlan?.mode == BreakMode.custom)
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
                   onPressed: () async {
                     final roles = await editBreakPlan(context,
@@ -773,7 +776,7 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
         if (view['auto'] == false && !isLive)
           Section(children: [
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 icon: const Icon(Icons.delete_outline),
                 label: Text(tr.removeThisChannel),
@@ -834,7 +837,7 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
             decoration: InputDecoration(labelText: tr.fillerPool2),
             items: [
               DropdownMenuItem(value: '', child: Text(tr.allPools)),
-              for (final p in fillers) DropdownMenuItem(value: p['id'] as String, child: Text(p['name'] as String)),
+              for (final p in fillers) DropdownMenuItem(value: p['id'] as String, child: ServerText(p['name'] as String)),
             ],
             onChanged: (id) => set(rule.copyWith(poolId: () => id == null || id.isEmpty ? null : id)),
           ),
@@ -881,7 +884,7 @@ class _ChannelEditorPageState extends State<ChannelEditorPage> {
           label: (v) => v?.label ?? main(used.surround.label),
           onChanged: (v) => set(own.copyWith(surround: () => v))),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: TextButton(onPressed: () => _uploadSurround(own), child: Text(tr.chooseSurroundImage)),
       ),
       _RetroDropdown<CrtStyle?>(

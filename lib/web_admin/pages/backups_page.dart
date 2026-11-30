@@ -32,7 +32,7 @@ class _BackupsPageState extends State<BackupsPage> {
     if (summary is! Map || !mounted) return;
     final ok = await confirm(context,
         title: tr.restoreThisBackup,
-        message: tr.fromItReplaces('${summary['when']}', '${summary['device']}', (summary['profiles'] as List).join(tr.listSeparator)),
+        message: tr.fromItReplaces('${summary['when']}', '${summary['device']}', joinList(summary['profiles'] as List)),
         action: tr.restore);
     if (!ok || !mounted) return;
     await _restoring_(() => api.post('restore/${summary['id']}/confirm'), reload);
@@ -78,7 +78,7 @@ class _BackupsPageState extends State<BackupsPage> {
             ]),
             if (undo != null)
               Section(title: undoLabel('${undo['reason']}', undo['subject'] as String?), children: [
-                Text(tr.undoPointSaved('${undo['when']}', (undo['profiles'] as List).join(tr.listSeparator))),
+                Text(tr.undoPointSaved('${undo['when']}', joinList(undo['profiles'] as List))),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   FilledButton.icon(

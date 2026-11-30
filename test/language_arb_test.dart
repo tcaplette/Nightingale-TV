@@ -11,6 +11,8 @@ import 'language_arb_support.dart';
 
 /// Values that are rightly the same as English: names, codes, numbers.
 const _sameAsEnglish = <String>{
+  '{name} ({role})',
+  '{first}. {second}',
   ', ',
   // The undo point's confirmation title: its action and time (backup-simplify).
   '{action} · {time}',
@@ -33,6 +35,10 @@ const _sameAsEnglish = <String>{
   'Avatar',
   'Backups',
   'Badges',
+  // Italian TV apps (RaiPlay, Mediaset Infinity) say "On demand"; German
+  // ones list a show's "Specials" (on-demand-browse).
+  'On demand',
+  'Specials',
   'CH +',
   'CH {padLeft}',
   'CH −',
@@ -119,6 +125,8 @@ const _sameAsEnglish = <String>{
   'VIGNETTE',
   'Video',
   'Vignette',
+  // The web player's volume slider (fr, pt, it).
+  'Volume',
   'Warm',
   'Western',
   'XMLTV',
@@ -145,6 +153,12 @@ const _sameAsEnglish = <String>{
   '{name}: {stats}',
   '{profiles} · {channels} · {blocks}.',
   '{toStringAsFixed} Mbps',
+  // Household sync (household-sync): device kinds are product names, and
+  // German, Spanish, Portuguese and Italian technical writing says "Backend".
+  'Android TV',
+  'Linux',
+  'Backend',
+  'Backend: {name}',
 };
 
 final _translated = [for (final l in supportedLanguages) if (l != 'en') l];
@@ -152,6 +166,40 @@ final _translated = [for (final l in supportedLanguages) if (l != 'en') l];
 /// The bundled Japanese and Chinese font (cjk-languages D2).
 const _cjkFont = 'assets/fonts/NotoSansCJK-UI-Regular.otf';
 const _cjkFontBold = 'assets/fonts/NotoSansCJK-UI-Bold.otf';
+
+/// The bundled Arabic font (arabic-language D7), and the Latin font Arabic
+/// text takes digits and Latin punctuation from.
+const _arabicFonts = ['assets/fonts/NotoSansArabic-UI-Regular.ttf', 'assets/fonts/NotoSansArabic-UI-Bold.ttf'];
+const _latinForArabic = ['assets/fonts/Barlow-Regular.ttf', 'assets/fonts/Barlow-Bold.ttf'];
+
+/// Invisible controls that draw no glyph: ZWNJ, ZWJ, the marks, embeddings
+/// and isolates (arabic-language D6).
+bool _drawsNothing(int c) => (c >= 0x200C && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069);
+
+/// Each plural in [message] with the categories it gives, such as
+/// `count: {zero, one, other}`.
+List<(String, Set<String>)> _plurals(String message) {
+  final found = <(String, Set<String>)>[];
+  for (final m in RegExp(r'\{(\w+),\s*plural,').allMatches(message)) {
+    final categories = <String>{};
+    var depth = 1;
+    final token = StringBuffer();
+    for (var i = m.end; i < message.length && depth > 0; i++) {
+      final c = message[i];
+      if (c == '{') {
+        if (depth == 1) categories.add(token.toString().trim());
+        token.clear();
+        depth++;
+      } else if (c == '}') {
+        depth--;
+      } else if (depth == 1) {
+        token.write(c);
+      }
+    }
+    found.add((m[1]!, categories));
+  }
+  return found;
+}
 
 Set<String> _placeholders(String message) {
   final found = <String>{};
@@ -247,7 +295,7 @@ void main() {
   test('the bundled Latin fonts can draw every character the Latin-script translations use', () {
     final english = (en.values.whereType<String>().join()).runes.toSet();
     final used = <int, String>{};
-    for (final language in _translated.where((l) => !isCjk(l))) {
+    for (final language in _translated.where((l) => !isCjk(l) && l != 'ar')) {
       final arb = readArb(language);
       for (final k in keys) {
         for (final c in (arb[k] as String).runes) {
@@ -256,7 +304,10 @@ void main() {
         }
       }
     }
-    for (final font in Directory('assets/fonts').listSync().whereType<File>().where((f) => f.path.endsWith('.ttf'))) {
+    for (final font in Directory('assets/fonts')
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.ttf') && !_arabicFonts.contains(f.path))) {
       final chars = _fontCharacters(font.path);
       final missing = {for (final e in used.entries) if (!chars.contains(e.key)) String.fromCharCode(e.key): e.value};
       expect(missing, isEmpty, reason: font.path);
@@ -298,6 +349,82 @@ void main() {
       ];
       expect(missing, isEmpty, reason: '$font is out of date: run python3 tool/subset_cjk_font.py');
     }
+  });
+
+  test('Barlow and the bundled Arabic font draw every character the Arabic text uses', () {
+    // Symbols English uses already (arrows, ▲▼) draw as they always have.
+    final english = (en.values.whereType<String>().join()).runes.toSet();
+    final used = <int, String>{};
+    void add(String text, String where) {
+      for (final c in text.runes) {
+        if (!_drawsNothing(c) && c >= 0x20 && !english.contains(c)) used[c] = where;
+      }
+    }
+
+    final arb = readArb('ar');
+    // A missing message or caption name fails its own test.
+    for (final k in keys) {
+      add(arb[k] as String? ?? '', 'ar $k');
+    }
+    add(languageNativeNames['ar']!, 'the language name of ar');
+    for (final MapEntry(:key, :value) in (languageNameMaps['ar'] ?? const <String, String>{}).entries) {
+      add(value, 'ar caption name $key');
+    }
+    expect(used.keys.where((c) => c >= 0x0600 && c <= 0x06FF).length, greaterThan(28), reason: 'the Arabic text is in');
+    for (final (arabic, latin) in [(_arabicFonts[0], _latinForArabic[0]), (_arabicFonts[1], _latinForArabic[1])]) {
+      final chars = _fontCharacters(arabic).union(_fontCharacters(latin));
+      final missing = [
+        for (final e in used.entries)
+          if (!chars.contains(e.key)) '${String.fromCharCode(e.key)} (U+${e.key.toRadixString(16).toUpperCase()}) in ${e.value}',
+      ];
+      expect(missing, isEmpty, reason: '$arabic with $latin');
+    }
+  });
+
+  test('every Arabic text placeholder is wrapped in directional isolates (arabic-language D6)', () {
+    final arb = readArb('ar');
+    final wrong = <String>[];
+    for (final k in keys) {
+      final message = arb[k] as String? ?? '';
+      final declared = ((en['@$k'] as Map?)?['placeholders'] as Map?) ?? const {};
+      final selectors = {for (final (name, _) in _plurals(message)) name};
+      for (final MapEntry(:key, :value) in declared.entries) {
+        final name = key as String;
+        // Numbers and plural counts read the same either way.
+        if (const {'int', 'num', 'double'}.contains((value as Map?)?['type']) || selectors.contains(name)) continue;
+        for (final m in RegExp('\\{$name\\}').allMatches(message)) {
+          final before = m.start > 0 ? message[m.start - 1] : '';
+          final after = m.end < message.length ? message[m.end] : '';
+          if (before != '\u2068' || after != '\u2069') wrong.add('$k: {$name}');
+        }
+      }
+    }
+    expect(wrong, isEmpty, reason: 'wrap each as U+2068 {name} U+2069');
+  });
+
+  test('every Arabic plural gives zero, one, two, few, many and other (arabic-language D8)', () {
+    final arb = readArb('ar');
+    const all = {'zero', 'one', 'two', 'few', 'many', 'other'};
+    final wrong = <String>[];
+    var plurals = 0;
+    for (final k in keys) {
+      for (final (name, categories) in _plurals(arb[k] as String? ?? '')) {
+        plurals++;
+        final missing = all.difference(categories);
+        if (missing.isNotEmpty) wrong.add('$k {$name}: missing ${missing.join(', ')}');
+      }
+    }
+    expect(wrong, isEmpty);
+    // Every plural English has is a plural in Arabic too.
+    final english = [for (final k in keys) ..._plurals(en[k] as String)].length;
+    expect(plurals, greaterThanOrEqualTo(english));
+  });
+
+  test('the Arabic font records where it came from', () {
+    final record = jsonDecode(File('assets/fonts/NotoSansArabic-UI.json').readAsStringSync()) as Map<String, dynamic>;
+    expect(record['source'], contains('Noto Sans Arabic UI'));
+    expect((record['sha256'] as Map).keys, containsAll(['Regular', 'Bold']));
+    expect(File('assets/fonts/OFL-NotoSansArabic.txt').readAsStringSync(), contains('SIL Open Font License'));
   });
 
   test('the CJK font records where it came from', () {

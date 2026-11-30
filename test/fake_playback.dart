@@ -97,6 +97,16 @@ class FakeClient extends JellyfinClient {
   /// Fails the resume point reads (when set).
   bool resumeFails = false;
 
+  /// What [showProgress] answers, once [holdProgress] completes (when set).
+  final progress = <String, EpisodeProgress>{};
+  Completer<void>? holdProgress;
+
+  @override
+  Future<Map<String, EpisodeProgress>> showProgress(String seriesId) async {
+    await holdProgress?.future;
+    return {...progress};
+  }
+
   @override
   Future<Duration> resumePoint(String itemId) async {
     resumeReads.add(itemId);

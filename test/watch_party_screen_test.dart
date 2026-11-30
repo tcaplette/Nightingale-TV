@@ -175,9 +175,10 @@ void main() {
     await key(tester, LogicalKeyboardKey.arrowRight);
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(lit(tester), ['Guide']);
-    for (final label in ['Menu', 'Sleep', 'Watch together']) {
+    // More of this show (on-demand D2) is between Sleep and Watch together.
+    for (final label in ['Menu', 'Sleep', 'More of', 'Watch together']) {
       await key(tester, LogicalKeyboardKey.arrowRight);
-      expect(lit(tester), [label]);
+      expect(lit(tester).single, startsWith(label));
     }
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester, ms: 150);
@@ -455,6 +456,18 @@ void main() {
     expect(party().canStartOn(h.tuner.channel), isTrue);
     final live = Channel.live(ref: const LiveRef(sourceId: 'src', key: 'k1'), number: 900, name: 'Live One', icon: const ChannelIcon.builtin('tv'));
     expect(party().canStartOn(live), isFalse);
+    // Nor on demand (on-demand D7).
+    final onDemand = Channel(
+        id: Tuner.onDemandChannelId,
+        number: 1,
+        name: 'On demand',
+        icon: const ChannelIcon.builtin('movie'),
+        source: const ChannelSource(includeEpisodes: false),
+        order: PlaybackOrder.cyclic,
+        playlist: const [],
+        anchor: DateTime(2026),
+        auto: false);
+    expect(party().canStartOn(onDemand), isFalse);
     await tester.runAsync(() => sharing.party.attach(null, null));
     expect(party().canStartOn(h.tuner.channel), isFalse);
     await finish(tester);

@@ -10,6 +10,7 @@ import '../theme/tv_theme.dart';
 import 'widgets/folder_map_row.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
+import 'widgets/server_text.dart';
 
 /// Servers → a share → Folders: what its folders hold, and where its
 /// history is kept (smb-sources "Mapping folders to content types").
@@ -111,7 +112,7 @@ class _SmbFoldersScreenState extends State<SmbFoldersScreen> {
       onBack: _back,
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             if (!top) Text(_folder.replaceAll('/', ' › '), style: g.display(34)),
             Text(tr.smbMapHelp, style: g.body(22, color: g.textDim)),
@@ -190,12 +191,12 @@ class _SmbCantPlayScreenState extends State<SmbCantPlayScreen> {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 32, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
           children: [
             Text(tr.smbCantPlayHelp, style: g.body(22, color: g.textDim)),
             const SizedBox(height: 20),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvButton(
                 label: tr.smbCheckAgain,
                 icon: Icons.refresh,
@@ -229,7 +230,7 @@ class _SmbCantPlayScreenState extends State<SmbCantPlayScreen> {
                       border: Border.all(color: focused ? Colors.white : g.cellBorder, width: 2),
                     ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(e.key.name, style: g.body(26, weight: FontWeight.w600, color: focused ? g.onFocus : g.text)),
+                      ServerText(e.key.name, style: g.body(26, weight: FontWeight.w600, color: focused ? g.onFocus : g.text)),
                       Text('${e.key.folder.isEmpty ? '' : '${e.key.folder.replaceAll('/', ' › ')} · '}${reasonLabel(e.value)}',
                           style: g.body(22, color: focused ? g.onFocus : g.textDim)),
                     ]),

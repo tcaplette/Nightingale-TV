@@ -31,6 +31,10 @@ class FakeJellyfin {
   /// Paths asked for, e.g. to check what was scanned.
   final requests = <Uri>[];
 
+  /// Playback reports: the path (`/Sessions/Playing/Stopped`…) and the
+  /// JSON sent.
+  final reports = <(String, Map<String, Object?>)>[];
+
   /// Collections: id → the ids of the items in it. One in [tvLibrary]'s
   /// folder listing when given at start; changing it changes what it holds.
   final collections = <String, List<String>>{};
@@ -40,6 +44,20 @@ class FakeJellyfin {
 
   /// When true, every request fails (as if the server were down).
   bool down = false;
+
+  /// Every item has subtitles (web player tests): an English SRT track
+  /// (index 2) and a PGS one (index 3), served as WebVTT with the sign-in.
+  bool subtitles = false;
+
+  /// How long an item's subtitle listing takes (a server probing the file).
+  Duration subtitleDelay = Duration.zero;
+
+  /// How long a subtitle file takes (a server pulling a track out of the
+  /// whole video file the first time).
+  Duration captionDelay = Duration.zero;
+
+  /// The English track, as WebVTT.
+  static const englishVtt = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello there.\n';
 
   /// The password `/Users/AuthenticateByName` takes (any user name).
   static const password = 'fake-password';
@@ -93,6 +111,32 @@ class FakeJellyfin {
       } else {
         response.statusCode = HttpStatus.unauthorized;
       }
+    } else if (subtitles && RegExp(r'^/Users/[^/]+/Items/[^/]+$').hasMatch(path)) {
+      final id = path.split('/')[3];
+      await Future<void>.delayed(subtitleDelay);
+      json({
+        'Id': id,
+        'MediaSources': [
+          {
+            'Id': id,
+            'MediaStreams': [
+              {'Type': 'Video', 'Index': 0},
+              {'Type': 'Audio', 'Index': 1},
+              {'Type': 'Subtitle', 'Index': 2, 'Codec': 'subrip', 'Language': 'eng', 'IsDefault': true},
+              {'Type': 'Subtitle', 'Index': 3, 'Codec': 'PGSSUB', 'Language': 'fre'},
+            ],
+          },
+        ],
+      });
+    } else if (subtitles && RegExp(r'^/Videos/[^/]+/[^/]+/Subtitles/2/\d+/Stream\.vtt$').hasMatch(path)) {
+      final auth = '${request.headers.value('authorization')} ${request.headers.value('x-emby-token')}';
+      await Future<void>.delayed(captionDelay);
+      if (auth.contains(accessToken)) {
+        response.headers.contentType = ContentType('text', 'vtt');
+        response.write(englishVtt);
+      } else {
+        response.statusCode = HttpStatus.unauthorized;
+      }
     } else if (path == '/QuickConnect/Enabled') {
       json(false);
     } else if (path == '/Users/Me') {
@@ -131,6 +175,10 @@ class FakeJellyfin {
     } else if (RegExp(r'^/Videos/[^/]+/stream$').hasMatch(path) && videos?.call(path.split('/')[2]) != null) {
       return serveFile(request, videos!(path.split('/')[2])!);
     } else if (path.startsWith('/Sessions')) {
+      final body = await utf8.decodeStream(request);
+      if (body.isNotEmpty) {
+        if (jsonDecode(body) case final Map<String, Object?> j) reports.add((path, j));
+      }
       response.statusCode = HttpStatus.noContent;
     } else {
       // Media segments (none) and video streams (none).

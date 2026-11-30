@@ -176,7 +176,7 @@ void main() {
     List<String> lit(WidgetTester tester) => [
           for (final b in tester.widgetList<TvPointerButton>(
               find.descendant(of: guide, matching: find.byType(TvPointerButton))))
-            if (b.highlighted) b.label,
+            if (b.highlighted) b.label.isEmpty && b.icon == Icons.arrow_back ? 'Back' : b.label,
         ];
 
     Future<void> openGuide(WidgetTester tester) async {

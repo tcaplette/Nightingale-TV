@@ -9,6 +9,7 @@ import 'package:multicast_dns/multicast_dns.dart';
 
 import '../../platform/platform_info.dart';
 import '../../platform/smb_platform.dart';
+import 'smb_share.dart';
 
 /// An SMB host found on the network.
 class SmbHost {
@@ -22,17 +23,44 @@ class SmbHost {
 }
 
 /// Looks for SMB hosts while the Add share step is open (design D12): mDNS
-/// (`_smb._tcp`, `_adisk._tcp`), WS-Discovery (Windows) and NetBIOS name
-/// queries, together for [duration], each host once by its address.
+/// (`_smb._tcp`, `_adisk._tcp`), WS-Discovery (Windows), NetBIOS name
+/// queries and the network's default gateway, together for [duration], each
+/// host once by its address.
 class SmbDiscovery {
-  SmbDiscovery({this.duration = const Duration(seconds: 8), this.mdnsPort = 5353, this.wsdPort = 3702, this.netbiosPort = 137});
+  SmbDiscovery({
+    this.duration = const Duration(seconds: 8),
+    this.mdnsPort = 5353,
+    this.wsdPort = 3702,
+    this.netbiosPort = 137,
+    this.gatewayPort = SmbAddress.defaultPort,
+    Future<List<String>> Function()? gateways,
+    @visibleForTesting Future<ConnectionTask<Socket>> Function(String address, int port)? connect,
+  })  : gateways = gateways ?? defaultGateways,
+        _connect = connect ?? Socket.startConnect;
 
   final Duration duration;
   final int mdnsPort, wsdPort, netbiosPort;
 
+  /// Where the gateway is asked for SMB; tests and live checks point it at
+  /// a test host's port.
+  final int gatewayPort;
+
+  /// The network's default IPv4 gateways.
+  final Future<List<String>> Function() gateways;
+
+  /// Starts a TCP connection (tests give one that never completes, so a
+  /// probe under way doesn't depend on the machine's routing).
+  final Future<ConnectionTask<Socket>> Function(String address, int port) _connect;
+
+  /// How long a host found without a name (the gateway, a device that
+  /// answers WS-Discovery) has to take an SMB connection.
+  static const probeTimeout = Duration(seconds: 2);
+
   final _hosts = <String, SmbHost>{};
   final _found = StreamController<List<SmbHost>>.broadcast();
   final _sockets = <RawDatagramSocket>[];
+  final _probes = <ConnectionTask<Socket>>{};
+  RawDatagramSocket? _netbios;
   MDnsClient? _mdns;
   Timer? _end;
   bool _running = false;
@@ -44,12 +72,14 @@ class SmbDiscovery {
 
   List<SmbHost> _sorted() => _hosts.values.toList()..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
 
-  void _add(String address, String name, {int port = 445}) {
+  /// Lists [address] by [name]. A host found without a [port] keeps the
+  /// one it was found on.
+  void _add(String address, String name, {int? port}) {
     if (!_running) return;
     final known = _hosts[address];
     // A real name wins over an address, and over a NetBIOS name in capitals.
     if (known != null && (name.isEmpty || known.name.isNotEmpty && known.name != known.name.toUpperCase())) return;
-    _hosts[address] = SmbHost(address: address, name: name, port: port);
+    _hosts[address] = SmbHost(address: address, name: name, port: port ?? known?.port ?? SmbAddress.defaultPort);
     _found.add(_sorted());
   }
 
@@ -62,7 +92,12 @@ class SmbDiscovery {
     _found.add(const []);
     if (PlatformInfo.isAndroid) await SmbPlatform.holdMulticast(true);
     _end = Timer(duration, () => unawaited(stop()));
-    await Future.wait([_mdnsSearch(), _wsdSearch(), _netbiosSearch()].map((f) => f.catchError((Object e) {
+    try {
+      _netbios = await _netbiosSocket();
+    } on SocketException catch (e) {
+      debugPrint('SMB discovery: no NetBIOS socket (${e.osError?.errorCode})');
+    }
+    await Future.wait([_mdnsSearch(), _wsdSearch(), _netbiosSearch(), _gatewaySearch()].map((f) => f.catchError((Object e) {
           debugPrint('SMB discovery: ${e.runtimeType}');
         })));
   }
@@ -78,6 +113,11 @@ class SmbDiscovery {
       s.close();
     }
     _sockets.clear();
+    _netbios = null;
+    for (final p in _probes) {
+      p.cancel();
+    }
+    _probes.clear();
     if (PlatformInfo.isAndroid) await SmbPlatform.holdMulticast(false);
     _found.add(_sorted());
   }
@@ -195,6 +235,8 @@ class SmbDiscovery {
 
   Future<void> _askName(String from, ({String endpoint, List<Uri> addresses}) match) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+    var host = from;
+    String? name;
     try {
       for (final uri in match.addresses) {
         try {
@@ -204,16 +246,22 @@ class SmbDiscovery {
           request.contentLength = body.length;
           request.add(body);
           final answer = await request.close().timeout(const Duration(seconds: 3));
-          final name = parseComputerName(await answer.transform(utf8.decoder).join().timeout(const Duration(seconds: 3)));
-          _add(uri.host.isEmpty ? from : uri.host, name ?? '');
-          return;
+          name = parseComputerName(await answer.transform(utf8.decoder).join().timeout(const Duration(seconds: 3)));
+          host = uri.host.isEmpty ? from : uri.host;
+          break;
         } on Object {
           // The next address, or the one it answered from.
         }
       }
-      _add(from, '');
     } finally {
       client.close(force: true);
+    }
+    // A computer is listed by its name. Anything else that answers
+    // WS-Discovery (a printer, a scanner) only when it takes SMB.
+    if (name != null && name.isNotEmpty) {
+      _add(host, name);
+    } else if (await _acceptsSmb(host, SmbAddress.defaultPort)) {
+      _add(host, '');
     }
   }
 
@@ -254,7 +302,8 @@ class SmbDiscovery {
     return any;
   }
 
-  Future<void> _netbiosSearch() async {
+  /// The socket NetBIOS questions go out on and their answers come back to.
+  Future<RawDatagramSocket> _netbiosSocket() async {
     final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
     _sockets.add(socket);
     socket.broadcastEnabled = true;
@@ -265,6 +314,12 @@ class SmbDiscovery {
       final name = parseNodeStatus(d.data);
       if (name != null) _add(d.address.address, name);
     });
+    return socket;
+  }
+
+  Future<void> _netbiosSearch() async {
+    final socket = _netbios;
+    if (socket == null) return;
     final targets = await _broadcastAddresses();
     final message = nodeStatus(Random().nextInt(1 << 16));
     for (var i = 0; i < 2 && _running; i++) {
@@ -277,6 +332,94 @@ class SmbDiscovery {
       }
       await Future<void>.delayed(const Duration(milliseconds: 800));
     }
+  }
+
+  // ---- The gateway -----------------------------------------------------------------
+
+  /// A router that shares a USB drive often answers none of the searches
+  /// above, so the gateway is asked for an SMB connection directly
+  /// (smb-legacy-hosts D3).
+  Future<void> _gatewaySearch() async {
+    final found = await gateways();
+    await Future.wait([for (final g in found.toSet()) _probeGateway(g)]);
+  }
+
+  Future<void> _probeGateway(String gateway) async {
+    if (!await _acceptsSmb(gateway, gatewayPort)) return;
+    _add(gateway, '', port: gatewayPort);
+    // Named when it answers a NetBIOS name query sent to it.
+    try {
+      _netbios?.send(nodeStatus(Random().nextInt(1 << 16)), InternetAddress(gateway), netbiosPort);
+    } on Object {
+      // Listed by its address.
+    }
+  }
+
+  /// Whether [address] takes a connection on [port] within [probeTimeout],
+  /// closed at once. False once the search stops.
+  Future<bool> _acceptsSmb(String address, int port) async {
+    if (!_running) return false;
+    ConnectionTask<Socket>? task;
+    try {
+      task = await _connect(address, port);
+      if (!_running) {
+        task.cancel();
+        return false;
+      }
+      _probes.add(task);
+      final socket = await task.socket.timeout(probeTimeout, onTimeout: () {
+        task!.cancel();
+        throw TimeoutException('no answer');
+      });
+      socket.destroy();
+    } on Object {
+      // Refused, no answer, or the search stopped: not an SMB host.
+      return false;
+    } finally {
+      if (task != null) _probes.remove(task);
+    }
+    return _running;
+  }
+
+  /// SMB connections under way, for tests.
+  @visibleForTesting
+  int get openProbes => _probes.length;
+
+  /// The default IPv4 gateways: Android's active network's, else those in
+  /// `ip -4 route show default`, else the kernel's route table (a Docker
+  /// image without `ip`).
+  static Future<List<String>> defaultGateways() async {
+    if (PlatformInfo.isAndroid) return SmbPlatform.gateways();
+    if (!Platform.isLinux) return const [];
+    try {
+      final r = await Process.run('ip', ['-4', 'route', 'show', 'default']);
+      if (r.exitCode == 0) return parseIpRoute('${r.stdout}');
+    } on ProcessException {
+      // No ip: the route table below.
+    }
+    try {
+      return parseProcRoute(await File('/proc/net/route').readAsString());
+    } on FileSystemException {
+      return const [];
+    }
+  }
+
+  /// The gateways in `ip -4 route show default` output.
+  static List<String> parseIpRoute(String out) =>
+      {for (final m in RegExp(r'^default via (\d+\.\d+\.\d+\.\d+)', multiLine: true).allMatches(out)) m[1]!}.toList();
+
+  /// The default routes' gateways in `/proc/net/route` (addresses in
+  /// little-endian hex).
+  static List<String> parseProcRoute(String table) {
+    final found = <String>{};
+    for (final line in table.split('\n').skip(1)) {
+      final f = line.trim().split(RegExp(r'\s+'));
+      if (f.length < 8 || f[1] != '00000000' || f[7] != '00000000') continue;
+      final g = int.tryParse(f[2], radix: 16);
+      if (g == null || g == 0) continue;
+      found.add([g & 0xFF, g >> 8 & 0xFF, g >> 16 & 0xFF, g >> 24 & 0xFF].join('.'));
+    }
+    return found.toList();
   }
 
   /// Each network's broadcast address.

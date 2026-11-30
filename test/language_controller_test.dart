@@ -1,3 +1,5 @@
+import 'dart:ui' show TextDirection;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/l10n/language_controller.dart';
 import 'package:nightingale_tv/l10n/tr.dart';
@@ -55,6 +57,19 @@ void main() {
     test('a profile choice keeps its full tag', () {
       device = ['en'];
       expect((make()..setProfile(active: true, choice: 'zh-Hant-HK')).language, 'zh-Hant-HK');
+    });
+
+    test('an Egyptian device (arabic-language)', () {
+      device = ['ar-EG'];
+      final c = make()..setProfile(active: true);
+      expect(c.language, 'ar');
+      expect(c.locale.toLanguageTag(), 'ar');
+      expect(textDirectionOf(c.language), TextDirection.rtl);
+    });
+
+    test('a Moroccan device behind an unsupported first choice', () {
+      device = ['ko-KR', 'ar-MA'];
+      expect((make()..setProfile(active: true)).language, 'ar');
     });
 
     test('any Portuguese device', () {

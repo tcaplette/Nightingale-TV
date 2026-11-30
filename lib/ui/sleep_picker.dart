@@ -61,7 +61,7 @@ Future<bool> showSleepPicker(BuildContext context, SleepTimer timer) async {
                     const SizedBox(height: 24),
                     for (final choice in SleepChoice.all) ...[
                       Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: TvToggle(
                           label: sleepChoiceLabel(choice, programEnd: end),
                           radio: true,
@@ -75,7 +75,7 @@ Future<bool> showSleepPicker(BuildContext context, SleepTimer timer) async {
                       ),
                       if (choice.atProgramEnd && end == null)
                         Padding(
-                          padding: const EdgeInsets.only(left: 24, top: 4),
+                          padding: const EdgeInsetsDirectional.only(start: 24, top: 4),
                           child: Text(sleepNoEndNote, style: g.body(24, color: g.textDim)),
                         ),
                       const SizedBox(height: 10),

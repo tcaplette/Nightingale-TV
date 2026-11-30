@@ -2,11 +2,13 @@ package com.coffeehauslabs.nightingale_tv
 
 import android.app.Activity
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -15,8 +17,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** What SMB shares need of Android (lib/platform/smb_platform.dart): where
- *  the app's programs are, a key for their passwords, and multicast while
- *  looking for hosts. */
+ *  the app's programs are, a key for their passwords, and multicast and the
+ *  network's gateway while looking for hosts. */
 class SmbPlatform(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private var multicast: WifiManager.MulticastLock? = null
 
@@ -30,6 +32,7 @@ class SmbPlatform(private val activity: Activity) : MethodChannel.MethodCallHand
                 result.success(null)
             }
             "broadcastAddresses" -> guarded(result) { broadcastAddresses() }
+            "gateways" -> guarded(result) { gateways() }
             else -> result.notImplemented()
         }
     }
@@ -89,6 +92,19 @@ class SmbPlatform(private val activity: Activity) : MethodChannel.MethodCallHand
             .flatMap { it.interfaceAddresses }
             .mapNotNull { it.broadcast?.hostAddress }
             .distinct()
+
+    /** The active network's default IPv4 gateways: a router sharing a USB
+     *  drive often answers no search, so it is asked directly. */
+    private fun gateways(): List<String> {
+        val connectivity = activity.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return emptyList()
+        val network = connectivity.activeNetwork ?: return emptyList()
+        val routes = connectivity.getLinkProperties(network)?.routes ?: return emptyList()
+        return routes
+            .filter { it.isDefaultRoute }
+            .mapNotNull { (it.gateway as? Inet4Address)?.takeUnless { g -> g.isAnyLocalAddress }?.hostAddress }
+            .distinct()
+    }
 
     fun close() = holdMulticast(false)
 

@@ -18,7 +18,7 @@ String? readStored(String key) => null;
 /// Saves (or with null, clears) a value for this browser. Off the web, nowhere.
 void writeStored(String key, String? value) {}
 
-/// Declares the page's language. Nothing off the web.
+/// Declares the page's language and direction. Nothing off the web.
 void setPageLanguage(String language) {}
 
 /// Opens [url] in a new tab. Nothing off the web.

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../platform/memory_pressure.dart';
 import '../platform/platform_info.dart';
 import 'session_record.dart';
 
@@ -10,12 +11,19 @@ import 'session_record.dart';
 /// app is in front, kept in the session record, with a `memory` crumb only
 /// when the device turns low on memory (or stops being), or its free
 /// memory falls under twice Android's low-memory threshold. Android's
-/// memory-trim levels are crumbs as they come.
+/// memory-trim levels are crumbs as they come. Every sample also goes to
+/// [pressure], whose hold it can end (smb-probe-cache-memory D5).
 class MemoryWatch {
-  MemoryWatch({required this.onSample, required this.onCrumb, Future<MemorySample?> Function()? sample, this.every = const Duration(seconds: 30)})
+  MemoryWatch(
+      {required this.onSample,
+      required this.onCrumb,
+      this.pressure,
+      Future<MemorySample?> Function()? sample,
+      this.every = const Duration(seconds: 30)})
       : _sample = sample ?? takeSample;
 
   final void Function(MemorySample sample) onSample;
+  final MemoryPressure? pressure;
   final void Function(String message, Map<String, Object?> data) onCrumb;
   final Future<MemorySample?> Function() _sample;
   final Duration every;
@@ -46,6 +54,7 @@ class MemoryWatch {
     }
     if (s == null) return;
     onSample(s);
+    pressure?.sample(s);
     final crumb = crumbFor(_last, s);
     _last = s;
     if (crumb != null) onCrumb(crumb, s.toContext());

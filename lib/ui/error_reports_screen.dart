@@ -68,14 +68,14 @@ class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
           final recent = [...?ErrorReports.session?.reports].reversed.toList();
           return FocusTraversalGroup(
             child: ListView(
-              padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 40, 100, 40)),
+              padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 40, 100, 40)),
               children: [
                 if (!available) ...[
                   help(tr.reportsNotInBuild, color: g.nowLine),
                   const SizedBox(height: 28),
                 ],
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TvToggle(
                     label: tr.sendErrorReportsFrom,
                     on: on,
@@ -91,7 +91,7 @@ class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
                 help(tr.errorReportsOff),
                 const SizedBox(height: 40),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TvButton(
                     label: tr.sendATestReport,
                     icon: Icons.send,
@@ -124,7 +124,7 @@ class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
                 if (PlatformInfo.isAndroid) ...[
                   const SizedBox(height: 40),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: TvButton(
                       label: tr.sendAVideoReport,
                       icon: Icons.videocam,

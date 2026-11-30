@@ -30,6 +30,10 @@ import '../theme/tv_theme.dart';
 import 'format.dart';
 import 'guide_view.dart';
 import 'menu_screen.dart';
+import 'on_demand_screens.dart';
+import '../ondemand/on_demand_offer.dart';
+import '../ondemand/on_demand_schedule.dart';
+import '../ondemand/on_demand_history.dart';
 import 'portrait_watch_screen.dart';
 import 'captions_picker.dart';
 import 'quality_picker.dart';
@@ -65,6 +69,9 @@ import 'youtube_screens.dart' show YouTubeLinks;
 import '../server/media_server.dart';
 import '../l10n/tr.dart';
 import 'unlock_screen.dart';
+import 'widgets/server_text.dart';
+import 'logical_keys.dart';
+import 'widgets/directional_icons.dart';
 
 /// Main screen: full-screen TV with channel banner and number entry; the
 /// guide opens on top of it.
@@ -87,7 +94,7 @@ class TvScreen extends StatefulWidget {
   State<TvScreen> createState() => _TvScreenState();
 }
 
-class _TvScreenState extends State<TvScreen> {
+class _TvScreenState extends State<TvScreen> implements OnDemandHost {
   static const _bannerDuration = Duration(seconds: 5);
   static const _digitTimeout = Duration(milliseconds: 1600);
   static const _exitWindow = Duration(seconds: 3);
@@ -159,6 +166,7 @@ class _TvScreenState extends State<TvScreen> {
     DeviceEffects.instance.addListener(_effectsChanged);
     _effectsFellBack = DeviceEffects.instance.shaderTurnedOff;
     WidgetsBinding.instance.addPostFrameCallback((_) => _powerOn());
+    OnDemandHost.current = this;
     VideoReports.instance.addListener(_videoReportChanged);
     _reportsSent = VideoReports.instance.sentNotices.listen((id) {
       if (mounted) _showToast(tr.videoReportSent(id));
@@ -421,6 +429,105 @@ class _TvScreenState extends State<TvScreen> {
 
   void _react(String emoji) => _party?.react(emoji);
 
+  // ---- On demand (on-demand) -----------------------------------------------------------
+
+  /// The page on-demand viewing was started from: Back shows it again.
+  OnDemandRef? _onDemandFrom;
+  StreamSubscription<void>? _onDemandEnded;
+
+  /// What the button row offers on demand now (on-demand D2).
+  OnDemandOffer? _onDemandOffer() {
+    final tuner = _tuner;
+    if (tuner == null) return null;
+    final offer = onDemandOffer(
+        channel: tuner.channel,
+        schedule: tuner.schedule,
+        program: tuner.program,
+        now: tuner.viewNow(),
+        inParty: _inParty || tuner.inParty,
+        onDemand: tuner.onDemand);
+    // Only what the profile's index holds (kid limits).
+    return offer == null || AppScope.read(context).library[offer.item.id] == null ? null : offer;
+  }
+
+  /// The offer's button: Watch on demand, More of this show, or More of
+  /// {show} for an episode that just ended.
+  static String _offerLabel(OnDemandOffer offer) => offer.item.kind == MediaKind.movie
+      ? tr.watchOnDemand
+      : offer.carried
+          ? tr.moreOfShow(offer.item.seriesName ?? offer.item.title)
+          : tr.moreOfThisShow;
+
+  /// More of this show (the page, the episode after [item] ready) or Watch on
+  /// demand (the movie's page).
+  Future<void> _moreOf(MediaEntry item) async {
+    _cancelExit();
+    final entry = AppScope.read(context).library[item.id] ?? item;
+    await openOnDemandPage(context, refOf(entry), after: entry.kind == MediaKind.episode ? entry : null);
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) _focus.requestFocus();
+  }
+
+  @override
+  Future<void> playOnDemand(MediaEntry start, {Duration at = Duration.zero, required OnDemandRef from}) async {
+    if (!mounted) return;
+    final app = AppScope.read(context);
+    final tuner = AppScope.tunerOf(context);
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _onDemandFrom = from;
+    if (_guideOpen) setState(() => _guideOpen = false);
+    _focus.requestFocus();
+    await tuner.playOnDemand(OnDemandSchedule(items: OnDemandSchedule.itemsFrom(app.library, start), anchor: DateTime.now()), at: at);
+    if (mounted) _showChannel();
+  }
+
+  @override
+  Future<void> leaveOnDemandPage() async {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _onDemandFrom = null;
+    _focus.requestFocus();
+    await AppScope.tunerOf(context).leaveOnDemand();
+    if (mounted) _showChannel();
+  }
+
+  /// Back while on demand: the page it came from, the picture held under it
+  /// (on-demand "Leaving on demand"). Back from there ends on demand.
+  Future<void> _backFromOnDemand() async {
+    final tuner = AppScope.tunerOf(context);
+    final from = _onDemandFrom ?? switch (tuner.segment?.item) { final item? => refOf(item), null => null };
+    if (from == null) {
+      await leaveOnDemandPage();
+      return;
+    }
+    _closeBar();
+    await tuner.onDemandHold(true);
+    if (!mounted) return;
+    await _showOnDemandPage(from);
+  }
+
+  /// [from]'s page over on-demand viewing; a page left without Play or Back
+  /// (a phone's back gesture) ends on demand too.
+  Future<void> _showOnDemandPage(OnDemandRef from) async {
+    final tuner = AppScope.tunerOf(context);
+    final before = tuner.onDemandSchedule;
+    await openOnDemandPage(context, from, overPlayback: true);
+    if (!mounted) return;
+    if (tuner.onDemand && identical(tuner.onDemandSchedule, before) && (tuner.paused || tuner.status == TunerStatus.offAir)) {
+      await leaveOnDemandPage();
+    }
+  }
+
+  /// The last on-demand item ended: its page shows again.
+  Future<void> _onDemandOver() async {
+    if (!mounted) return;
+    final from = _onDemandFrom;
+    if (from == null || !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      await AppScope.tunerOf(context).leaveOnDemand();
+      return;
+    }
+    await _showOnDemandPage(from);
+  }
+
   /// Watch together is offered on a Nightingale channel, outside a party.
   bool get _offerWatchTogether => _party?.canStartOn(_tuner?.channel) ?? false;
 
@@ -460,12 +567,12 @@ class _TvScreenState extends State<TvScreen> {
     return ColoredBox(
       color: Colors.black,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(gutter, 10, gutter, 10),
+        padding: EdgeInsetsDirectional.fromSTEB(gutter, 10, gutter, 10),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(children: [
             Expanded(
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: FittedBox(fit: BoxFit.scaleDown, child: PartyMembersChip(party: party, size: 40, compact: true)),
               ),
             ),
@@ -474,7 +581,7 @@ class _TvScreenState extends State<TvScreen> {
               button(labelled(Icons.person_add, tr.partyInvite), () => unawaited(_watchTogether()), label: tr.partyInvite),
             ],
             const SizedBox(width: 8),
-            button(labelled(Icons.logout, tr.partyLeave), () => unawaited(_leaveFirst()), label: tr.partyLeave),
+            button(labelled(DirectionalIcons.logout, tr.partyLeave), () => unawaited(_leaveFirst()), label: tr.partyLeave),
           ]),
           const SizedBox(height: 10),
           Row(children: [
@@ -519,6 +626,8 @@ class _TvScreenState extends State<TvScreen> {
   @override
   void dispose() {
     if (_remote?.tuneRequest == _remoteTune) _remote?.tuneRequest = null;
+    if (identical(OnDemandHost.current, this)) OnDemandHost.current = null;
+    unawaited(_onDemandEnded?.cancel());
     HardwareKeyboard.instance.removeHandler(_noteKey);
     _shareNotice?.removeListener(_shareNoticed);
     _presence?.notice.removeListener(_presenceNoticed);
@@ -553,6 +662,7 @@ class _TvScreenState extends State<TvScreen> {
     final tuner = AppScope.tunerOf(context);
     _tuner = tuner..addListener(_tunerChanged);
     _notices = tuner.notices.listen(_showToast);
+    _onDemandEnded = tuner.onDemandFinished.listen((_) => unawaited(_onDemandOver()));
     final channels = app.channels;
     if (channels.isEmpty) {
       setState(() => _guideOpen = true);
@@ -791,6 +901,8 @@ class _TvScreenState extends State<TvScreen> {
     } else if (_inParty) {
       // Back from the player asks before leaving the party (D8).
       unawaited(_leaveFirst());
+    } else if (AppScope.tunerOf(context).onDemand) {
+      unawaited(_backFromOnDemand());
     } else if (_exitTimer?.isActive ?? false) {
       _exitTimer!.cancel();
       final tuner = AppScope.tunerOf(context);
@@ -848,7 +960,7 @@ class _TvScreenState extends State<TvScreen> {
     }
     // A party guest's channel is the party's, never in the lineup.
     final current = tuner.channel;
-    if (current != null && !tuner.partyGuest && !app.channels.any((c) => c.id == current.id)) {
+    if (current != null && !tuner.partyGuest && !tuner.onDemand && !app.channels.any((c) => c.id == current.id)) {
       if (app.channels.isNotEmpty) {
         await tuner.tune(app.channels.first);
       } else {
@@ -900,6 +1012,17 @@ class _TvScreenState extends State<TvScreen> {
     }
     if (_inviteUp && isBackKey(key)) {
       if (event is KeyDownEvent) _party?.hideBanner();
+      return KeyEventResult.handled;
+    }
+    // On demand, Back and Escape go to the page it came from (on-demand).
+    if (tuner.onDemand &&
+        !ScreenLayout.of(context).isPortrait &&
+        !_bar &&
+        _rowFocus == null &&
+        _optionFocus == null &&
+        _digits.isEmpty &&
+        (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack || key == LogicalKeyboardKey.browserBack)) {
+      if (event is KeyDownEvent) unawaited(_backFromOnDemand());
       return KeyEventResult.handled;
     }
     // Before Android's Back, which leaves the row rather than the app.
@@ -962,6 +1085,7 @@ class _TvScreenState extends State<TvScreen> {
       _openGuide();
     } else if (key == LogicalKeyboardKey.keyI ||
         key == LogicalKeyboardKey.info ||
+        // Either arrow shows the banner: no direction to it.
         key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.arrowRight) {
       _buttons = true;
@@ -983,11 +1107,20 @@ class _TvScreenState extends State<TvScreen> {
           if (party.isHost && party.hasRoom)
             (label: tr.partyInvite, icon: Icons.person_add, onPressed: _watchTogether, emoji: null),
           for (final e in partyReactions) (label: '', icon: Icons.mood, onPressed: () => _react(e), emoji: e),
-          (label: tr.partyLeave, icon: Icons.logout, onPressed: () => unawaited(_leaveFirst()), emoji: null),
+          (label: tr.partyLeave, icon: DirectionalIcons.logout, onPressed: () => unawaited(_leaveFirst()), emoji: null),
         ],
         (label: tr.guide2, icon: Icons.grid_view, onPressed: _openGuide, emoji: null),
         (label: tr.menu, icon: Icons.settings, onPressed: _openMenu, emoji: null),
         if (_sleep != null) (label: tr.sleep, icon: Icons.bedtime, onPressed: _openSleep, emoji: null),
+        // More of this show or Watch on demand (on-demand D2), where
+        // Captions was before it became a player option.
+        if (_onDemandOffer() case final offer?)
+          (
+            label: _offerLabel(offer),
+            icon: Icons.video_library,
+            onPressed: () => unawaited(_moreOf(offer.item)),
+            emoji: null,
+          ),
         // After Sleep, before Watch privately (D8). Captions is a player
         // option (player-options).
         if (_offerWatchTogether) (label: tr.watchTogether, icon: Icons.celebration, onPressed: _watchTogether, emoji: null),
@@ -1029,7 +1162,10 @@ class _TvScreenState extends State<TvScreen> {
       });
       return true;
     }
-    final left = key == LogicalKeyboardKey.arrowLeft, right = key == LogicalKeyboardKey.arrowRight;
+    // Logical: the row's next button, which a right-to-left row has on the
+    // left (arabic-language D4).
+    final step = logicalKey(key, Directionality.of(context));
+    final left = step == LogicalKeyboardKey.arrowLeft, right = step == LogicalKeyboardKey.arrowRight;
     if (left || right) {
       setState(() => _rowFocus = (at + (right ? 1 : -1)).clamp(0, _rowButtons().length - 1));
     } else if (isSelectKey(key)) {
@@ -1073,6 +1209,7 @@ class _TvScreenState extends State<TvScreen> {
     final at = _optionShown;
     if (at == null || !_buttons || _barShown) return false;
     _armBanner();
+    // Media: Captions then Quality stay left to right, as on the transport bar.
     if (key == LogicalKeyboardKey.arrowLeft) {
       setState(() => _optionFocus = PlayerOption.captions);
     } else if (key == LogicalKeyboardKey.arrowRight) {
@@ -1116,7 +1253,7 @@ class _TvScreenState extends State<TvScreen> {
     final rewind = key == LogicalKeyboardKey.mediaRewind, forward = key == LogicalKeyboardKey.mediaFastForward;
     if (!(toggle || play || pause || rewind || forward)) return false;
     // In a party they act for everyone, whatever the setting.
-    if (!AppScope.read(context).settings.playback.pauseAndRewind && !tuner.inParty) return false;
+    if (!AppScope.read(context).settings.playback.pauseAndRewind && !tuner.inParty && !tuner.onDemand) return false;
     if (tuner.channel?.isLive ?? false) {
       if (event is KeyDownEvent) _showToast(TvScreen.liveCantPause);
       return true;
@@ -1145,6 +1282,7 @@ class _TvScreenState extends State<TvScreen> {
     final tuner = AppScope.tunerOf(context);
     if (_mediaKey(key, event)) return true;
     if (!tuner.canTimeshift) return false;
+    // Media: Left always rewinds and the bar stays left to right (D3, D4).
     final left = key == LogicalKeyboardKey.arrowLeft, right = key == LogicalKeyboardKey.arrowRight;
     final select = isSelectKey(key), down = event is KeyDownEvent;
     if (!_bar) {
@@ -1181,7 +1319,7 @@ class _TvScreenState extends State<TvScreen> {
       }
     } else if (left || right) {
       // Restart, Live, Captions, Quality (player-options D3).
-      setState(() => _barFocus = _barFocus.step(forward: right, skipQuality: !qualityAvailable(tuner)));
+      setState(() => _barFocus = _barFocus.step(forward: right, skipQuality: !qualityAvailable(tuner), skipLive: tuner.onDemand));
     } else if (up) {
       setState(() => _barFocus = TransportFocus.seekBar);
     } else if (select && down) {
@@ -1220,7 +1358,7 @@ class _TvScreenState extends State<TvScreen> {
   void _tapped() {
     _cancelExit();
     final touch = _tapKind == PointerDeviceKind.touch;
-    if (!touch || !AppScope.read(context).settings.playback.pauseAndRewind) {
+    if (!touch || !(AppScope.read(context).settings.playback.pauseAndRewind || AppScope.tunerOf(context).onDemand)) {
       _openGuide();
     } else if (_bar || (_banner && !AppScope.tunerOf(context).canTimeshift)) {
       _closeBar();
@@ -1314,7 +1452,7 @@ class _TvScreenState extends State<TvScreen> {
                   dimmed: _dimmed,
                   // The player's channel number and Paused chip use its spot.
                   clockHidden: tuner.changingChannel || _digits.isNotEmpty || tuner.paused),
-              numberEntry: tuner.changingChannel || _digits.isNotEmpty
+              numberEntry: (tuner.changingChannel && !tuner.onDemand) || _digits.isNotEmpty
                   ? (_digits.isNotEmpty ? '${_digits}_' : '${tuner.channel?.number ?? ''}')
                   : null,
               toast: _toast,
@@ -1334,6 +1472,10 @@ class _TvScreenState extends State<TvScreen> {
                   ? (label: tr.watchTogether, icon: Icons.celebration, onPressed: () => unawaited(_watchTogether()))
                   : null,
               partyBar: _inParty ? _portraitPartyBar() : null,
+              onDemand: switch (_onDemandOffer()) {
+                final offer? => (label: _offerLabel(offer), onPressed: () => unawaited(_moreOf(offer.item))),
+                null => null,
+              },
               party: _party,
               watchersOf: _watchers,
               onFullScreen: () {
@@ -1355,7 +1497,10 @@ class _TvScreenState extends State<TvScreen> {
           onClose: _closeGuide,
           onMenu: _openMenu,
           onSleep: _sleep == null ? null : _openSleep,
-          onUpFromTop: _focusInvite));
+          onUpFromTop: _focusInvite,
+          onOnDemand: _inParty ? null : () => unawaited(openOnDemandScreen(context)),
+          onProgramCard: (ch, p) => unawaited(showProgramCard(context,
+              channel: ch, program: p, inParty: _inParty, onWatchChannel: () => unawaited(_watch(ch))))));
     }
     return Focus(
       focusNode: _focus,
@@ -1388,10 +1533,10 @@ class _TvScreenState extends State<TvScreen> {
                     youTubeMin: _youTubeMin(context),
                     // The channel number and the Paused chip use its spot.
                     clockHidden: tuner.changingChannel || _digits.isNotEmpty || tuner.paused),
-                if (tuner.changingChannel || _digits.isNotEmpty)
-                  Positioned(
+                if ((tuner.changingChannel && !tuner.onDemand) || _digits.isNotEmpty)
+                  PositionedDirectional(
                     top: 60,
-                    right: 90,
+                    end: 90,
                     child: YouTubeObstacle(
                       child: ChannelNumberOsd(
                           text: _digits.isNotEmpty ? '${_digits}_' : '${tuner.channel?.number ?? ''}'),
@@ -1415,15 +1560,15 @@ class _TvScreenState extends State<TvScreen> {
                               : tuner.schedule?.next(tuner.program!),
                           backOnAir: tuner.program?.isOffAir ?? false ? _backOnAir(context, tuner)?.when : null,
                           viewTime: tuner.viewNow(),
-                          behind: tuner.shifted ? tuner.behind : null,
+                          behind: tuner.shifted && !tuner.onDemand ? tuner.behind : null,
                           sleep: sleepLine(_sleep),
                           watchers: _watchers(tuner.channel),
                         )),
                 ),
                 if (_bar && tuner.canTimeshift)
-                  Positioned(
-                    left: 0,
-                    right: 0,
+                  PositionedDirectional(
+                    start: 0,
+                    end: 0,
                     bottom: 0,
                     child: YouTubeObstacle(
                       child: TransportBar(
@@ -1443,8 +1588,8 @@ class _TvScreenState extends State<TvScreen> {
                 // while the controls are up; never on a surf (player-options
                 // D1).
                 if (_buttons && !_barShown && tuner.channel != null)
-                  Positioned(
-                    right: 90,
+                  PositionedDirectional(
+                    end: 90,
                     bottom: 252,
                     child: YouTubeObstacle(
                       child: PlayerOptions(
@@ -1466,18 +1611,18 @@ class _TvScreenState extends State<TvScreen> {
                     ),
                   ),
                 if (tuner.paused && !_bar && _digits.isEmpty && !tuner.changingChannel)
-                  const Positioned(top: 60, right: 90, child: YouTubeObstacle(child: PausedChip())),
+                  const PositionedDirectional(top: 60, end: 90, child: YouTubeObstacle(child: PausedChip())),
                 if (_toast != null)
                   // Below the button row while it's up.
-                  Positioned(
+                  PositionedDirectional(
                       top: _buttons ? 150 : 60,
-                      left: 0,
-                      right: 0,
+                      start: 0,
+                      end: 0,
                       child: Center(child: YouTubeObstacle(child: TvToast(_toast!)))),
-                Positioned(
+                PositionedDirectional(
                   top: 48,
-                  left: 60,
-                  right: 60,
+                  start: 60,
+                  end: 60,
                   child: IgnorePointer(
                     ignoring: !_buttons,
                     child: AnimatedOpacity(
@@ -1489,11 +1634,11 @@ class _TvScreenState extends State<TvScreen> {
                   ),
                 ),
                 if (_party?.banner.value case final invite?)
-                  Positioned(
+                  PositionedDirectional(
                     // Below the button row while it's up.
                     top: _buttons ? 150 : 40,
-                    left: 60,
-                    right: 60,
+                    start: 60,
+                    end: 60,
                     child: Center(child: YouTubeObstacle(child: _inviteBanner(invite))),
                   ),
               ],
@@ -1515,10 +1660,10 @@ class _TvScreenState extends State<TvScreen> {
 
   /// The pointer's button row.
   Widget _buttonRow() => Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
+                          alignment: AlignmentDirectional.centerStart,
                           child: Row(
                             children: [
                               if (_party case final party? when party.active) ...[
@@ -1659,10 +1804,10 @@ class TvPicture extends StatelessWidget {
               fallbackText: ch.displayName,
               clock: tuner.viewNow,
             ),
-          if ((tuner.status == TunerStatus.playing ? tuner.schedule : null)
+          if ((tuner.status == TunerStatus.playing && !tuner.onDemand ? tuner.schedule : null)
               case final schedule? when tuner.program != null && tuner.segment != null)
-            Positioned(
-              right: 90,
+            PositionedDirectional(
+              end: 90,
               bottom: 70,
               child: UpNextCard(
                 program: tuner.program!,
@@ -1671,8 +1816,12 @@ class TvPicture extends StatelessWidget {
                 lastPart: schedule.isLastPart(tuner.program!, tuner.segment!),
                 hidden: bannerUp,
                 clock: tuner.viewNow,
+                onNextEpisode: _nextEpisodeAction(context, tuner, schedule.next(tuner.program!)),
               ),
             ),
+          // On demand: "Next: S3 E7 Title" over an episode's last 10 seconds.
+          if (tuner.onDemand && tuner.status == TunerStatus.playing)
+            PositionedDirectional(end: 90, bottom: 70, child: OnDemandNextCard(tuner: tuner, hidden: bannerUp)),
           if (tuner.channel case final ch? when tuner.status == TunerStatus.playing)
             // The setting can change while the TV is under the Playback
             // screen.
@@ -1680,8 +1829,8 @@ class TvPicture extends StatelessWidget {
               listenable: AppScope.read(context),
               builder: (context, _) => switch (AppScope.read(context)) {
                 final app when app.settings.playback.breakNotices => switch (tuner.schedule) {
-                    final schedule? => Positioned(
-                        left: 90,
+                    final schedule? => PositionedDirectional(
+                        start: 90,
                         bottom: 70,
                         child: BreakNoticeCard(
                           key: ValueKey(ch.id),
@@ -1698,16 +1847,16 @@ class TvPicture extends StatelessWidget {
             ),
           // Broadcast-style, in the title-safe corner (on-screen-clock spec).
           if (app.settings.playback.onScreenClock)
-            Positioned(
+            PositionedDirectional(
               top: 60,
-              right: 90,
+              end: 90,
               child: OnScreenClock(
                 visible: on != null && tuner.status != TunerStatus.idle && !bannerUp && !clockHidden,
                 sleeping: sleep?.armed ?? false,
               ),
             ),
           // Friends on this shared channel (friend-presence), under the clock.
-          Positioned(top: 150, right: 90, child: FriendsWatchingCard(channel: on)),
+          PositionedDirectional(top: 150, end: 90, child: FriendsWatchingCard(channel: on)),
           // Watch-party reactions, rising up the right side (D8).
           if (partyOf(context) case final party?) Positioned.fill(child: FloatingReactions(party: party)),
           if (dimmed) const IgnorePointer(child: ColoredBox(color: Color(0xB3000000))),
@@ -1715,6 +1864,83 @@ class TvPicture extends StatelessWidget {
       ),
         );
       },
+    );
+  }
+}
+
+/// The Up next card's Next episode (on-demand): when the show on now has a
+/// next episode the channel doesn't play next, it plays on demand.
+VoidCallback? _nextEpisodeAction(BuildContext context, Tuner tuner, ScheduledProgram next) {
+  final app = AppScope.read(context);
+  final on = tuner.program?.item;
+  if (on == null || on.kind != MediaKind.episode || tuner.inParty || tuner.onDemand) return null;
+  final ch = tuner.channel;
+  if (ch == null || ch.isLive || ch.isYouTube) return null;
+  final entry = app.library[on.id];
+  final following = entry == null ? null : OnDemandHistory.nextEpisode(app.library, entry);
+  if (following == null || next.item?.id == following.id) return null;
+  if (partyOf(context)?.active ?? false) return null;
+  return () => unawaited(playOnDemandFrom(context, following));
+}
+
+/// On demand, over an episode's last 10 seconds: what plays next.
+class OnDemandNextCard extends StatefulWidget {
+  const OnDemandNextCard({super.key, required this.tuner, required this.hidden});
+
+  static const lead = Duration(seconds: 10);
+
+  final Tuner tuner;
+  final bool hidden;
+
+  @override
+  State<OnDemandNextCard> createState() => _OnDemandNextCardState();
+}
+
+class _OnDemandNextCardState extends State<OnDemandNextCard> {
+  late final Timer _tick = Timer.periodic(const Duration(milliseconds: 500), (_) => _check());
+  MediaEntry? _next;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+    _check();
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  void _check() {
+    final t = widget.tuner, od = t.onDemandSchedule, slot = t.program, item = slot?.item;
+    MediaEntry? next;
+    if (od != null && slot != null && item != null && !t.paused && !widget.hidden) {
+      final left = slot.end.difference(t.viewNow());
+      if (left <= OnDemandNextCard.lead && left > Duration.zero) next = od.after(item);
+    }
+    if (next?.id != _next?.id && mounted) setState(() => _next = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = OverlayStyle.of(context);
+    final n = _next;
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: n == null ? 0 : 1,
+        duration: const Duration(milliseconds: 300),
+        child: n == null
+            ? const SizedBox.shrink()
+            : Container(
+                width: 560,
+                padding: const EdgeInsetsDirectional.fromSTEB(28, 20, 28, 24),
+                decoration: g.panel,
+                child: Text(tr.nextUpOnDemand(episodeLine(n)),
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: g.display(34, weight: FontWeight.w800)),
+              ),
+      ),
     );
   }
 }
@@ -1753,8 +1979,8 @@ extension on TvPicture {
           ),
         ),
       if (upNext && tuner.program != null && tuner.segment != null && tuner.schedule != null)
-        Positioned(
-          right: 90,
+        PositionedDirectional(
+          end: 90,
           bottom: 70,
           child: YouTubeObstacle(
             child: UpNextCard(
@@ -1894,7 +2120,7 @@ class ChannelBanner extends StatelessWidget {
     final p = program;
     return Container(
       height: 240,
-      padding: const EdgeInsets.fromLTRB(90, 28, 90, 40),
+      padding: const EdgeInsetsDirectional.fromSTEB(90, 28, 90, 40),
       decoration: g.banner,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -1906,7 +2132,10 @@ class ChannelBanner extends StatelessWidget {
             alignment: Alignment.center,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(g.number('${channel.number}'), style: g.display(84, weight: FontWeight.w800, color: g.numberOnTile)),
+              // On demand has no number: its icon instead.
+              child: Tuner.isOnDemand(channel)
+                  ? Icon(Icons.video_library, size: 84, color: g.numberOnTile)
+                  : Text(g.number('${channel.number}'), style: g.display(84, weight: FontWeight.w800, color: g.numberOnTile)),
             ),
           ),
           const SizedBox(width: 40),
@@ -1919,7 +2148,7 @@ class ChannelBanner extends StatelessWidget {
                     [
                       [channel.displayName, ?liveNumber(channel)].join('  '),
                       if (p?.displayBlockTitle != null) p!.displayBlockTitle!,
-                    ].join('   ·   ').toUpperCase(),
+                    ].joinShown('   ·   ').toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: g.display(28, weight: FontWeight.w700, color: g.accent)),
@@ -1928,7 +2157,7 @@ class ChannelBanner extends StatelessWidget {
                     if (channel.isLive) ...[const LiveTag(size: 32), const SizedBox(width: 18)],
                     if (p?.isPremiere ?? false) ...[const NewTag(size: 32), const SizedBox(width: 18)],
                     Flexible(
-                      child: Text(p?.title ?? tr.tuning2,
+                      child: ServerText(p?.title ?? tr.tuning2,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(60, weight: FontWeight.w800)),
                     ),
                     if (watchers.isNotEmpty) ...[const SizedBox(width: 24), FriendAvatarStack(friends: watchers, size: 52)],
@@ -1940,7 +2169,7 @@ class ChannelBanner extends StatelessWidget {
                         inBreak ? commercialBreakLabel : p.subtitle,
                         formatRange(p.start, p.end),
                         if (p.endsEarly) endsEarlyLabel,
-                      ].join('   ·   '),
+                      ].joinShown('   ·   '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: inBreak ? g.body(26, weight: FontWeight.w600, color: g.accent) : g.body(26, color: g.textDim)),
@@ -2028,7 +2257,13 @@ class UpNextCard extends StatefulWidget {
       required this.next,
       required this.lastPart,
       required this.hidden,
-      this.clock = DateTime.now});
+      this.clock = DateTime.now,
+      this.onNextEpisode});
+
+  /// The channel's next program isn't the next episode of the show on now:
+  /// a Next episode button plays that one on demand (on-demand), for touch
+  /// and pointer.
+  final VoidCallback? onNextEpisode;
 
   /// When it comes up: this long before the show ends…
   static const lead = Duration(seconds: 60);
@@ -2091,9 +2326,12 @@ class _UpNextCardState extends State<UpNextCard> {
     final g = OverlayStyle.of(context);
     final n = widget.next;
     final block = n?.blockTitle != null && n!.blockTitle != widget.program.blockTitle ? n.displayBlockTitle : null;
+    final onNext = widget.onNextEpisode;
     return IgnorePointer(
+      ignoring: !_visible || onNext == null,
       child: AnimatedSlide(
-        offset: _visible ? Offset.zero : const Offset(1.3, 0),
+        // In from the end side it sits on (arabic-language D3).
+        offset: _visible ? Offset.zero : Offset(Directionality.of(context) == TextDirection.rtl ? -1.3 : 1.3, 0),
         duration: const Duration(milliseconds: 400),
         curve: Curves.easeOutCubic,
         child: AnimatedOpacity(
@@ -2103,7 +2341,7 @@ class _UpNextCardState extends State<UpNextCard> {
               ? const SizedBox.shrink()
               : Container(
                   width: 560,
-                  padding: const EdgeInsets.fromLTRB(28, 20, 28, 24),
+                  padding: const EdgeInsetsDirectional.fromSTEB(28, 20, 28, 24),
                   decoration: g.panel,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -2116,11 +2354,15 @@ class _UpNextCardState extends State<UpNextCard> {
                         children: [
                           if (n.isPremiere) ...[const NewTag(size: 24), const SizedBox(width: 14)],
                           Expanded(
-                            child: Text(block ?? n.title,
+                            child: ServerText(block ?? n.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: g.display(40, weight: FontWeight.w800)),
                           ),
+                          if (onNext != null) ...[
+                            const SizedBox(width: 14),
+                            TvPointerButton(label: tr.nextEpisode, icon: Icons.skip_next, onPressed: onNext),
+                          ],
                         ],
                       ),
                       Text(
@@ -2258,7 +2500,8 @@ class _BreakNoticeCardState extends State<BreakNoticeCard> {
           label: visible ? _announced : null,
           child: ExcludeSemantics(
             child: AnimatedSlide(
-              offset: visible ? Offset.zero : const Offset(-1.3, 0),
+              // In from the start side it sits on (arabic-language D3).
+              offset: visible ? Offset.zero : Offset(Directionality.of(context) == TextDirection.rtl ? 1.3 : -1.3, 0),
               duration: const Duration(milliseconds: 400),
               curve: Curves.easeOutCubic,
               child: AnimatedOpacity(
@@ -2268,7 +2511,7 @@ class _BreakNoticeCardState extends State<BreakNoticeCard> {
                     ? const SizedBox.shrink()
                     : Container(
                         width: 560,
-                        padding: const EdgeInsets.fromLTRB(28, 20, 28, 24),
+                        padding: const EdgeInsetsDirectional.fromSTEB(28, 20, 28, 24),
                         decoration: g.panel,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,

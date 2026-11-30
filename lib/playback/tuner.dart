@@ -19,7 +19,9 @@ import '../server/keyed_server.dart';
 import '../server/server_set.dart';
 import '../server/smb/smb_server.dart';
 import 'android_device_profile.dart';
+import 'hdr_mark.dart';
 import 'party_schedule.dart';
+import '../ondemand/on_demand_schedule.dart';
 import 'index_cache.dart';
 import 'playback_diagnostics.dart';
 import 'playback_proxy.dart';
@@ -70,7 +72,12 @@ class Tuner extends ChangeNotifier {
       // A share's conversion whose picture stalls (smb-conversion D8).
       media.bufferingStream.listen(_onBuffering),
       media.completedStream.listen((completed) {
-        if (!completed || status != TunerStatus.playing) return;
+        if (!completed) return;
+        if (status == TunerStatus.tuning && _live == null && channel?.isYouTube != true) {
+          _endedBeforePicture();
+          return;
+        }
+        if (status != TunerStatus.playing) return;
         // A stream given up while paused opens again at the resume.
         if (paused) {
           _reopenOnResume = true;
@@ -102,6 +109,7 @@ class Tuner extends ChangeNotifier {
     _leveling = app.volumeLeveling.value;
     unawaited(media.setVolumeLeveling(_leveling));
     app.volumeLeveling.addListener(_onLevelingChanged);
+    HdrMark.instance.addListener(_onHdrMarked);
     unawaited(media.setCaptionSize(app.captionSize.value));
     app.captionSize.addListener(_onCaptionSizeChanged);
     app.addListener(_onSettingsChanged);
@@ -124,13 +132,23 @@ class Tuner extends ChangeNotifier {
     if (PlatformInfo.isAndroid) await _retuneInPlace();
   }
 
+  /// The decoder ignored the request for SDR (hdr-sdr-fallback D3): the
+  /// device profile now asks the server to convert HDR, so what's playing is
+  /// decided again where the viewer is, and plays on converted.
+  Future<void> _onHdrMarked() async {
+    if (!HdrMark.instance.marked) return;
+    _diagnostics?.event('decoder ignored the request for SDR; deciding again');
+    app.forgetDeviceProfile('the decoder ignored the request for SDR');
+    if (PlatformInfo.isAndroid) await _retuneInPlace();
+  }
+
   /// The player draws captions at the size in force, on what's showing too.
   void _onCaptionSizeChanged() => unawaited(media.setCaptionSize(app.captionSize.value));
 
   /// Pause and rewind turned off: a viewer behind goes live at once.
   void _onSettingsChanged() {
     _followMovedChannel();
-    if (shifted && !app.settings.playback.pauseAndRewind && !inParty) unawaited(goLive());
+    if (shifted && !app.settings.playback.pauseAndRewind && !inParty && !onDemand) unawaited(goLive());
     _followPlan();
   }
 
@@ -143,7 +161,7 @@ class Tuner extends ChangeNotifier {
   void _followPlan() {
     final ch = channel;
     // A party guest's breaks are the host's windows (watch-together D5).
-    if (ch == null || ch.isLive || _party != null) {
+    if (ch == null || ch.isLive || _party != null || _onDemand != null) {
       _planSeen = null;
       return;
     }
@@ -561,8 +579,29 @@ class Tuner extends ChangeNotifier {
     unawaited(setVolume(1));
     // A party's drift nudge never outlives it (watch-together D3).
     unawaited(media.setSpeed(1));
-    // Tuning a channel is schedule mode again (watch-together D2).
+    // Tuning a channel is schedule mode again (watch-together D2), and
+    // leaves on demand (on-demand D1).
     _party = null;
+    final fromOnDemand = _onDemand != null;
+    _onDemand = null;
+    _onDemandReturn = null;
+    // Back to where on demand was left, after the app was out of sight.
+    final od = at?.onDemand;
+    if (at != null && od != null && ch.id == onDemandChannelId) {
+      _noteReached(atSegmentEnd: false);
+      _endShift();
+      _onDemandReturn = at.returnTo;
+      channel = _onDemandChannel(at.returnTo);
+      final p = od.positionAt(at.view);
+      _onDemand = p == null ? od : od.movedTo(p.index, p.position, _clock());
+      if (at.paused) {
+        _frozen = _clock();
+        _pausedWall = _clock();
+        _pausedPosition = null;
+      }
+      await _playCurrent(++_generation, trigger: 'resume', exact: true);
+      return;
+    }
     // Diagnostics: the first tune is the launch's; one after [stop] (Android
     // coming back to the front) is a resume.
     final trigger = !_tunedOnce ? 'launch' : (channel == null ? 'resume' : 'channel');
@@ -573,7 +612,7 @@ class Tuner extends ChangeNotifier {
     // How far the program on the channel being left got.
     _noteReached(atSegmentEnd: false);
     _endShift();
-    if (channel != null && channel!.id != ch.id) previousChannel = channel;
+    if (channel != null && channel!.id != ch.id && !fromOnDemand) previousChannel = channel;
     channel = ch;
     _recent
       ..remove(ch.id)
@@ -634,7 +673,7 @@ class Tuner extends ChangeNotifier {
   Future<void> reschedule() async {
     final ch = channel;
     final current = segment;
-    if (ch == null || _party != null) return;
+    if (ch == null || _party != null || _onDemand != null) return;
     // Behind the schedule, playback goes on from the pinned one.
     if (shifted) return;
     if (ch.isLive) {
@@ -914,7 +953,8 @@ class Tuner extends ChangeNotifier {
   Future<void> _step(int delta) async {
     final list = app.channels;
     if (list.isEmpty) return;
-    final on = channel;
+    // On demand, the step goes from the channel left for it.
+    final on = _onDemand != null ? (_onDemandReturn ?? channel) : channel;
     final index = on == null ? -1 : list.indexWhere((c) => c.id == app.currentChannelId(on.id));
     if (index < 0 && on != null) {
       // The channel left the lineup (gone from its source): the step goes
@@ -1008,6 +1048,20 @@ class Tuner extends ChangeNotifier {
     // Asked alongside the open, which never waits for it.
     if (captions && item != null && client != null) unawaited(_subtitleTracksOf(item, client));
     if (item == null || client == null) {
+      if (_onDemand != null && current.item == null) {
+        // The last item ended (on-demand): the page it came from shows.
+        _diagnostics?.event('on demand: ended');
+        _stopTranscode();
+        _setStatus(TunerStatus.offAir);
+        await media.stop();
+        unawaited(flushReports());
+        if (_onDemandFinished.hasListener) {
+          _onDemandFinished.add(null);
+        } else {
+          await leaveOnDemand();
+        }
+        return;
+      }
       _diagnostics?.tuneFailed('off air (nothing to open)');
       final handover = _handover;
       _handover = null;
@@ -1130,13 +1184,16 @@ class Tuner extends ChangeNotifier {
     final moved = step == ReportStep.keep && _report != null && _report!.key != key;
     if (step == ReportStep.start || step == ReportStep.finishAndStart || moved) {
       _report = _Report(client, item, _newSessionId().substring(0, 16), viewingOf(ch.id, current)!,
-          key: key, reports: app.settings.playback.reportPlayback)
+          key: key, reports: app.settings.playback.reportPlayback, onDemand: _onDemand != null)
         ..reached = startAt
+        ..at = startAt
         ..cut = current.endsEarly;
+      if (_onDemand != null) _noteOnDemand(item, startAt);
     } else if (step == ReportStep.keep && !current.isBreak) {
       // Rewinding never lowers how far the viewing got.
       final report = _report;
       if (report != null && startAt > report.reached) report.reached = startAt;
+      report?.at = startAt;
     }
   }
 
@@ -1648,21 +1705,24 @@ class Tuner extends ChangeNotifier {
     // the player got.
     final reached = atSegmentEnd ? previous.itemTo : _itemPosition;
     if (reached > report.reached) report.reached = reached;
+    report.at = reached;
+    if (report.onDemand) _noteOnDemand(report.item, reached, save: true);
   }
 
   // ---- Jellyfin playback reporting ---------------------------------------
-  // Shows the stream on the server dashboard. Programs stopped partway are
-  // reported at the resume point they had before, so channel surfing neither
-  // fills the user's "Continue Watching" row nor wipes a resume point;
-  // programs watched to the end count as watched. With "Update watch
+  // Shows the stream on the server dashboard. Channel programs stopped
+  // partway are reported at the resume point they had before, so channel
+  // surfing neither fills the user's "Continue Watching" row nor wipes a
+  // resume point; on-demand viewings are reported where they stopped.
+  // Programs watched to the end count as watched. With "Update watch
   // status" off, nothing is reported (play-reporting).
 
   /// How long a viewing's resume point read may take before 0 is used.
   static const resumeReadTimeout = Duration(seconds: 5);
 
-  /// Reports the viewing being opened, at its first picture: its resume
-  /// point is read, then the start is sent, then progress every
-  /// [progressEvery]. With reports off, nothing is sent: a conversion
+  /// Reports the viewing being opened, at its first picture: on a channel
+  /// its resume point is read first (on demand there's nothing to read),
+  /// then the start is sent, then progress every [progressEvery]. With reports off, nothing is sent: a conversion
   /// is kept alive with the server's ping instead.
   void _beginReport() {
     final report = _report;
@@ -1674,6 +1734,17 @@ class Tuner extends ChangeNotifier {
       _progress = Timer.periodic(progressEvery, (_) {
         final job = _active;
         if (job != null) _quietly(() => job.client.keepTranscodeAlive(job.playSessionId));
+        _onDemandTick(report);
+      });
+      return;
+    }
+    if (report.onDemand) {
+      // On demand the position is the new resume point: nothing to read.
+      report.startSent = true;
+      unawaited(_quietly(() => client.reportPlaybackStart(_reportAt(report, report.at))));
+      _progress = Timer.periodic(progressEvery, (_) {
+        final position = _onDemandTick(report);
+        if (position != null) _quietly(() => client.reportPlaybackProgress(_reportAt(report, position, paused: paused)));
       });
       return;
     }
@@ -1704,11 +1775,11 @@ class Tuner extends ChangeNotifier {
     });
   }
 
-  /// Ends the viewing being reported: as watched when it got to the end,
-  /// otherwise (or when Truncate cut it) at its earlier resume point (see
-  /// [stoppedPosition]). The report is queued (see [flushReports]); a
-  /// viewing that never started, or was opened with reports off, sends
-  /// nothing.
+  /// Ends the viewing being reported: on demand where it stopped; on a
+  /// channel as watched when it got to the end, otherwise (or when Truncate
+  /// cut it) at its earlier resume point (see [stoppedPosition]). The report
+  /// is queued (see [flushReports]); a viewing that never started, or was
+  /// opened with reports off, sends nothing.
   void _queueFinish() {
     _progress?.cancel();
     _progress = null;
@@ -1717,7 +1788,9 @@ class Tuner extends ChangeNotifier {
     if (report == null) return;
     report.ended = true;
     if (!report.started || !report.reports || !report.startSent) return;
-    final position = stoppedPosition(report.item, report.reached, resumePoint: report.resumePoint, cut: report.cut);
+    final position = report.onDemand
+        ? report.at
+        : stoppedPosition(report.item, report.reached, resumePoint: report.resumePoint, cut: report.cut);
     _stoppedQueue.add((report.client, _reportAt(report, position)));
     _stoppedTimer ??= Timer(stoppedReportDelay, () => unawaited(flushReports()));
   }
@@ -1854,6 +1927,24 @@ class Tuner extends ChangeNotifier {
   /// A failure while opening falls back to a transcode once (with the
   /// setting on, or on Android); otherwise, and after playback started, the error state
   /// shows until the next segment.
+  /// Opens of the segment on now that ended before their first picture.
+  int _emptyEnds = 0;
+
+  /// The stream ended while it opened, before a picture (its link stalled
+  /// until the player gave up and went to the end): it opens again once at
+  /// the scheduled position; a second time is a failure, not a picture held
+  /// until the next hand-over.
+  void _endedBeforePicture() {
+    _emptyEnds++;
+    if (_emptyEnds > 1) {
+      _emptyEnds = 0;
+      _onPlaybackError('the stream ended before its picture');
+      return;
+    }
+    _diagnostics?.event('stream ended before its picture; opening again');
+    unawaited(_playCurrent(++_generation, trigger: 'retry', quiet: true, exact: true));
+  }
+
   void _onPlaybackError(String message) {
     if (_live != null) {
       _onLiveError(message);
@@ -2075,6 +2166,9 @@ class Tuner extends ChangeNotifier {
   /// the shift, or stopped while paused.
   DateTime viewNow() => _frozen ?? _clock().subtract(_shift);
 
+  /// The time of day on the tuner's clock: the real time, or a test's.
+  DateTime wallNow() => _clock();
+
   bool get paused => _frozen != null;
 
   /// Behind the schedule, or paused.
@@ -2089,13 +2183,14 @@ class Tuner extends ChangeNotifier {
   /// The schedule what's on screen comes from.
   ProgramSchedule? get schedule {
     final ch = channel;
-    return _party ?? _pinned ?? (ch == null ? null : app.scheduleFor(ch));
+    return _party ?? _onDemand ?? _pinned ?? (ch == null ? null : app.scheduleFor(ch));
   }
 
   /// The controls apply to what's on: a generated channel, with the setting
   /// on.
   bool get canTimeshift {
     final ch = channel;
+    if (_onDemand != null) return ch != null;
     return ch != null && !ch.isLive && !ch.isYouTube && (app.settings.playback.pauseAndRewind || inParty);
   }
 
@@ -2106,6 +2201,11 @@ class Tuner extends ChangeNotifier {
   /// reached, and where the program on screen started.
   ({DateTime from, DateTime to, DateTime position, DateTime? programStart}) get timeline {
     final position = _seekTarget ?? viewNow();
+    // On demand: the whole item, with no live point (on-demand).
+    final slot = program;
+    if (_onDemand != null && slot != null && slot.item != null) {
+      return (from: slot.start, to: slot.end, position: position, programStart: slot.start);
+    }
     final to = _clock();
     final earliest = earliestView();
     final programStart = program == null || program!.isOffAir ? null : _restartPoint(program!);
@@ -2148,7 +2248,7 @@ class Tuner extends ChangeNotifier {
 
   /// Holds on to the schedule in use: the viewer is about to be behind it.
   void _pin() {
-    if (_pinned != null) return;
+    if (_pinned != null || _onDemand != null) return;
     _pinned = schedule;
     _pinnedAt = _clock();
   }
@@ -2175,6 +2275,9 @@ class Tuner extends ChangeNotifier {
   /// A viewer behind or paused: where they are, to come back to after the app
   /// was out of sight. Null at the live point.
   ViewingPlace? get place {
+    if (_onDemand != null) {
+      return ViewingPlace(pictureNow(), paused: paused, schedule: _onDemand, onDemand: _onDemand, returnTo: _onDemandReturn);
+    }
     if (!shifted || channel == null) return null;
     return ViewingPlace(pictureNow(), paused: paused, schedule: schedule);
   }
@@ -2263,6 +2366,10 @@ class Tuner extends ChangeNotifier {
       await retune();
       return;
     }
+    if (_onDemand != null) {
+      await _resumeOnDemand(frozen);
+      return;
+    }
     final now = _clock();
     if (now.difference(frozen) > maxBehind) {
       await goLive(notice: backToLiveNotice);
@@ -2330,6 +2437,18 @@ class Tuner extends ChangeNotifier {
   /// earlier than that isn't moved forward).
   void seekTo(DateTime target) {
     if (!canTimeshift) return;
+    final slot = program;
+    if (_onDemand != null) {
+      // Anywhere in the item on screen (on-demand).
+      if (slot == null || slot.item == null) return;
+      final last = slot.end.subtract(const Duration(seconds: 1));
+      _seekToLive = false;
+      _seekTarget = target.isBefore(slot.start) ? slot.start : (target.isAfter(last) ? last : target);
+      _seekTimer?.cancel();
+      _seekTimer = Timer(seekDebounce, () => unawaited(_applySeek()));
+      notifyListeners();
+      return;
+    }
     final now = _clock();
     final from = _seekTarget ?? viewNow();
     final earliest = earliestView();
@@ -2347,10 +2466,12 @@ class Tuner extends ChangeNotifier {
     if (!canTimeshift || slot == null || slot.item == null) return;
     final wasPaused = paused;
     var target = _restartPoint(slot);
-    final floor = _floor(schedule?.programAt(_clock()) ?? slot);
-    if (floor != null && target.isBefore(floor)) target = floor;
-    final cap = _clock().subtract(maxBehind);
-    if (target.isBefore(cap)) target = cap;
+    if (_onDemand == null) {
+      final floor = _floor(schedule?.programAt(_clock()) ?? slot);
+      if (floor != null && target.isBefore(floor)) target = floor;
+      final cap = _clock().subtract(maxBehind);
+      if (target.isBefore(cap)) target = cap;
+    }
     _seekTimer?.cancel();
     _seekTarget = null;
     _seekToLive = false;
@@ -2372,6 +2493,8 @@ class Tuner extends ChangeNotifier {
 
   /// Returns to what's airing now, playing. [notice]: shown as it does.
   Future<void> goLive({String? notice}) async {
+    // On demand has no live point.
+    if (_onDemand != null) return;
     if (notice != null) _notices.add(notice);
     if (!shifted) {
       if (_seekTarget != null) {
@@ -2418,6 +2541,18 @@ class Tuner extends ChangeNotifier {
   /// Watches from [target] on, behind the schedule by what that leaves.
   /// [wasPaused]: the picture is held and must play again.
   Future<void> _moveTo(DateTime target, {bool wasPaused = false}) async {
+    if (_onDemand != null) {
+      // On demand the anchor moves, so [target]'s place plays now; paused,
+      // the held place moves and [resume] moves the anchor.
+      var at = target;
+      if (!paused) {
+        _rebaseOnDemand(target, _clock());
+        at = _clock();
+      }
+      await _seekOrReopen(at, reopen: wasPaused);
+      notifyListeners();
+      return;
+    }
     _pin();
     if (!paused) {
       final d = _clock().difference(target);
@@ -2646,6 +2781,195 @@ class Tuner extends ChangeNotifier {
     }
     await tune(target);
   }
+
+
+  // ---- On demand (on-demand D1) -------------------------------------------------
+  // A movie or a show's episodes from an [OnDemandSchedule], played like a
+  // party: the same open, preload, hand-over, caption, quality and report
+  // paths, on a channel of its own. Seeking and resuming move the schedule's
+  // anchor, so there's no rewind window, live point or 4-hour cap.
+
+  /// The [Channel.id] of the channel on-demand viewing plays on.
+  static const onDemandChannelId = 'on-demand';
+
+  /// [channel] is the on-demand stand-in: it has no number to show.
+  static bool isOnDemand(Channel? channel) => channel?.id == onDemandChannelId;
+
+  OnDemandSchedule? _onDemand;
+
+  /// The channel on before on demand, which [leaveOnDemand] tunes.
+  Channel? _onDemandReturn;
+
+  /// Watching on demand.
+  bool get onDemand => _onDemand != null;
+
+  /// What plays on demand.
+  OnDemandSchedule? get onDemandSchedule => _onDemand;
+
+  /// The channel Back from on demand returns to.
+  Channel? get onDemandReturn => _onDemandReturn;
+
+  final _onDemandFinished = StreamController<void>.broadcast();
+
+  /// The last on-demand item played to its end.
+  Stream<void> get onDemandFinished => _onDemandFinished.stream;
+
+  Channel _onDemandChannel(Channel? back) => Channel(
+        id: onDemandChannelId,
+        number: back?.number ?? 0,
+        name: tr.onDemand,
+        icon: const ChannelIcon.builtin('movie'),
+        source: const ChannelSource(includeEpisodes: false),
+        order: PlaybackOrder.cyclic,
+        playlist: const [],
+        anchor: DateTime.fromMillisecondsSinceEpoch(0),
+        auto: false,
+        logoMode: LogoMode.off,
+        premieres: false,
+      );
+
+  /// Plays [schedule] from [at] in its first item, on demand. The first
+  /// call remembers the channel on, for [leaveOnDemand].
+  Future<void> playOnDemand(OnDemandSchedule schedule, {Duration at = Duration.zero}) async {
+    if (schedule.isEmpty) return;
+    tunes++;
+    unawaited(setVolume(1));
+    unawaited(media.setSpeed(1));
+    _noteReached(atSegmentEnd: false);
+    if (_onDemand == null) {
+      final back = channel;
+      _onDemandReturn = back;
+      if (back != null) previousChannel = back;
+    }
+    _endShift();
+    _party = null;
+    partyHosting = false;
+    _onDemand = schedule.movedTo(0, at, _clock());
+    channel = _onDemandChannel(_onDemandReturn);
+    _diagnostics?.event('on demand: ${schedule.items.first.id} at ${at.inSeconds}s');
+    await _playCurrent(++_generation, trigger: 'on-demand', exact: true);
+  }
+
+  /// Seeks to [position] in the item on screen.
+  Future<void> onDemandSeek(Duration position) async {
+    final slot = program;
+    if (_onDemand == null || slot == null || slot.item == null) return;
+    seekTo(slot.start.add(position));
+    await _applySeek();
+  }
+
+  /// Holds the picture ([hold]) or lets it go on: [pause] and [resume].
+  Future<void> onDemandHold(bool hold) async {
+    if (_onDemand == null) return;
+    await (hold ? pause() : resume());
+  }
+
+  /// Ends on demand: [to], or the channel on before it (the last channel
+  /// when there was none), at its live point.
+  Future<void> leaveOnDemand({Channel? to}) async {
+    if (_onDemand == null) return;
+    final back = to ?? _onDemandReturn;
+    _noteReached(atSegmentEnd: false);
+    _onDemand = null;
+    _onDemandReturn = null;
+    _endShift();
+    Channel? find(String? id) => id == null ? null : app.channels.where((c) => c.id == app.currentChannelId(id)).firstOrNull;
+    final target = find(back?.id) ?? find(app.settings.lastChannelId) ?? app.channels.firstOrNull;
+    if (target == null) {
+      await stop();
+      return;
+    }
+    await tune(target);
+  }
+
+  /// Goes on after a pause on demand: the anchor moves by the time paused,
+  /// so the held place plays now (a pending seek's target instead).
+  Future<void> _resumeOnDemand(DateTime frozen) async {
+    final now = _clock();
+    final pausedFor = now.difference(_pausedWall ?? now);
+    final seek = _seekTarget;
+    final reopen = _reopenOnResume || pausedFor >= reopenAfter || status != TunerStatus.playing || seek != null;
+    // A reopen lands exactly where the picture was.
+    final view = seek ?? (reopen ? pictureNow() : frozen);
+    _seekTimer?.cancel();
+    _seekTarget = null;
+    _seekToLive = false;
+    _frozen = null;
+    _pausedWall = null;
+    _pausedPosition = null;
+    _pausedJobTimer?.cancel();
+    _pausedJobTimer = null;
+    _reopenOnResume = false;
+    _rebaseOnDemand(view, now);
+    _noteShift('resume', method: reopen ? 'reopen' : 'resume');
+    notifyListeners();
+    if (reopen) {
+      await _playCurrent(++_generation, trigger: 'resume', quiet: true, exact: true);
+      return;
+    }
+    final generation = _generation;
+    _justResumed = true;
+    try {
+      await media.resume();
+    } on Object catch (e) {
+      if (generation != _generation) return;
+      _justResumed = false;
+      _diagnostics?.event('resume failed ($e); reopening');
+      await _playCurrent(++_generation, trigger: 'resume', quiet: true, exact: true);
+      return;
+    }
+    if (generation != _generation) return;
+    if (segment case final seg?) _endSegmentAt(seg.end, generation);
+    _armPreload();
+    _reportNow();
+  }
+
+  /// Moves the on-demand anchor so the place at [from] plays at [to]; what's
+  /// on screen moves with it.
+  void _rebaseOnDemand(DateTime from, DateTime to) {
+    final od = _onDemand;
+    if (od == null) return;
+    final by = to.difference(from);
+    if (by == Duration.zero) return;
+    _onDemand = od.withAnchor(od.anchor.add(by));
+    ScheduledProgram? moved(ScheduledProgram? p) => p == null
+        ? null
+        : ScheduledProgram(
+            item: p.item,
+            start: p.start.add(by),
+            end: p.end.add(by),
+            layoutStart: p.layoutStart,
+            itemFrom: p.itemFrom,
+            offline: p.offline);
+    segment = moved(segment);
+    program = moved(program);
+    if (_segmentEnd case final end?) _segmentEnd = end.add(by);
+  }
+
+  /// This device's on-demand history (on-demand D5), whatever the watch
+  /// status setting: [item] got to [position]. [save]: written now.
+  void _noteOnDemand(MediaEntry item, Duration position, {bool save = false}) {
+    // The entry the library knows, not the copy playing (multi-server).
+    final entry = app.library[app.library.primaryIdOf(item.id)] ?? item;
+    app.onDemandHistory.record(entry, position, _clock());
+    if (save) unawaited(app.saveOnDemandHistory());
+  }
+
+  /// The on-demand position now, noted in the history (written every
+  /// minute); null during anything but [report]'s item.
+  Duration? _onDemandTick(_Report report) {
+    if (!report.onDemand) return null;
+    final current = segment;
+    if (current == null || current.item?.id != report.item.id) return null;
+    final position = _itemPosition;
+    if (position > report.reached) report.reached = position;
+    report.at = position;
+    final save = ++_onDemandTicks % 6 == 0;
+    _noteOnDemand(report.item, position, save: save);
+    return position;
+  }
+
+  int _onDemandTicks = 0;
 
   // ---- Live channels (live-playback) -------------------------------------------
 
@@ -3114,6 +3438,7 @@ class Tuner extends ChangeNotifier {
     if (s == TunerStatus.playing) {
       _startup?.cancel();
       _mayFallBack = false;
+      _emptyEnds = 0;
       // A fallback that plays settles the program as a transcode, so its
       // later parts don't fail first.
       final job = _active;
@@ -3167,6 +3492,8 @@ class Tuner extends ChangeNotifier {
     _noteReached(atSegmentEnd: false);
     _endShift();
     _party = null;
+    _onDemand = null;
+    _onDemandReturn = null;
     await _dropPreload();
     // Nothing is opening: what's queued goes now.
     _queueFinish();
@@ -3205,11 +3532,13 @@ class Tuner extends ChangeNotifier {
     _stopTranscode();
     unawaited(_diagnostics?.close());
     app.volumeLeveling.removeListener(_onLevelingChanged);
+    HdrMark.instance.removeListener(_onHdrMarked);
     app.captionSize.removeListener(_onCaptionSizeChanged);
     app.removeListener(_onSettingsChanged);
     _seekTimer?.cancel();
     _pausedJobTimer?.cancel();
     unawaited(_notices.close());
+    unawaited(_onDemandFinished.close());
     for (final s in _subscriptions) {
       s.cancel();
     }
@@ -3220,10 +3549,14 @@ class Tuner extends ChangeNotifier {
 
 /// Where a viewer behind the schedule was, to return to (timeshift D12).
 class ViewingPlace {
-  const ViewingPlace(this.view, {required this.paused, required this.schedule});
+  const ViewingPlace(this.view, {required this.paused, required this.schedule, this.onDemand, this.returnTo});
 
   final DateTime view;
   final bool paused;
+
+  /// Watching on demand: what, and the channel Back returns to.
+  final OnDemandSchedule? onDemand;
+  final Channel? returnTo;
 
   /// The schedule they were watching.
   final ProgramSchedule? schedule;
@@ -3232,7 +3565,7 @@ class ViewingPlace {
 /// One viewing being reported to Jellyfin, across the program's parts.
 class _Report {
   _Report(this.client, this.item, this.sessionId, this.viewing,
-      {this.key = ServerSet.mainKey, this.reports = true});
+      {this.key = ServerSet.mainKey, this.reports = true, this.onDemand = false});
 
   final MediaServer client;
 
@@ -3266,6 +3599,12 @@ class _Report {
 
   /// Truncate cuts the program at its slot's end.
   bool cut = false;
+
+  /// Watched on demand: reported where it stopped (play-reporting).
+  final bool onDemand;
+
+  /// Where it is (or stopped): the last position, rewinds included.
+  Duration at = Duration.zero;
 }
 
 /// The next segment, in the player's playlist: [segment] from [start] in its

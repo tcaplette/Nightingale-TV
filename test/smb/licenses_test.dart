@@ -10,6 +10,6 @@ void main() {
     await for (final e in LicenseRegistry.licenses) {
       packages.addAll(e.packages);
     }
-    expect(packages, containsAll(['dart_smb2', 'libsmb2', 'OpenSSL', 'FFmpeg', 'x264', 'zimg', 'dav1d']));
+    expect(packages, containsAll(['dart_smb2', 'libsmb2', 'OpenSSL', 'FFmpeg', 'x264', 'zimg', 'dav1d', 'hls.js', 'Noto Sans Arabic UI']));
   });
 }

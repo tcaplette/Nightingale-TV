@@ -34,7 +34,7 @@ class LiveTvExportScreen extends StatelessWidget {
               child: Text(text, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
             );
         Widget radio(String label, bool on, VoidCallback onPressed) => Padding(
-              padding: const EdgeInsets.only(right: 12, bottom: 10),
+              padding: const EdgeInsetsDirectional.only(end: 12, bottom: 10),
               child: TvToggle(label: label, radio: true, on: on, onPressed: onPressed),
             );
         return TvPage(
@@ -43,12 +43,12 @@ class LiveTvExportScreen extends StatelessWidget {
           onBack: () => Navigator.of(context).pop(),
           child: FocusTraversalGroup(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(100, 40, 100, 60),
+              padding: const EdgeInsetsDirectional.fromSTEB(100, 40, 100, 60),
               children: [
                 SizedBox(width: 1200, child: Text(intro, style: g.body(28, color: g.textDim))),
                 const SizedBox(height: 24),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TvToggle(
                     label: tr.liveTvExport2,
                     on: s.enabled,
@@ -82,7 +82,7 @@ class LiveTvExportScreen extends StatelessWidget {
                       style: g.body(24, color: g.textDim)),
                   heading(tr.discovery),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: TvToggle(
                       label: tr.letPlexFind,
                       on: s.discovery,
@@ -157,7 +157,8 @@ class _ProfileExportState extends State<_ProfileExport> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(children: [
             SizedBox(width: 160, child: Text(label, style: g.body(24, weight: FontWeight.w600))),
-            Flexible(child: Text('$url', style: g.body(24))),
+            // physical: an address reads left to right in every language (arabic-language D6)
+            Flexible(child: Text('$url', textDirection: TextDirection.ltr, style: g.body(24))),
             const SizedBox(width: 24),
             TvButton(
               label: tr.copyAction,
@@ -172,7 +173,7 @@ class _ProfileExportState extends State<_ProfileExport> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: TvToggle(
               label: p.isKid ? tr.exportThisLineupKid(p.name) : tr.exportThisLineup(p.name),
               on: exported,
@@ -180,7 +181,7 @@ class _ProfileExportState extends State<_ProfileExport> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(top: 6, left: 4),
+            padding: const EdgeInsetsDirectional.only(top: 6, start: 4),
             child: Text(LiveTvExportScreen.homeNetworkNotice, style: g.body(22, color: g.textDim)),
           ),
           if (exported && address != null) ...[
@@ -200,9 +201,16 @@ class _ProfileExportState extends State<_ProfileExport> {
                       copy(tr.tuner, address),
                       copy('M3U', ExportUrls(address).m3u),
                       copy(tr.xmltv, ExportUrls(address).xmltv),
+                      // Its number can move past 999 (on-demand D9).
+                      if (HouseholdScope.of(context).appFor(p.id) case final app?)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(tr.onDemandChannelLine(app.onDemandExportChannel(app.channels).number),
+                              style: g.body(24, weight: FontWeight.w600)),
+                        ),
                       const SizedBox(height: 8),
                       Row(children: [
-                        SizedBox(width: 260, child: TvTextField(controller: _port, label: tr.port, onSubmitted: (_) => _savePort())),
+                        SizedBox(width: 260, child: TvTextField(controller: _port, label: tr.port, leftToRight: true, onSubmitted: (_) => _savePort())),
                         const SizedBox(width: 12),
                         TvButton(label: tr.savePort, onPressed: _savePort),
                       ]),
@@ -212,7 +220,7 @@ class _ProfileExportState extends State<_ProfileExport> {
                       Text(
                         running.isEmpty
                             ? tr.notStreamingOf(service.streams.running.length, service.streamLimit)
-                            : tr.streamingChannels(running.length, running.map((r) => r.channel.number).join(tr.listSeparator),
+                            : tr.streamingChannels(running.length, joinList(running.map((r) => r.channel.number)),
                                 running.fold<int>(0, (n, r) => n + r.viewers), service.streams.running.length, service.streamLimit),
                         style: g.body(24, color: g.textDim),
                       ),

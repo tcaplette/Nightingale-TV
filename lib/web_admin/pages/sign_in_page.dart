@@ -6,6 +6,7 @@ import '../app.dart';
 import '../language.dart';
 import '../widgets/common.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// A centred card for the pages before signing in.
 class _Card extends StatelessWidget {
@@ -117,6 +118,8 @@ class _SignInPageState extends State<SignInPage> {
       ),
       const SizedBox(height: 12),
       TextField(
+        // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+        textDirection: TextDirection.ltr,
         controller: _password,
         obscureText: true,
         autofillHints: const [AutofillHints.password],
@@ -220,7 +223,7 @@ class _SetupLinkPageState extends State<SetupLinkPage> {
         DropdownButtonFormField<String>(
           initialValue: _admin,
           decoration: InputDecoration(labelText: tr.adminAccount),
-          items: [for (final a in admins) DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String))],
+          items: [for (final a in admins) DropdownMenuItem(value: a['id'] as String, child: ServerText(a['name'] as String))],
           onChanged: (v) => setState(() => _admin = v),
         )
       else
@@ -233,6 +236,8 @@ class _SetupLinkPageState extends State<SetupLinkPage> {
         ),
       const SizedBox(height: 12),
       TextField(
+        // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+        textDirection: TextDirection.ltr,
         controller: _password,
         obscureText: true,
         autofocus: reset,
@@ -242,6 +247,8 @@ class _SetupLinkPageState extends State<SetupLinkPage> {
       ),
       const SizedBox(height: 12),
       TextField(
+        // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+        textDirection: TextDirection.ltr,
         controller: _again,
         obscureText: true,
         autofillHints: const [AutofillHints.newPassword],

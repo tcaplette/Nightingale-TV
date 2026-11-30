@@ -9,6 +9,7 @@ import 'playback_diagnostics.dart';
 import 'caption_size.dart';
 import 'caption_style.dart';
 import 'device_effects.dart';
+import 'hdr_mark.dart';
 import 'subtitles.dart';
 import 'tuner_player.dart';
 import 'video_hole.dart';
@@ -130,6 +131,10 @@ class ExoTunerPlayer implements TunerPlayer {
       case 'effectsFailed':
         PlaybackDiagnostics.note('RETRO', 'video effects failed: ${raw['message']}');
         DeviceEffects.instance.videoEffectsFailed();
+      case 'hdrToSdrIgnored':
+        // hdr-sdr-fallback D3: the server converts HDR for this device from
+        // now on; the tuner re-decides what's playing.
+        unawaited(HdrMark.instance.mark());
       case 'effectsApplied':
         videoLookApplied.value = raw['v'] == true;
       case 'noPicture':

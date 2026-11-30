@@ -24,6 +24,8 @@ import 'widgets/adaptive.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
+import 'widgets/directional_icons.dart';
 
 /// Rename, renumber, re-icon, reorder or hide channels.
 class ChannelEditorScreen extends StatefulWidget {
@@ -143,7 +145,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                       ChannelLogo(icon: ch.icon, size: 56, width: 90, fallbackText: ch.displayName),
                       const SizedBox(width: 18),
                       Expanded(
-                        child: Text(
+                        child: ServerText(
                           ch.displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -164,8 +166,8 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     final list = FocusTraversalGroup(
       child: ListView(
         padding: portrait
-            ? EdgeInsets.fromLTRB(layout.gutter, 24, layout.gutter, 32)
-            : const EdgeInsets.fromLTRB(80, 32, 24, 32),
+            ? EdgeInsetsDirectional.fromSTEB(layout.gutter, 24, layout.gutter, 32)
+            : const EdgeInsetsDirectional.fromSTEB(80, 32, 24, 32),
         children: [
           // Upright, the main logo setting scrolls with the list, wrapping.
           if (portrait) ...[
@@ -183,7 +185,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             const SizedBox(height: 28),
           ],
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: TvButton(label: tr.newChannel, icon: Icons.add, onPressed: () => _newChannel(context)),
@@ -209,7 +211,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                 excluding: ScreenLayout.keyboardTakesRoom(context),
                 child: FocusTraversalGroup(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(80, 24, 100, 0),
+                    padding: const EdgeInsetsDirectional.fromSTEB(80, 24, 100, 0),
                     child: Column(
                       children: [
                         Row(
@@ -285,7 +287,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
 
     return ListView(
       controller: _detailScroll,
-      padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(40, 32, 100, 32)),
+      padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(40, 32, 100, 32)),
       children: [
         Row(
           children: [
@@ -299,7 +301,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                     tr.channel2(ch.number),
                     style: g.display(30, weight: FontWeight.w800, color: g.accent),
                   ),
-                  Text(
+                  ServerText(
                     ch.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -314,12 +316,12 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
                             tr.liveLabel,
                             if (live != null) live.source.name,
                             if (live?.info.number case final n?) tr.channelThere(n),
-                          ].join(' · ')
+                          ].joinShown(' · ')
                         : [
                       if (ch.blockOnly) tr.programmingBlocksOnly else tr.programs(ch.playlist.length),
                       if (loop != null) tr.repeatsEvery(_loopText(loop)),
                       if (blockCount > 0) tr.programmingBlocks2(blockCount),
-                    ].join(' · '),
+                    ].joinShown(' · '),
                     style: g.body(24, color: g.textDim),
                   ),
                 ],
@@ -580,7 +582,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             if (rule.tail != TailMode.offline)
               TvButton(
                 label: tr.fillerPool(poolName),
-                icon: Icons.playlist_play,
+                icon: DirectionalIcons.playlistPlay,
                 onPressed: () => _nextPool(context, ch, rule),
               ),
             TvButton(

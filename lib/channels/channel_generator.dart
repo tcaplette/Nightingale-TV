@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
 import '../commercials/break_plan.dart';
 import '../library/library_index.dart';
 import '../playback/playback_diagnostics.dart';
@@ -253,9 +255,15 @@ class ChannelGenerator {
   /// The generated Daytime and Evening blocks of the last [generate].
   List<ProgramBlock> blocks = const [];
 
+  /// The time a new lineup is anchored by. Tests whose screens are drawn
+  /// at a fixed time set it, so the lineup doesn't depend on the day the
+  /// test runs.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   /// Local midnight today, so the lineup "started" at a tidy time.
   static DateTime _defaultAnchor() {
-    final now = DateTime.now();
+    final now = clock();
     return DateTime(now.year, now.month, now.day);
   }
 

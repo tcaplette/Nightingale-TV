@@ -10,6 +10,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import '../app_version.dart';
 import '../data/app_storage.dart';
 import '../platform/platform_info.dart';
+import '../playback/hdr_mark.dart';
 import '../playback/playback_diagnostics.dart';
 import 'error_reports.dart';
 import 'picture_measure.dart';
@@ -365,7 +366,7 @@ class VideoReportBuilder {
       'hole_asked': _rect(live.hole),
       'buffer': buffer,
       'padded': padded(buffer, stream['decoder_output']),
-      'hdr': stream['hdr'] ?? 'unknown',
+      'hdr': hdrField(stream, marked: HdrMark.instance.marked),
       'effects': stream['effects'] ?? 'unknown',
     };
     final shot = await platform.capture();
@@ -381,6 +382,16 @@ class VideoReportBuilder {
         : ui.Rect.fromLTRB(clear.left * sw / w, clear.top * sh / h, clear.right * sw / w, clear.bottom * sh / h);
     return {...out, 'hole': _rect(hole) ?? 'none', 'layer_match': layerMatch(layer, hole, ui.Size(sw, sh))};
   }
+
+  /// How HDR is handled (hdr-sdr-fallback D5): what happens to this stream,
+  /// whether the device turns HDR into SDR itself, and whether its decoder
+  /// was seen ignoring the request ([marked]).
+  @visibleForTesting
+  static Map<String, Object?> hdrField(Map<Object?, Object?> stream, {required bool marked}) => {
+        'stream': stream['hdr'] ?? 'unknown',
+        'converts': stream['hdr_to_sdr'] == true && !marked,
+        'marked': marked,
+      };
 
   static List<int>? _rect(ui.Rect? r) =>
       r == null ? null : [r.left.round(), r.top.round(), r.right.round(), r.bottom.round()];

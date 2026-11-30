@@ -9,8 +9,10 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import '../app_version.dart';
 import '../data/app_storage.dart';
 import '../platform/install_info.dart';
+import '../platform/memory_pressure.dart';
 import '../platform/platform_info.dart';
 import '../server/live_tv.dart';
+import '../server/media_server.dart';
 import 'memory_watch.dart';
 import 'native_fault.dart';
 import 'report_policy.dart';
@@ -46,6 +48,10 @@ enum ForcedCheck {
   static ForcedCheck? parse(String? value) =>
       value == null ? null : values.where((c) => c.name == value.trim()).firstOrNull;
 }
+
+/// How the previous launch ended: Android's exit info, and whether it's
+/// reported as an "Unexpected exit".
+typedef _PreviousExit = ({Map<Object?, Object?>? info, bool report});
 
 /// Error reports to the Nightingale TV GlitchTip project (error-reporting).
 ///
@@ -135,9 +141,10 @@ abstract final class ErrorReports {
   /// the first frame.
   static Future<void> startReporting() async {
     if (available && ReportSwitch.instance.on) {
+      final exit = await _previousExit();
       await _start();
       StartupTrail.step('reporting started');
-      await _reportPrevious();
+      await _reportPrevious(exit);
     }
     _previous = null;
   }
@@ -160,8 +167,9 @@ abstract final class ErrorReports {
       log('Error reporting is off (NTV_ERROR_REPORTS=0).');
       return;
     }
+    final exit = await _previousExit();
     await _start();
-    await _reportPrevious();
+    await _reportPrevious(exit);
     log('Error reports are sent to the Nightingale TV developer; set NTV_ERROR_REPORTS=0 to turn them off.');
   }
 
@@ -185,10 +193,15 @@ abstract final class ErrorReports {
   /// it), then starts this launch's, keeping the recent reports.
   static Future<void> _openSession(AppStorage storage, {required bool recording, DateTime? launchedAt}) async {
     final previous = await SessionRecord.read(storage);
+    final boot = await PlatformInfo.bootId();
     final mark = File(storage.pathOf(SessionRecord.cleanExitFile));
     try {
       if (await mark.exists()) {
-        if (previous != null && (await mark.readAsString()).trim() == previous.id) previous.cleanExit = true;
+        final lines = (await mark.readAsString()).trim().split('\n');
+        if (previous != null && lines.first.trim() == previous.id) {
+          previous.cleanExit = true;
+          previous.shutdown = lines.length > 1 && lines[1].trim() == 'shutdown';
+        }
         await mark.delete();
       }
     } on FileSystemException catch (e) {
@@ -197,7 +210,12 @@ abstract final class ErrorReports {
     _previous = previous;
     _session?.dispose();
     final record = _session = SessionRecord.start(
-        version: appVersion, platform: environment, recording: recording, started: launchedAt, previous: previous);
+        version: appVersion,
+        platform: environment,
+        recording: recording,
+        started: launchedAt,
+        boot: boot,
+        previous: previous);
     // Server mode is always "in front": only a stop is a clean exit.
     unawaited(record.attach(storage));
     unawaited(PlatformInfo.setSessionId(record.id));
@@ -214,13 +232,20 @@ abstract final class ErrorReports {
         onSlowStart: (reason) => unawaited(sendSlowStart(record, reason)),
         onCrumb: (message, data) => breadcrumb('startup', message, data: data));
     trail.start();
+    final pressure = MemoryPressure.instance..onCrumb = (message, data) => breadcrumb('memory', message, data: data);
     final memory = _memory = MemoryWatch(
-        onSample: record.setMemory, onCrumb: (message, data) => breadcrumb('memory', message, data: data));
-    PlatformInfo.onTrimMemory =
-        (level) => breadcrumb('memory', MemoryWatch.trimCrumb(level), data: {'level': level});
+        onSample: record.setMemory,
+        onCrumb: (message, data) => breadcrumb('memory', message, data: data),
+        pressure: pressure);
+    PlatformInfo.removeTrimListener(_trimCrumb);
+    PlatformInfo.removeTrimListener(pressure.trim);
+    PlatformInfo.addTrimListener(_trimCrumb);
+    PlatformInfo.addTrimListener(pressure.trim);
     _lifecycle = AppLifecycleListener(onStateChange: lifecycleChanged);
     if (record.foreground) memory.start();
   }
+
+  static void _trimCrumb(String level) => breadcrumb('memory', MemoryWatch.trimCrumb(level), data: {'level': level});
 
   /// In front: resumed; on a PC also inactive (another window has focus).
   /// Android moves an app to the background before a force-stop or a swipe
@@ -243,9 +268,29 @@ abstract final class ErrorReports {
   /// Android says the user ended the app (force-stop, swipe away).
   static bool userEnded(String? exitReason) => exitReason == 'user_requested' || exitReason == 'user_stopped';
 
-  /// The previous launch died in front without a clean exit.
-  static bool wasUnexpectedExit(SessionRecord previous, {String? exitReason}) =>
-      previous.recording && previous.foreground && !previous.cleanExit && !userEnded(exitReason);
+  /// Android's exit reasons for a real failure: reported even when the
+  /// device restarted before the next launch (boot-time-exit-filter D2).
+  static const failureReasons = {'crash', 'crash_native', 'anr', 'low_memory', 'excessive_resource_usage'};
+
+  /// The device restarted (or was powered off) between [previous] and
+  /// [current]: both boot identities are known and differ.
+  static bool restartedSince(SessionRecord previous, SessionRecord? current) {
+    final before = previous.boot, now = current?.boot;
+    return before != null && now != null && before != now;
+  }
+
+  /// The trail crumb for a previous session a device restart ended.
+  static const restartCrumb = 'Previous session ended by a device restart';
+
+  /// The previous launch died in front without a clean exit. After a
+  /// device [restarted], only a failure Android recorded counts: anything
+  /// else is the restart (or power-off) ending the session.
+  static bool wasUnexpectedExit(SessionRecord previous, {String? exitReason, bool restarted = false}) =>
+      previous.recording &&
+      previous.foreground &&
+      !previous.cleanExit &&
+      !userEnded(exitReason) &&
+      (!restarted || failureReasons.contains(exitReason));
 
   /// The previous launch never reached a usable screen and never said so.
   static bool wasSlowStart(SessionRecord previous) =>
@@ -254,15 +299,36 @@ abstract final class ErrorReports {
       !previous.slowStartSent &&
       !StartupTrail.reachedUsable(previous);
 
-  static Future<void> _reportPrevious() async {
+  /// How the previous launch ended, decided before the SDK starts: null
+  /// when it wasn't in front without a clean exit, otherwise Android's exit
+  /// info and whether it's reported. When a device restart ended it (a
+  /// restart stopped the report, or Android's shutdown broadcast marked it
+  /// clean, which Android may send after pausing the app), this launch's
+  /// trail starts with [restartCrumb], so the SDK's replay of the early
+  /// trail carries it first.
+  static Future<_PreviousExit?> _previousExit() async {
+    final previous = _previous;
+    if (previous == null || !previous.recording) return null;
+    if (previous.shutdown) _restartCrumb();
+    if (!previous.foreground || previous.cleanExit) return null;
+    final info = await PlatformInfo.exitReason(previous.started);
+    final reason = info?['reason'] as String?;
+    final restarted = restartedSince(previous, _session);
+    final report = wasUnexpectedExit(previous, exitReason: reason, restarted: restarted);
+    if (!report && restarted && !userEnded(reason)) _restartCrumb();
+    return (info: info, report: report);
+  }
+
+  static void _restartCrumb() {
+    final session = _session;
+    session?.addCrumb(TrailEntry(at: session.started, category: 'lifecycle', message: restartCrumb), first: true);
+  }
+
+  static Future<void> _reportPrevious(_PreviousExit? exit) async {
     final previous = _previous;
     _previous = null;
     if (previous == null || !_running) return;
-    if (previous.recording && previous.foreground && !previous.cleanExit) {
-      final exit = await PlatformInfo.exitReason(previous.started);
-      final reason = exit?['reason'] as String?;
-      if (wasUnexpectedExit(previous, exitReason: reason)) await _sendUnexpectedExit(previous, exit);
-    }
+    if (exit != null && exit.report) await _sendUnexpectedExit(previous, exit.info);
     if (wasSlowStart(previous)) await sendSlowStart(previous, SlowStartReason.previousLaunch);
   }
 
@@ -528,7 +594,20 @@ abstract final class ErrorReports {
       _leftOut('${error.runtimeType} (expected)', area);
       return;
     }
-    unawaited(Sentry.captureException(error, stackTrace: stack, withScope: (scope) => scope.setTag('area', area)));
+    unawaited(Sentry.captureException(error, stackTrace: stack, withScope: (scope) async {
+      await scope.setTag('area', area);
+      for (final tag in tagsOf(error).entries) {
+        await scope.setTag(tag.key, tag.value);
+      }
+    }));
+  }
+
+  /// The report tags a failure carries: an SMB failure's `smb`,
+  /// `smb.status` and `smb.who` (smb-legacy-hosts D4).
+  static Map<String, String> tagsOf(Object? error) {
+    if (error is! ServerException || error.detail.isEmpty) return const {};
+    final smb = error.detail.containsKey('smb');
+    return {for (final e in error.detail.entries) smb && e.key != 'smb' ? 'smb.${e.key}' : e.key: e.value};
   }
 
   /// The Error reports screen's "Send a test report": the new report's ID,
@@ -665,7 +744,9 @@ abstract final class ErrorReports {
     _memory = null;
     _lifecycle?.dispose();
     _lifecycle = null;
-    PlatformInfo.onTrimMemory = null;
+    PlatformInfo.removeTrimListener(_trimCrumb);
+    PlatformInfo.removeTrimListener(MemoryPressure.instance.trim);
+    MemoryPressure.instance.debugReset();
     _session?.dispose();
     _session = null;
     _previous = null;

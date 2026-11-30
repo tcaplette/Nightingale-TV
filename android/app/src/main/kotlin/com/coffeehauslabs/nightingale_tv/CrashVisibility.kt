@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import java.io.File
 
@@ -87,15 +88,27 @@ object CrashVisibility {
         else -> "LEVEL_$level"
     }
 
+    /** This boot's identity (boot-time-exit-filter D1): Android's boot
+     *  count, which changes at every boot and never otherwise. Null when it
+     *  can't be read. */
+    fun bootId(context: Context): String? = try {
+        "android:${Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT)}"
+    } catch (e: Exception) {
+        Log.w("NightingaleTV", "boot count unavailable: $e")
+        null
+    }
+
     /** The activity is finishing for good: the session it ended exited
      *  cleanly. Written here, synchronously, since the process is killed
-     *  right after (MainActivity.onDestroy) and Dart can't write in time. */
-    fun markCleanExit(context: Context, sessionId: String?) {
+     *  right after (MainActivity.onDestroy) and Dart can't write in time.
+     *  [shutdown]: the device is shutting down (boot-time-exit-filter D3),
+     *  noted on a second line so the next launch can say so in its trail. */
+    fun markCleanExit(context: Context, sessionId: String?, shutdown: Boolean = false) {
         if (sessionId.isNullOrEmpty()) return
         try {
             val file = File(context.filesDir, CLEAN_EXIT)
             file.parentFile?.mkdirs()
-            file.writeText(sessionId)
+            file.writeText(if (shutdown) "$sessionId\nshutdown" else sessionId)
         } catch (e: Exception) {
             Log.w("NightingaleTV", "clean exit not marked: $e")
         }

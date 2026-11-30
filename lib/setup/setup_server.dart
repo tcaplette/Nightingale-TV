@@ -22,6 +22,16 @@ import '../commercials/commercial_pool.dart';
 import '../data/app_storage.dart';
 import '../export/export_service.dart';
 import '../export/export_settings.dart';
+import '../export/export_streams.dart' show StreamsFullException;
+import '../export/hls_packager.dart';
+import '../library/library_index.dart' show MediaEntry, MediaKind;
+import '../ondemand/on_demand_catalog.dart';
+import '../ondemand/on_demand_offer.dart' show playableOnDemand;
+import '../ondemand/on_demand_schedule.dart';
+import '../ondemand/show_progress.dart';
+import '../playback/subtitles.dart' show subtitleLabel;
+import '../playback/tuner.dart' show Tuner;
+import 'package:http/http.dart' as http;
 import '../icons/custom_icons.dart';
 import '../l10n/generated_names.dart';
 import '../live/live_download.dart';
@@ -49,6 +59,10 @@ import '../server/youtube/youtube_server.dart';
 import '../convert/convert_helper.dart';
 import 'dart:ui' show Color;
 import '../ui/format.dart';
+import '../household_sync/household_sync.dart';
+import '../household_sync/sync_api.dart';
+import '../household_sync/sync_texts.dart';
+import '../sharing/share_client.dart' show SignInAttempt;
 import 'accounts.dart';
 import 'api/routes.dart';
 import 'web_files.dart';
@@ -65,6 +79,9 @@ part 'api/servers_api.dart';
 part 'api/shares_api.dart';
 part 'api/admin_api.dart';
 part 'api/youtube_api.dart';
+part 'api/watch_api.dart';
+part 'api/on_demand_api.dart';
+part 'api/household_sync_api.dart';
 
 /// Server mode's web admin and its JSON API (server-setup, admin-api), on
 /// [port] (8484, or `NTV_SETUP_PORT`).
@@ -89,8 +106,15 @@ class SetupServer {
       ..._liveRoutes,
       ..._adminRoutes,
       ..._youTubeRoutes,
+      ..._watchRoutes,
+      ..._onDemandRoutes,
+      ..._householdSyncRoutes,
     ]);
+    household.addListener(_profilesChanged);
   }
+
+  /// The profiles last seen, so Household sync's deletes reach the accounts.
+  Set<String>? _knownProfiles;
 
   static const defaultPort = 8484;
 
@@ -157,6 +181,16 @@ class SetupServer {
   /// Profiles made by Start fresh, exported once signed in.
   final _fresh = <String>{};
 
+  /// Web player sessions (docker-web-player D3), by id.
+  final _watching = <String, _WatchSession>{};
+  Timer? _watchReaper;
+
+  /// Caption tracks by item, and caption files made WebVTT, recently asked.
+  final _watchTracks = <String, List<SubtitleTrack>>{};
+  final _watchAsking = <String, Future<List<SubtitleTrack>>>{};
+  final _watchVtt = <String, String>{};
+  final _watchVttAsking = <String, Future<String>>{};
+
   /// An uploaded backup waiting for its Restore.
   ({String id, Uint8List bytes})? _upload;
   bool _restoring = false;
@@ -173,7 +207,9 @@ class SetupServer {
   }
 
   Future<void> stop() async {
+    household.removeListener(_profilesChanged);
     _reaper?.cancel();
+    await _endWatching();
     for (final s in _signIns.values) {
       s.flow.dispose();
     }
@@ -259,10 +295,12 @@ class SetupServer {
 
   Future<void> _api(HttpRequest request, List<String> path) async {
     final method = request.method == 'HEAD' ? 'GET' : request.method;
-    // Other web pages can't add this header.
-    if (method != 'GET' && request.headers.value(actionHeader) != '1') throw ApiError(HttpStatus.forbidden);
     final found = routes.find(method, path) ?? (throw ApiError(HttpStatus.notFound));
     final route = found.route;
+    // Other web pages can't add this header.
+    if (method != 'GET' && route.actionHeader && request.headers.value(actionHeader) != '1') {
+      throw ApiError(HttpStatus.forbidden);
+    }
     final session = _cookie(request);
     final r = ApiRequest(request, found.params, account: accounts.accountFor(session), session: session);
     _checkAccess(route, r);

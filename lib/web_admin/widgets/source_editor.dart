@@ -10,6 +10,7 @@ import '../app.dart';
 import 'common.dart';
 import 'folder_nodes.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// What a channel or block plays: collections, folders and single movies
 /// (dragged from the folder browser, or added with its Add buttons, for
@@ -129,15 +130,15 @@ class _SourceEditorState extends State<SourceEditor> {
         feedback: Material(
           elevation: 4,
           borderRadius: BorderRadius.circular(8),
-          child: Padding(padding: const EdgeInsets.all(12), child: Text(name)),
+          child: Padding(padding: const EdgeInsets.all(12), child: ServerText(name)),
         ),
         child: MouseRegion(
           cursor: SystemMouseCursors.grab,
           child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_indicator, semanticLabel: tr.dragToAdd)),
         ),
       ),
-      title: Text(name, overflow: TextOverflow.ellipsis),
-      subtitle: detail == null ? null : Text(detail),
+      title: ServerText(name, overflow: TextOverflow.ellipsis),
+      subtitle: detail == null ? null : ServerText(detail),
       onTap: onOpen ?? (added ? null : () => _addRoot(root)),
       trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
         TextButton(
@@ -178,7 +179,7 @@ class _SourceEditorState extends State<SourceEditor> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.arrow_upward),
-            title: Text([library['name'] as String, for (final n in _path) n['name'] as String].join(' › '),
+            title: ServerText([library['name'] as String, for (final n in _path) n['name'] as String].join(' › '),
                 overflow: TextOverflow.ellipsis),
             onTap: () => setState(() => _path.isEmpty ? _library = null : _path.removeLast()),
           ),
@@ -231,7 +232,7 @@ class _SourceEditorState extends State<SourceEditor> {
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final s in shows)
           FilterChip(
-            label: Text('${s['name']} (${s['episodes']})'),
+            label: ServerText('${s['name']} (${s['episodes']})'),
             selected: _s.seriesKeys.contains(s['key']),
             onSelected: (on) => _change(shows: _toggled(_s.seriesKeys, s['key'] as String, on)),
           ),

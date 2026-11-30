@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/ondemand/on_demand_schedule.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/channels/schedule.dart';
@@ -179,6 +180,21 @@ void main() {
       await tuner.tune(app.channelById(ch.id)!);
       await settle();
       expect(last()?.sharedChannelId, 'sc-1');
+    });
+
+    test('on demand publishes the show, "On demand", and no shared id (on-demand D7)', () async {
+      await start();
+      final ch = app.channels.first;
+      await app.setShareLink(ch, const ShareLink(id: 'sc-1', role: ShareRole.out, version: 1));
+      await tuner.tune(app.channelById(ch.id)!);
+      await settle();
+      expect(last()?.sharedChannelId, 'sc-1');
+      final episode = app.library['Beta-e3']!;
+      await tuner.playOnDemand(OnDemandSchedule.from(app.library, episode, now: now));
+      await settle();
+      expect(last()?.channelName, 'On demand');
+      expect(last()?.title, 'Beta');
+      expect(last()?.sharedChannelId, isNull);
     });
 
     test('a commercial break keeps the program\'s title', () async {

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show protected, visibleForTesting;
 
 import '../jellyfin/jellyfin_client.dart';
 import 'media_server.dart';
@@ -26,6 +26,39 @@ class EmbyClient extends JellyfinClient {
 
   @override
   ServerKind get kind => ServerKind.emby;
+
+  /// Emby reads the video range condition (hdr-sdr-fallback D2) as
+  /// `VideoRange`, not Jellyfin's `VideoRangeType`, with its own names.
+  @override
+  @protected
+  Map<String, Object?> profileForServer(Map<String, Object?> profile) => embyProfile(profile);
+
+  /// [profile] with each `VideoRangeType` condition as Emby's `VideoRange`.
+  /// Emby has one "Dolby Vision" range whatever the base layer, so Dolby
+  /// Vision is left out: such files are converted, the safe side.
+  @visibleForTesting
+  static Map<String, Object?> embyProfile(Map<String, Object?> profile) {
+    const names = {'SDR': 'SDR', 'HDR10': 'HDR 10', 'HDR10Plus': 'HDR 10+', 'HLG': 'HLG'};
+    Map<String, Object?> condition(Map<String, Object?> c) {
+      if (c['Property'] != 'VideoRangeType') return c;
+      final ranges = {for (final r in '${c['Value']}'.split('|')) ?names[r]};
+      return {...c, 'Property': 'VideoRange', 'Value': ranges.join('|')};
+    }
+
+    final codecProfiles = profile['CodecProfiles'];
+    if (codecProfiles is! List) return profile;
+    return {
+      ...profile,
+      'CodecProfiles': [
+        for (final cp in codecProfiles.cast<Map<String, Object?>>())
+          {
+            ...cp,
+            if (cp['Conditions'] case final List conditions)
+              'Conditions': [for (final c in conditions.cast<Map<String, Object?>>()) condition(c)],
+          },
+      ],
+    };
+  }
 
   @override
   String get authorizationHeader {

@@ -8,6 +8,8 @@ import '../app.dart';
 import '../widgets/common.dart';
 import 'youtube_setup.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
+import '../../ui/widgets/directional_icons.dart';
 
 /// The server and its profiles' sign-ins: what the docker-server-core setup
 /// page did (restore or start fresh, signing profiles in to Jellyfin, Emby
@@ -58,7 +60,7 @@ class _ServerPageState extends State<ServerPage> {
     if (!mounted) return;
     final summary = await attempt(context, () => api.upload('restore', bytes));
     if (summary is! Map || !mounted) return;
-    final profiles = (summary['profiles'] as List).join(tr.listSeparator);
+    final profiles = joinList(summary['profiles'] as List);
     final ok = await confirm(context,
         title: tr.restoreThisBackup,
         message: tr.backupSummary('${summary['when']}', '${summary['device']}', profiles, '${summary['channels']}', '${summary['blocks']}',
@@ -112,7 +114,7 @@ class _ServerPageState extends State<ServerPage> {
               label: Text(tr.chooseABackup),
               onPressed: _restoring ? null : _restore,
             ),
-            if (_restoring) Padding(padding: EdgeInsets.only(left: 12), child: Busy(text: tr.restoring)),
+            if (_restoring) Padding(padding: EdgeInsetsDirectional.only(start: 12), child: Busy(text: tr.restoring)),
           ]),
         ]),
         if (status['canStartFresh'] == true)
@@ -126,13 +128,13 @@ class _ServerPageState extends State<ServerPage> {
             ),
             const SizedBox(height: 12),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: FilledButton(onPressed: _startFresh, child: Text(tr.startFresh)),
             ),
           ]),
       ],
       Section(children: [
-        Text('${status['device']} · ${status['host']}', style: Theme.of(context).textTheme.bodySmall),
+        Text([status['device'], status['host']].joinShown(' · '), style: Theme.of(context).textTheme.bodySmall),
       ]),
     ]);
   }
@@ -346,6 +348,8 @@ class _SignInFlowState extends State<_SignInFlow> {
             Text(tr.connectToYour, style: text.titleLarge),
             const SizedBox(height: 12),
             TextField(
+              // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               controller: _address,
               autofocus: true,
               keyboardType: TextInputType.url,
@@ -372,14 +376,17 @@ class _SignInFlowState extends State<_SignInFlow> {
             for (final h in (smb['hosts'] as List? ?? const []).cast<Map>())
               ListTile(
                 leading: const Icon(Icons.computer),
-                title: Text('${h['name']}'),
-                subtitle: Text('${h['address']}'),
+                title: ServerText('${h['name']}'),
+                // physical: an address reads left to right in every language (arabic-language D6)
+                subtitle: Text('${h['address']}', textDirection: TextDirection.ltr),
                 onTap: busy ? null : () => _send({'action': 'smbHost', 'address': h['address']}),
               ),
             Text(smb['searching'] == true ? tr.smbSearching : ((smb['hosts'] as List?)?.isEmpty ?? true ? tr.smbNoneFound : ''),
                 style: text.bodySmall),
             const SizedBox(height: 12),
             TextField(
+              // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               controller: _smbAddress,
               autofocus: true,
               keyboardType: TextInputType.url,
@@ -402,10 +409,16 @@ class _SignInFlowState extends State<_SignInFlow> {
             for (final s in (smb['shares'] as List? ?? const []).cast<Map>())
               ListTile(
                 leading: const Icon(Icons.folder_shared),
-                title: Text('${s['name']}'),
+                title: ServerText('${s['name']}'),
                 subtitle: '${s['comment']}'.isEmpty ? null : Text('${s['comment']}'),
                 onTap: busy ? null : () => _send({'action': 'smbShare', 'share': s['name']}),
               ),
+            // Read as a guest: a sign-in may show shares hidden from guests.
+            if (smb['listedAsGuest'] == true)
+              OutlinedButton.icon(
+                  icon: const Icon(DirectionalIcons.login),
+                  label: Text(tr.signIn),
+                  onPressed: busy ? null : () => _send({'action': 'smbSignInStep'})),
             TextButton(onPressed: busy ? null : () => _send({'action': 'back'}), child: Text(tr.back)),
           ]);
         case 'smbSignIn':
@@ -419,6 +432,8 @@ class _SignInFlowState extends State<_SignInFlow> {
             TextField(controller: _user, autofocus: true, decoration: InputDecoration(labelText: tr.username), textInputAction: TextInputAction.next),
             const SizedBox(height: 12),
             TextField(
+                // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+                textDirection: TextDirection.ltr,
                 controller: _password,
                 obscureText: true,
                 decoration: InputDecoration(labelText: tr.password),
@@ -469,7 +484,7 @@ class _SignInFlowState extends State<_SignInFlow> {
           ]);
         case 'method':
           children.addAll([
-            Text('${server?['name']}', style: text.titleLarge),
+            ServerText('${server?['name']}', style: text.titleLarge),
             Text('$kind ${server?['version']} · ${server?['url']}', style: text.bodySmall),
             const SizedBox(height: 16),
             if (step['quickConnect'] == true) ...[
@@ -497,6 +512,8 @@ class _SignInFlowState extends State<_SignInFlow> {
             ),
             const SizedBox(height: 12),
             TextField(
+              // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               controller: _password,
               autofocus: _user.text.isNotEmpty,
               obscureText: true,
@@ -534,7 +551,7 @@ class _SignInFlowState extends State<_SignInFlow> {
             for (final u in (step['homeUsers'] as List).cast<Map>())
               ListTile(
                 leading: CircleAvatar(child: Text((u['title'] as String).isEmpty ? '?' : (u['title'] as String)[0])),
-                title: Text(u['title'] as String),
+                title: ServerText(u['title'] as String),
                 trailing: u['protected'] == true ? const Icon(Icons.lock_outline) : null,
                 onTap: busy ? null : () => _send({'action': 'homeUser', 'id': u['id']}),
               ),
@@ -546,6 +563,8 @@ class _SignInFlowState extends State<_SignInFlow> {
             Text(tr.pinFor('${step['homeUser'] ?? ''}'), style: text.titleLarge),
             const SizedBox(height: 12),
             TextField(
+              // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               controller: _pin,
               autofocus: true,
               obscureText: true,
@@ -564,7 +583,7 @@ class _SignInFlowState extends State<_SignInFlow> {
             const SizedBox(height: 12),
             for (final s in servers)
               ListTile(
-                title: Text(s['label'] as String),
+                title: ServerText(s['label'] as String),
                 // Already in the profile (adding a server): not pickable.
                 trailing: Text(s['added'] == true ? tr.added : (s['online'] == true ? tr.online : tr.offline)),
                 enabled: s['added'] != true,
@@ -652,7 +671,7 @@ class SmbFolderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         leading: const Icon(Icons.folder),
-        title: Text(name),
+        title: ServerText(name),
         onTap: onOpen,
         trailing: DropdownButton<String?>(
           value: type,

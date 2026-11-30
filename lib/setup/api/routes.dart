@@ -53,7 +53,8 @@ typedef ApiHandler = Future<Object?> Function(ApiRequest request);
 /// One endpoint under `/api/v1/`: method, path pattern (`{name}` matches a
 /// segment), access level and handler.
 class ApiRoute {
-  ApiRoute(this.method, this.pattern, this.access, this.handler, {Revision? revision, this.checkIfMatch = true})
+  ApiRoute(this.method, this.pattern, this.access, this.handler,
+      {Revision? revision, this.checkIfMatch = true, this.actionHeader = true})
       : _segments = pattern.split('/'),
         revision = revision ?? (pattern.startsWith('profiles/{id}/') ? Revision.profile : Revision.none);
 
@@ -66,6 +67,11 @@ class ApiRoute {
   /// False for PUT and DELETE routes that aren't edits of saved data
   /// (signing out).
   final bool checkIfMatch;
+
+  /// False only for a change the browser sends on its own as the page
+  /// closes (`navigator.sendBeacon` can't add headers), and that a secret
+  /// in its path already guards: leaving a web player session.
+  final bool actionHeader;
 
   final List<String> _segments;
 

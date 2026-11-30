@@ -84,7 +84,7 @@ class PlaybackScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 40, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 40, 100, 40)),
           children: [
             if (app.plexRelay) ...[
               Text(relayNotice, style: g.body(26, color: g.nowLine)),
@@ -93,7 +93,7 @@ class PlaybackScreen extends StatelessWidget {
             Text(tr.converting, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
             const SizedBox(height: 14),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvToggle(
                 label: toggleLabel,
                 on: on,
@@ -111,7 +111,7 @@ class PlaybackScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TvToggle(
                     label: preset.label,
                     radio: true,
@@ -127,7 +127,7 @@ class PlaybackScreen extends StatelessWidget {
             Text(tr.audio, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
             const SizedBox(height: 14),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvToggle(
                 label: levelingLabel,
                 on: playback.volumeLeveling,
@@ -163,7 +163,7 @@ class PlaybackScreen extends StatelessWidget {
             Text(tr.commercials2, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
             const SizedBox(height: 14),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvToggle(
                 label: noticesLabel,
                 on: playback.breakNotices,
@@ -176,7 +176,7 @@ class PlaybackScreen extends StatelessWidget {
             Text(tr.clock, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
             const SizedBox(height: 14),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvToggle(
                 label: clockLabel,
                 on: playback.onScreenClock,
@@ -189,7 +189,7 @@ class PlaybackScreen extends StatelessWidget {
             Text(tr.watching, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
             const SizedBox(height: 14),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvToggle(
                 label: rewindLabel,
                 on: playback.pauseAndRewind,
@@ -200,7 +200,7 @@ class PlaybackScreen extends StatelessWidget {
             ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: Text(rewindHelp, style: g.body(24, color: g.textDim))),
             const SizedBox(height: 28),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TvToggle(
                 label: reportsLabel([for (final server in app.servers.ordered) server.name]),
                 on: playback.reportPlayback,
@@ -217,7 +217,7 @@ class PlaybackScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TvToggle(
                     label: choice.label,
                     radio: true,

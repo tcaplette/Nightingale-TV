@@ -7,6 +7,7 @@ import '../widgets/break_plan_editor.dart';
 import '../widgets/common.dart';
 import '../widgets/folder_nodes.dart';
 import '../../l10n/tr.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// Commercials: pools with the library folders they draw from, the main
 /// break plan and channels' own plans, as on the TV.
@@ -50,7 +51,7 @@ class CommercialsPage extends StatelessWidget {
             ),
             if (plan.mode == BreakMode.custom)
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
                   onPressed: () async {
                     final roles = await editBreakPlan(context, title: tr.breaks, initial: plan.roles, pools: pools);
@@ -72,12 +73,12 @@ class CommercialsPage extends StatelessWidget {
               for (final p in pools) ...[
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(p['name'] as String),
+                  title: ServerText(p['name'] as String),
                   subtitle: Text([
                     kindOf(p).label,
                     tr.clips2('${(p['view'] as Map)['clips']}'),
                     for (final r in (p['roots'] as List).cast<Map>()) r['label'] as String,
-                  ].join(' · ')),
+                  ].joinShown(' · ')),
                   trailing: PopupMenuButton<String>(
                     tooltip: tr.poolActions,
                     onSelected: (action) async {
@@ -150,7 +151,7 @@ class _ChannelPlanRow extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 8,
         children: [
-          Text('${channel['number']}  ${channel['name']}'),
+          ServerText('${channel['number']}  ${channel['name']}'),
           DropdownButton<String>(
             value: own == null ? 'main' : own.mode.name,
             items: [
@@ -234,7 +235,7 @@ class _FolderPickerState extends State<_FolderPicker> {
                         onChanged: (_) => _toggle(l['id'] as String,
                             () => PoolRoot(itemId: l['id'] as String, libraryId: l['id'] as String, label: l['name'] as String)),
                       ),
-                      title: Text(l['name'] as String),
+                      title: ServerText(l['name'] as String),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => setState(() => _library = l),
                     ),
@@ -270,7 +271,7 @@ class _FolderPickerState extends State<_FolderPicker> {
                             onChanged: (_) => toggle(),
                             semanticLabel: n['name'] as String,
                           ),
-                          title: Text(n['name'] as String),
+                          title: ServerText(n['name'] as String),
                           subtitle: Text(nodeDetail(n, programsOnly: false)),
                           trailing: opens ? const Icon(Icons.chevron_right) : null,
                           // A video (or an empty folder) ticks from its name.

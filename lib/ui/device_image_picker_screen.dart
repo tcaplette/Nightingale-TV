@@ -6,6 +6,7 @@ import '../platform/device_images.dart';
 import '../theme/tv_theme.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
 
 /// The device's pictures in a grid, newest first, for a custom channel icon
 /// where Android has no document picker (TVs). The D-pad, an air mouse and
@@ -73,12 +74,12 @@ class _DeviceImagePickerScreenState extends State<DeviceImagePickerScreen> {
           };
           if (message != null) {
             return Padding(
-              padding: const EdgeInsets.fromLTRB(80, 48, 80, 32),
+              padding: const EdgeInsetsDirectional.fromSTEB(80, 48, 80, 32),
               child: Text(message, style: g.body(28, color: g.textDim)),
             );
           }
           return Padding(
-            padding: const EdgeInsets.fromLTRB(80, 24, 80, 0),
+            padding: const EdgeInsetsDirectional.fromSTEB(80, 24, 80, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -135,10 +136,10 @@ class _DeviceImagePickerScreenState extends State<DeviceImagePickerScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(image.name,
+            ServerText(image.name,
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(20, color: focused ? g.text : g.textDim)),
             if (image.folder != null)
-              Text(image.folder!, maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(16, color: g.textDim)),
+              ServerText(image.folder!, maxLines: 1, overflow: TextOverflow.ellipsis, style: g.body(16, color: g.textDim)),
           ],
         ),
       ),

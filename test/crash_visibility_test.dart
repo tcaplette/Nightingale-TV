@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
 import 'package:nightingale_tv/library/index_builder.dart';
+import 'package:nightingale_tv/platform/platform_info.dart';
 import 'package:nightingale_tv/reporting/error_reports.dart';
 import 'package:nightingale_tv/reporting/memory_watch.dart';
 import 'package:nightingale_tv/reporting/report_switch.dart';
@@ -96,6 +97,7 @@ void main() {
       await storage.flush();
       await ErrorReports.debugReset();
       ReportSwitch.instance.reset();
+      PlatformInfo.debugBootId = null;
       await dir.delete(recursive: true);
     });
 
@@ -103,6 +105,7 @@ void main() {
         {bool foreground = true,
         bool cleanExit = false,
         bool recording = true,
+        String? boot,
         List<String> steps = const ['storage open', 'ready']}) {
       final started = DateTime.now().subtract(const Duration(minutes: 10));
       return SessionRecord(
@@ -110,6 +113,7 @@ void main() {
         version: '1.2.6+5008',
         platform: 'android-tv',
         started: started,
+        boot: boot,
         recording: recording,
         foreground: foreground,
         cleanExit: cleanExit,
@@ -226,6 +230,146 @@ void main() {
       expect(ErrorReports.wasUnexpectedExit(p, exitReason: 'signaled'), isTrue);
       expect(ErrorReports.wasUnexpectedExit(p, exitReason: 'user_requested'), isFalse);
       expect(ErrorReports.wasUnexpectedExit(p, exitReason: 'user_stopped'), isFalse);
+    });
+
+    group('device restart (boot-time-exit-filter)', () {
+      void bootNow(String? id) => PlatformInfo.debugBootId = () async => id;
+
+      test('same boot: "Unexpected exit" as before', () async {
+        bootNow('android:7');
+        await launchAfter(previous(boot: 'android:7'));
+        expect(await messages(), ['Unexpected exit']);
+        expect(ErrorReports.session!.boot, 'android:7', reason: 'the new record carries this boot');
+        expect([for (final t in ErrorReports.session!.trail) t.message], isNot(contains(ErrorReports.restartCrumb)));
+      });
+
+      test('another boot with no exit reason: nothing sent, and the restart crumb leads the trail', () async {
+        bootNow('android:8');
+        await launchAfter(previous(boot: 'android:7'));
+        expect(await messages(), isEmpty);
+        final trail = ErrorReports.session!.trail;
+        expect(trail.first.category, 'lifecycle');
+        expect(trail.first.message, ErrorReports.restartCrumb);
+        expect([for (final t in trail) t.message].where((m) => m == ErrorReports.restartCrumb), hasLength(1));
+        // The SDK got it first too, through the early trail's replay.
+        late List<String?> sdk;
+        await Sentry.configureScope((scope) => sdk = [for (final b in scope.breadcrumbs) b.message]);
+        expect(sdk.first, ErrorReports.restartCrumb);
+        // Saved with the record.
+        await ErrorReports.session!.saveNow();
+        final saved = SessionRecord.fromJson(await storage.readJson(SessionRecord.file))!;
+        expect(saved.trail.first.message, ErrorReports.restartCrumb);
+      });
+
+      Future<void> mark(String text) async {
+        await File('${dir.path}/${SessionRecord.cleanExitFile}').create(recursive: true);
+        await File('${dir.path}/${SessionRecord.cleanExitFile}').writeAsString(text);
+      }
+
+      List<String?> trail() => [for (final t in ErrorReports.session!.trail) t.message];
+
+      Future<void> relaunch() async {
+        await ErrorReports.debugReset();
+        ErrorReports.debugDsn = 'https://public@reports.invalid/2';
+        ErrorReports.debugTransport = sent;
+      }
+
+      test('Android\'s shutdown broadcast marked it clean: nothing sent, the crumb leads, in front or paused', () async {
+        bootNow('android:8');
+        for (final front in [true, false]) {
+          final before = previous(boot: 'android:7', foreground: front);
+          await mark('${before.id}\nshutdown');
+          await launchAfter(before);
+          expect(await messages(), isEmpty);
+          expect(ErrorReports.session!.trail.first.message, ErrorReports.restartCrumb, reason: 'foreground $front');
+          expect(trail().where((m) => m == ErrorReports.restartCrumb), hasLength(1));
+          await relaunch();
+        }
+      });
+
+      test('no crumb after a quit (a plain mark), in the background, or on the same boot', () async {
+        bootNow('android:8');
+        final quit = previous(boot: 'android:7', foreground: false);
+        await mark(quit.id);
+        await launchAfter(quit);
+        expect(await messages(), isEmpty);
+        expect(trail(), isNot(contains(ErrorReports.restartCrumb)), reason: 'Back quit, then a restart');
+        await relaunch();
+        await launchAfter(previous(boot: 'android:7', foreground: false));
+        expect(await messages(), isEmpty);
+        expect(trail(), isNot(contains(ErrorReports.restartCrumb)), reason: 'in the background');
+        await relaunch();
+        await launchAfter(previous(boot: 'android:8', cleanExit: true));
+        expect(await messages(), isEmpty);
+        expect(trail(), isNot(contains(ErrorReports.restartCrumb)), reason: 'same boot');
+      });
+
+      test('a shutdown mark for another session is ignored', () async {
+        bootNow('android:7');
+        await mark('ffffeeeedddd\nshutdown');
+        await launchAfter(previous(boot: 'android:7'));
+        expect(await messages(), ['Unexpected exit']);
+        expect(trail(), isNot(contains(ErrorReports.restartCrumb)));
+      });
+
+      test('a Linux PC restarted: nothing sent', () async {
+        bootNow('linux:22222222-2222-2222-2222-222222222222');
+        await launchAfter(previous(boot: 'linux:11111111-1111-1111-1111-111111111111'));
+        expect(await messages(), isEmpty);
+        expect(ErrorReports.session!.trail.first.message, ErrorReports.restartCrumb);
+      });
+
+      test('another boot: only a failure Android recorded is reported', () {
+        final p = previous(boot: 'android:7');
+        for (final reason in [null, 'signaled', 'other', 'exit_self', 'unknown', 'freezer']) {
+          expect(ErrorReports.wasUnexpectedExit(p, exitReason: reason, restarted: true), isFalse, reason: '$reason');
+          expect(ErrorReports.wasUnexpectedExit(p, exitReason: reason), isTrue, reason: '$reason without a restart');
+        }
+        for (final reason in ['crash', 'crash_native', 'anr', 'low_memory', 'excessive_resource_usage']) {
+          expect(ErrorReports.wasUnexpectedExit(p, exitReason: reason, restarted: true), isTrue, reason: reason);
+        }
+        expect(ErrorReports.wasUnexpectedExit(p, exitReason: 'user_stopped', restarted: true), isFalse);
+        expect(ErrorReports.wasUnexpectedExit(previous(cleanExit: true), exitReason: 'crash', restarted: true), isFalse);
+      });
+
+      test('restarted only when both boots are known and differ', () {
+        SessionRecord now(String? boot) =>
+            SessionRecord(id: 'ddddeeeeffff', version: '1.2.8+5010', platform: 'android-tv', started: DateTime.now(), boot: boot);
+        expect(ErrorReports.restartedSince(previous(boot: 'android:7'), now('android:8')), isTrue);
+        expect(ErrorReports.restartedSince(previous(boot: 'android:7'), now('android:7')), isFalse);
+        expect(ErrorReports.restartedSince(previous(), now('android:8')), isFalse);
+        expect(ErrorReports.restartedSince(previous(boot: 'android:7'), now(null)), isFalse);
+        expect(ErrorReports.restartedSince(previous(boot: 'android:7'), null), isFalse);
+      });
+
+      test('a record from an older version (no boot): "Unexpected exit" as before', () async {
+        bootNow('android:8');
+        final json = previous().toJson()..remove('boot');
+        await storage.writeJson(SessionRecord.file, json);
+        await launchAfter(null);
+        expect(await messages(), ['Unexpected exit']);
+      });
+
+      test('this boot unreadable: "Unexpected exit" as before', () async {
+        bootNow(null);
+        await launchAfter(previous(boot: 'android:7'));
+        expect(await messages(), ['Unexpected exit']);
+        expect(ErrorReports.session!.boot, isNull);
+      });
+
+      test('boot round-trips through the saved record; an old record reads without it', () {
+        final p = previous(boot: 'linux:abc');
+        expect(SessionRecord.fromJson(jsonDecode(jsonEncode(p.toJson())))!.boot, 'linux:abc');
+        final old = p.toJson()..remove('boot');
+        final read = SessionRecord.fromJson(old)!;
+        expect(read.boot, isNull);
+        expect(read.id, p.id);
+      });
+
+      test('Linux reads the kernel boot id', () async {
+        final id = await PlatformInfo.bootId();
+        expect(id, 'linux:${File('/proc/sys/kernel/random/boot_id').readAsStringSync().trim()}');
+      });
     });
 
     test('the trail keeps the last 40, in order', () {

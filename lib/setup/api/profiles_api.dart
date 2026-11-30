@@ -23,6 +23,7 @@ extension _ProfilesApi on SetupServer {
 
   Future<Map<String, Object?>> _profileJson(Profile p, ApiRequest r) async {
     final admin = r.isAdmin;
+    final signedIn = (await _signInState(p)).signedIn;
     return {
       'id': p.id,
       'name': p.name,
@@ -32,10 +33,20 @@ extension _ProfilesApi on SetupServer {
       'language': p.language,
       'hasPin': p.hasPin,
       'exported': household.export?.settings.isExported(p.id) ?? false,
-      'signedIn': (await _signInState(p)).signedIn,
+      'signedIn': signedIn,
+      // Watch is offered (web-player): a signed-in profile gets a lineup.
+      'hasChannels': signedIn || await _hasChannels(p),
       'locked': !admin && p.hasPin && !accounts.profileUnlocked(r.session, p.id),
       'needsGrownUp': !admin && p.isKid && !accounts.grownUpUnlocked(r.session),
     };
+  }
+
+  /// Whether [p] has a channel to watch: its loaded lineup, else its saved
+  /// one.
+  Future<bool> _hasChannels(Profile p) async {
+    if (household.appFor(p.id) case final app?) return app.channels.isNotEmpty;
+    final saved = await (await household.storageFor(p)).readRaw('channels.json');
+    return saved is List && saved.any((c) => c is Map && c['hidden'] != true);
   }
 
   /// Applies [body]'s name, color, kind, rating and PIN to [draft].

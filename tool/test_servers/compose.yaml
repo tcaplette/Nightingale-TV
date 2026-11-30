@@ -69,7 +69,8 @@ services:
 
   # SMB shares (samba/entrypoint.sh), beside whichever media server is up.
   # The app reaches them at 127.0.0.1 and the emulator at 10.0.2.2, on 1445
-  # (SMB 2 and 3), 1446 (signing required) and 1447 (SMB1 only).
+  # (SMB 2 and 3), 1446 (signing required), 1447 (SMB1 only) and 1448 (a
+  # router: SMB1 only, unannounced, Media hidden from guests).
   samba:
     build: ./samba
     image: nightingale-samba
@@ -84,6 +85,7 @@ services:
       - "1445:1445"
       - "1446:1446"
       - "1447:1447"
+      - "1448:1448"
     volumes:
       - ${TEST_MEDIA}:/srv/media
       - ${TEST_SMB_MEDIA}:/srv/formats

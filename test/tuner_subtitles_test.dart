@@ -167,6 +167,16 @@ void main() {
       activeLanguage = 'zh-Hant-HK';
       expect(languageName('ger'), '德文');
     });
+
+    test('an Arabic profile: the Arabic track, named in Arabic (arabic-language)', () {
+      const arabic = SubtitleTrack(id: '20', codec: 'subrip', language: 'ara', position: 4);
+      expect(chooseSubtitle(const [english, arabic], preferred: null, device: 'ar'), arabic);
+      activeLanguage = 'ar';
+      expect(Tuner(app, player: player, clock: () => now).deviceLanguage(), 'ar');
+      expect(languageName('eng'), 'الإنجليزية');
+      expect(languageName('ara'), 'العربية');
+      expect(languageName('ar'), 'العربية');
+    });
   });
 
   test('captions off: channel surfing asks for no subtitles at all', () async {

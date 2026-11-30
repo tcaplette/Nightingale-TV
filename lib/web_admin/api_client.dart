@@ -8,10 +8,14 @@ import '../l10n/tr.dart';
 /// A refused API call: the server's message (the TV's wording), and what
 /// it needs (`pin`, `grownUp`) when a PIN would let it through.
 class ApiException implements Exception {
-  ApiException(this.status, this.message, {this.needs});
+  ApiException(this.status, this.message, {this.needs, this.reason});
   final int status;
   final String message;
   final String? needs;
+
+  /// Why, in the server's own word, when it says (`streams`: every stream
+  /// is in use).
+  final String? reason;
   @override
   String toString() => message;
 }
@@ -53,6 +57,16 @@ class ApiClient {
   String href(String path, [Map<String, String>? query]) => url(path, query).toString();
 
   Future<Object?> get(String path, [Map<String, String>? query]) => _send('GET', path, query: query);
+
+  /// A text file the API serves (captions), or null when it can't be had.
+  Future<String?> text(String path) async {
+    try {
+      final r = await _http.get(url(path), headers: {'Accept-Language': activeLanguage});
+      return r.statusCode == 200 ? utf8.decode(r.bodyBytes, allowMalformed: true) : null;
+    } on Object {
+      return null;
+    }
+  }
 
   Future<Object?> post(String path, [Object? body, Map<String, String>? query]) =>
       _send('POST', path, body: body ?? const {}, query: query);
@@ -105,7 +119,7 @@ class ApiClient {
       case 409 when map.containsKey('current'):
         throw ApiConflict(message, map['current']);
     }
-    throw ApiException(response.statusCode, message, needs: map['needs'] as String?);
+    throw ApiException(response.statusCode, message, needs: map['needs'] as String?, reason: map['reason'] as String?);
   }
 
   /// Reads a revision when none is known yet.

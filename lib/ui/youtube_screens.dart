@@ -20,6 +20,7 @@ import 'menu_screen.dart' show confirm;
 import 'widgets/adaptive.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
+import 'widgets/server_text.dart';
 
 /// The addresses the YouTube sign-in names (youtube-subscriptions D3, D14).
 abstract final class YouTubeLinks {
@@ -229,7 +230,7 @@ class _GoogleClientFormState extends State<GoogleClientForm> {
         Expanded(child: Text(tr.ownClientGuide(YouTubeLinks.clientGuideShort), style: g.body(22, color: g.textDim))),
       ]),
       const SizedBox(height: 24),
-      TvTextField(key: const ValueKey('client-id'), controller: _id, label: tr.clientId, autofocus: true),
+      TvTextField(key: const ValueKey('client-id'), controller: _id, label: tr.clientId, autofocus: true, leftToRight: true),
       const SizedBox(height: 16),
       TvTextField(key: const ValueKey('client-secret'), controller: _secret, label: tr.clientSecret, obscure: true),
       if (_note != null) ...[
@@ -395,7 +396,7 @@ class _YouTubePickerState extends State<YouTubePicker> {
             style: g.body(26, color: g.textDim)),
     ]);
     return ListView.builder(
-      padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(120, 32, 120, 48)),
+      padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 32, 120, 48)),
       itemCount: rows.length + 1,
       itemBuilder: (context, i) {
         if (i == 0) return header;
@@ -451,7 +452,7 @@ class YouTubeCheckRow extends StatelessWidget {
             const SizedBox(width: 20),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title,
+                ServerText(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: g.display(30, weight: FontWeight.w700, color: focused ? g.onFocus : (enabled ? g.text : g.textDim))),

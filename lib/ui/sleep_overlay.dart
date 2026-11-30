@@ -216,9 +216,9 @@ class _SleepOverlayState extends State<SleepOverlay> {
             ),
           ),
         if (warning && timer != null)
-          Positioned(
-            left: 0,
-            right: 0,
+          PositionedDirectional(
+            start: 0,
+            end: 0,
             top: top,
             // Clear of the edges on a phone's narrow canvas.
             child: IgnorePointer(
@@ -230,9 +230,9 @@ class _SleepOverlayState extends State<SleepOverlay> {
                             child: SleepWarning(seconds: phase == SleepPhase.fading ? null : timer.secondsLeft))))),
           )
         else if (_toast != null && !asleep)
-          Positioned(
-            left: 0,
-            right: 0,
+          PositionedDirectional(
+            start: 0,
+            end: 0,
             top: top,
             child: IgnorePointer(
                 child: Padding(
@@ -267,7 +267,7 @@ class StillWatchingPrompt extends StatelessWidget {
       explicitChildNodes: true,
       label: question,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(56, 40, 56, 40),
+        padding: const EdgeInsetsDirectional.fromSTEB(56, 40, 56, 40),
         decoration: BoxDecoration(
           color: g.panel.withValues(alpha: 0.97),
           borderRadius: BorderRadius.circular(g.radius * 2),
@@ -341,7 +341,7 @@ class _SleepWarningState extends State<SleepWarning> {
       label: tr.goingToSleepIn(SleepWarning.hint),
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.fromLTRB(44, 24, 44, 28),
+          padding: const EdgeInsetsDirectional.fromSTEB(44, 24, 44, 28),
           decoration: BoxDecoration(
             color: g.panel.withValues(alpha: 0.95),
             borderRadius: BorderRadius.circular(g.radius * 2),

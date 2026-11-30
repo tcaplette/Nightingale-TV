@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/convert/ffmpeg_programs.dart';
 import 'package:nightingale_tv/playback/index_cache.dart';
 import 'package:nightingale_tv/playback/playback_proxy.dart';
 
@@ -181,6 +182,29 @@ void main() {
         expect(upstream.streamRequests, hasLength(1));
       });
     }
+
+    test('a reader hanging up mid-answer from the cache leaves no request behind (smb-probe-cache-memory)', () async {
+      // dart:io never finished a flush once the reader hung up, so each such
+      // request was kept, with what it had read, for good.
+      final programs = await FfmpegPrograms.find();
+      if (programs == null) {
+        markTestSkipped('ffmpeg is not installed');
+        return;
+      }
+      const file = 'index-at-end.mp4';
+      final bytes = upstream.files[file]!;
+      final key = (source: file, etag: 'e1', size: bytes.length);
+      await proxy.fill(key, upstream.streamUri(file), auth);
+      final url = await proxy.open(upstream.streamUri(file), auth, cache: key);
+      // ffmpeg reads as mpv does: the start, the index at the end, then back.
+      for (var i = 0; i < 20; i++) {
+        expect((await programs.probe(url.toString()))?['format'], isNotNull);
+      }
+      for (var i = 0; i < 50 && proxy.debugServing > 0; i++) {
+        await settle();
+      }
+      expect(proxy.debugServing, 0);
+    });
 
     test('an uncached file is learned from what mpv reads during its open', () async {
       const file = 'index-at-end.mp4';

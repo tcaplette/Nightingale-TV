@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../l10n/tr.dart';
 import '../theme/tv_theme.dart';
@@ -36,14 +37,17 @@ abstract final class OffscreenRenderer {
         container: boundary,
         child: MediaQuery(
           data: MediaQueryData(size: logicalSize, devicePixelRatio: pixelRatio),
+          // Cards lay out in the exported profile's direction
+          // (arabic-language D2): right to left in Arabic.
           child: Directionality(
-            textDirection: TextDirection.ltr,
+            textDirection: textDirectionOf(currentLanguage),
             // The language's own character shapes (cjk-languages D4): text
             // takes its paragraph locale from here. The widgets delegate
-            // loads synchronously, so the first build has the locale.
+            // loads synchronously, so the first build has the locale, and it
+            // gives the language's direction, as MaterialApp's does.
             child: Localizations(
               locale: localeOf(currentLanguage),
-              delegates: const [DefaultWidgetsLocalizations.delegate],
+              delegates: const [GlobalWidgetsLocalizations.delegate],
               child: Theme(
                 data: GuideTheme.cableGuide.toThemeData(),
                 child: Material(type: MaterialType.transparency, child: SizedBox.fromSize(size: logicalSize, child: child)),

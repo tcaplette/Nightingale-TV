@@ -128,6 +128,11 @@ object DeviceCapabilities {
             "passthrough" to through.toList(),
             "maxChannels" to output.maxChannelCount,
             "decoders" to decoders,
+            // The decoder turns HDR into SDR when asked (13+); the Dart side
+            // turns this off for a device whose decoder ignored it
+            // (hdr-sdr-fallback D1, D3).
+            "hdrToSdr" to (Build.VERSION.SDK_INT >= 33),
+            "hdrTypes" to HdrRule.typeNames(HdrRule.displayTypes(context)),
         )
     }
 

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/convert/ffmpeg_programs.dart';
 import 'package:nightingale_tv/server/smb/smb_gateway.dart';
 import 'package:nightingale_tv/server/smb/smb_share.dart';
 
@@ -44,6 +45,45 @@ void main() {
     for (var i = 1; i < r.reads.length; i++) {
       expect(r.reads[i].$1, r.reads[i - 1].$1 + r.reads[i - 1].$2);
     }
+  });
+
+  group('read-ahead body', () {
+    test('ends with its source', () async {
+      final body = ReadAheadBody(Stream.fromIterable([Uint8List(3), Uint8List(4)]));
+      expect(await body.stream.fold<int>(0, (n, c) => n + c.length), 7);
+      await body.ended;
+    });
+
+    test('a reader that leaves: it ends once the source stops, and a late error is nobody\'s', () async {
+      final read = Completer<Uint8List>();
+      var stopped = false;
+      Stream<Uint8List> source() async* {
+        try {
+          yield Uint8List(1);
+          // The next read is on its way when the reader leaves, and fails.
+          yield await read.future;
+        } finally {
+          stopped = true;
+        }
+      }
+
+      final body = ReadAheadBody(source());
+      final sub = body.stream.listen(null);
+      await Future<void>.delayed(Duration.zero);
+      final cancelled = sub.cancel();
+      var ended = false;
+      unawaited(body.ended.then((_) => ended = true));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(ended, isFalse, reason: 'a read is still on its way');
+      read.completeError(const SmbException(SmbErrorKind.other, 'closed'));
+      await cancelled;
+      await body.ended;
+      expect(stopped, isTrue);
+    });
+
+    test('never listened to: ended at once', () async {
+      await ReadAheadBody(const Stream.empty()).ended;
+    });
   });
 
   test('a file that ends early is an error, not a short answer', () async {
@@ -113,6 +153,44 @@ void main() {
       expect(await status(g.uri('dead', 'f', 'nope')), 404);
     });
 
+    test('ffprobe hanging up mid-answer leaves no file open (smb-probe-cache-memory)', () async {
+      // dart:io never finished a flush once ffprobe hung up, so each file it
+      // read stayed open with its read-ahead until the app ran out of memory.
+      final programs = await FfmpegPrograms.find();
+      if (programs == null) {
+        markTestSkipped('ffmpeg is not installed');
+        return;
+      }
+      final dir = await Directory.systemTemp.createTemp('gateway_ffprobe');
+      addTearDown(() => dir.delete(recursive: true));
+      // Its index (moov) at the end, as many files have: ffprobe reads the
+      // start, leaves, and asks for the end.
+      final clip = File('${dir.path}/clip.mp4');
+      // A timecode track as well, as camera files have: ffprobe then goes
+      // back to the start twice more.
+      final made = await Process.run('ffmpeg', [
+        '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=15', //
+        '-f', 'lavfi', '-i', 'sine=duration=15', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '2M',
+        '-minrate', '2M', '-maxrate', '2M', '-bufsize', '1M',
+        '-c:a', 'aac', '-shortest', '-timecode', '00:00:00:00', clip.path,
+      ]);
+      expect(made.exitCode, 0, reason: '${made.stderr}');
+      final share = _CountingShare(clip.readAsBytesSync());
+      GatewayCore.openForTests = (address, who, {knownSmb1 = false, workers = 2}) async => share;
+      addTearDown(() => GatewayCore.openForTests = null);
+      await g.register('probe', GatewayTarget(address: SmbAddress.parse('smb://nas/probe')!, credentials: const SmbCredentials.guest()));
+      await g.setFiles('probe', {for (var i = 0; i < 30; i++) 'c$i': GatewayFile(path: 'c$i.mp4', size: share.data.length)});
+      for (var i = 0; i < 30; i++) {
+        final json = await programs.probe(g.uri('probe', 'b', 'c$i').toString());
+        expect(json?['format'], isNotNull);
+      }
+      for (var i = 0; i < 50 && share.openNow > 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(share.opened, greaterThanOrEqualTo(60), reason: 'ffprobe asked more than once per file');
+      expect(share.openNow, 0, reason: 'every file ffprobe left is closed');
+    });
+
     test('the secret changes each launch', () async {
       final first = g.base.secret;
       await SmbGateway.stop();
@@ -166,4 +244,52 @@ class _SlowReader implements SmbReader {
 
   @override
   Future<void> close() async => share.closed = true;
+}
+
+/// A share of one file's bytes under every name, counting the files open.
+class _CountingShare implements SmbShare {
+  _CountingShare(this.data);
+  final Uint8List data;
+  int opened = 0;
+  int openNow = 0;
+
+  @override
+  bool get smb1 => false;
+  @override
+  Future<SmbReader> open(String path) async {
+    opened++;
+    openNow++;
+    return _BytesReader(this);
+  }
+
+  @override
+  Future<SmbEntry> stat(String path) async => SmbEntry(name: path, isFolder: false, size: data.length);
+  @override
+  Future<List<SmbEntry>> list(String path) async => const [];
+  @override
+  Future<void> write(String path, Uint8List data) async {}
+  @override
+  Future<void> rename(String from, String to) async {}
+  @override
+  Future<void> makeFolder(String path) async {}
+  @override
+  Future<void> delete(String path) async {}
+  @override
+  Future<void> close() async {}
+}
+
+class _BytesReader implements SmbReader {
+  _BytesReader(this.share);
+  final _CountingShare share;
+  @override
+  int get size => share.data.length;
+  @override
+  Future<Uint8List> read(int offset, int length) async {
+    // As a share answers: a moment later, in a buffer of its own.
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    return Uint8List.fromList(Uint8List.sublistView(share.data, offset, (offset + length).clamp(0, share.data.length)));
+  }
+
+  @override
+  Future<void> close() async => share.openNow--;
 }

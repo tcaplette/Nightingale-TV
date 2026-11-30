@@ -35,19 +35,38 @@ async function body(req: Request): Promise<Record<string, unknown>> {
   try { return await req.json(); } catch { return {}; }
 }
 
-// POST {} → {status: ok}. Removes the account; every share table cascades from auth.users,
-// and every refresh token goes with it, so other devices find out on their next request.
+// POST {} → {status: ok, household_kept}. Removes the share account.
+// Without a household (Household sync) on the same account, the account itself
+// goes: every share table cascades from auth.users, and every refresh token
+// goes with it, so other devices find out on their next request.
+// With a household (household-sync D16), the account stays for Household
+// sync: Sharing's rows are deleted one by one, and each device's Sharing finds
+// out on its next request that it has no share profile, and signs out there.
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const user = await caller(req);
   if (!user) return json({ error: "unauthorized" }, 401);
-  const r = await fetch(`${URL_}/auth/v1/admin/users/${user}`, {
-    method: "DELETE",
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` },
-  });
-  if (!r.ok) {
-    console.error("delete", r.status, await r.text());
+  try {
+    const households = await fetch(`${URL_}/rest/v1/hs_households?owner=eq.${user}&select=id`, {
+      headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` },
+    });
+    // A backend without Household sync's tables answers 404: no household.
+    const kept = households.ok && ((await households.json()) as unknown[]).length > 0;
+    if (kept) {
+      await rpc("share_delete_user_rows", { p_user: user });
+      return json({ status: "ok", household_kept: true });
+    }
+    const r = await fetch(`${URL_}/auth/v1/admin/users/${user}`, {
+      method: "DELETE",
+      headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` },
+    });
+    if (!r.ok) {
+      console.error("delete", r.status, await r.text());
+      return json({ error: "server" }, 500);
+    }
+    return json({ status: "ok", household_kept: false });
+  } catch (e) {
+    console.error(e);
     return json({ error: "server" }, 500);
   }
-  return json({ status: "ok" });
 });

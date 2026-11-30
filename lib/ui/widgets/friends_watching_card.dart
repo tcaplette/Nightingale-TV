@@ -96,7 +96,7 @@ class _FriendsWatchingCardState extends State<FriendsWatchingCard> {
           child: friends.isEmpty
               ? const SizedBox.shrink()
               : Container(
-                  padding: const EdgeInsets.fromLTRB(18, 14, 28, 14),
+                  padding: const EdgeInsetsDirectional.fromSTEB(18, 14, 28, 14),
                   decoration: BoxDecoration(
                     color: g.panel.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(g.radius * 2),

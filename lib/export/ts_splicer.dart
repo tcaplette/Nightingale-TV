@@ -95,6 +95,18 @@ class TsSplicer {
     return out.takeBytes();
   }
 
+  /// The PTS of the first video frame that starts in [b] (whole packets),
+  /// or null when none does (web-player: a segment's time).
+  static int? firstVideoPts(Uint8List b) => _findFirstVideoPts(b);
+
+  /// The PTS of the video frame that starts in the packet at [o], if one
+  /// does.
+  static int? videoPtsAt(Uint8List b, int o) {
+    if (b[o] != 0x47) return null;
+    final pes = _pesAt(b, o);
+    return pes != null && pes.video && pes.hasPts ? _readTs(b, pes.offset + 9) : null;
+  }
+
   static int? _findFirstVideoPts(Uint8List b) {
     for (var o = 0; o + packetSize <= b.length; o += packetSize) {
       final pes = _pesAt(b, o);

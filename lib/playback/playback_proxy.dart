@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../server/http_body.dart';
 import 'index_cache.dart';
 
 /// What the proxy reports for the playback diagnostics: [kind] is
@@ -57,6 +58,10 @@ class PlaybackProxy {
   Stream<ProxyEvent> get events => _events.stream;
 
   _ProxyCore? _local;
+
+  /// Tests (in this isolate): requests still being answered.
+  @visibleForTesting
+  int get debugServing => _local?.serving ?? 0;
   Isolate? _isolate;
   SendPort? _commands;
   ReceivePort? _eventPort;
@@ -311,8 +316,12 @@ class _ProxyCore {
     return null;
   }
 
+  /// Requests still being answered.
+  int serving = 0;
+
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
+    serving++;
     try {
       final parts = request.uri.pathSegments;
       final open = parts.length == 2 && parts[0] == 'o' ? _opens[parts[1]] : null;
@@ -349,6 +358,7 @@ class _ProxyCore {
       } on Object {
         // The reader is gone.
       }
+      serving--;
     }
   }
 
@@ -373,41 +383,50 @@ class _ProxyCore {
       ..contentLength = end - from;
     if (entry.contentType case final type?) response.headers.set(HttpHeaders.contentTypeHeader, type);
     var at = from;
-    while (at < end) {
-      final region = entry.regionAt(at);
-      if (region == null) break;
-      final to = min(region.$2, end);
-      for (var p = at; p < to; p += 64 * 1024) {
-        response.add(await cache.read(entry, p, min(p + 64 * 1024, to)));
+    Stream<List<int>> cached() async* {
+      while (at < end) {
+        final region = entry.regionAt(at);
+        if (region == null) break;
+        final to = min(region.$2, end);
+        for (var p = at; p < to; p += 64 * 1024) {
+          yield await cache.read(entry, p, min(p + 64 * 1024, to));
+        }
+        at = to;
       }
-      await response.flush();
-      at = to;
     }
-    if (at >= end) return;
-    // mpv reads past what's kept. On a join it's about to seek away (a new
-    // request): going upstream now would only compete with that seek.
-    if (open.joins) {
-      final deadline = DateTime.now().add(_joinGrace);
-      while (DateTime.now().isBefore(deadline) && open.requests == serial && open.live) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    // On the connection itself ([HttpBody]), so mpv hanging up (a seek)
+    // is noticed and this request ends.
+    final out = await HttpBody.start(response);
+    try {
+      // mpv left: nothing more is wanted.
+      if (!await out.send(cached()) || at >= end) return;
+      // mpv reads past what's kept. On a join it's about to seek away (a new
+      // request): going upstream now would only compete with that seek.
+      if (open.joins) {
+        final deadline = DateTime.now().add(_joinGrace);
+        while (DateTime.now().isBefore(deadline) && open.requests == serial && open.live && !out.gone) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        if (open.requests != serial || !open.live || out.gone) return;
       }
-      if (open.requests != serial || !open.live) return;
+      final up = await pool.request('GET', open.url, {
+        ...open.headers,
+        HttpHeaders.rangeHeader: 'bytes=$at-${last ?? ''}',
+      });
+      _emitUpstream(up, at);
+      final total = _totalSize(up.response);
+      if (up.response.statusCode != HttpStatus.partialContent || total != entry.size) {
+        // The file changed since it was cached.
+        up.abort();
+        await cache.drop(entry.source);
+        emit((kind: 'cache', data: {'what': 'stale', 'source': entry.source}));
+        throw HttpException('cached file changed');
+      }
+      if (await _copy(up, out, from: at, open: open)) await _settleTee(open);
+    } finally {
+      await out.close();
     }
-    final up = await pool.request('GET', open.url, {
-      ...open.headers,
-      HttpHeaders.rangeHeader: 'bytes=$at-${last ?? ''}',
-    });
-    _emitUpstream(up, at);
-    final total = _totalSize(up.response);
-    if (up.response.statusCode != HttpStatus.partialContent || total != entry.size) {
-      // The file changed since it was cached.
-      up.abort();
-      await cache.drop(entry.source);
-      emit((kind: 'cache', data: {'what': 'stale', 'source': entry.source}));
-      throw HttpException('cached file changed');
-    }
-    await _copy(up, response, from: at, open: open);
-    await _settleTee(open);
   }
 
   Future<void> _pipe(
@@ -460,8 +479,12 @@ class _ProxyCore {
       if (tee.size - from <= indexCacheTail) tee.keepFrom(from);
       await tee.locate();
     }
-    await _copy(up, response, from: from, open: open);
-    await _settleTee(open);
+    final out = await HttpBody.start(response);
+    try {
+      if (await _copy(up, out, from: from, open: open)) await _settleTee(open);
+    } finally {
+      await out.close();
+    }
   }
 
   /// The whole file's size: Content-Range's total, or a 200's length.
@@ -477,9 +500,9 @@ class _ProxyCore {
         data: {'warm': up.warm, 'from': from, 'ms': up.headersAfter.inMilliseconds, 'status': up.response.statusCode},
       ));
 
-  /// Copies [up] to [response] as fast as mpv reads it (socket
-  /// backpressure), teeing what passes into [tee].
-  Future<void> _copy(_Upstream up, HttpResponse response, {required int from, _Open? open}) async {
+  /// Copies [up] to [out] as fast as mpv reads it (socket backpressure),
+  /// teeing what passes into [tee]. False when mpv left first.
+  Future<bool> _copy(_Upstream up, HttpBody out, {required int from, _Open? open}) async {
     var ended = false;
     var at = from;
     final tee = open?.tee;
@@ -501,9 +524,11 @@ class _ProxyCore {
       },
     ));
     try {
-      await response.addStream(stream);
-    } on Object {
+      if (await out.send(stream)) return true;
       // mpv left (a seek): the rest of this response isn't wanted.
+      up.abort();
+      return false;
+    } on Object {
       up.abort();
       rethrow;
     } finally {

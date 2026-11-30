@@ -10,6 +10,7 @@ import 'widgets/adaptive.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
+import 'widgets/server_text.dart';
 
 /// Rename a commercial pool, set its type, choose its folders, or delete it.
 class PoolEditorScreen extends StatefulWidget {
@@ -84,7 +85,7 @@ class _PoolEditorScreenState extends State<PoolEditorScreen> {
       hints: tr.moveOkSelectEsc,
       onBack: () => Navigator.of(context).pop(),
       child: AdaptiveColumns(
-                mainPadding: const EdgeInsets.fromLTRB(100, 32, 40, 40),
+                mainPadding: const EdgeInsetsDirectional.fromSTEB(100, 32, 40, 40),
                 sideWidth: 640,
                 main: [
                   Row(
@@ -140,7 +141,7 @@ class _PoolEditorScreenState extends State<PoolEditorScreen> {
                     ),
                   const SizedBox(height: 12),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: TvButton(
                       label: tr.addFolders,
                       icon: Icons.create_new_folder,
@@ -151,7 +152,7 @@ class _PoolEditorScreenState extends State<PoolEditorScreen> {
                   // Apart, so ▼ through the folders never lands on it.
                   const SizedBox(height: 48),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: TvButton(label: tr.deletePool, icon: Icons.delete, danger: true, onPressed: _delete),
                   ),
                   const SizedBox(height: 24),
@@ -161,7 +162,7 @@ class _PoolEditorScreenState extends State<PoolEditorScreen> {
                     Text(tr.lastScanFailed('${app.syncError}'), style: g.body(24, color: g.nowLine)),
                 ],
             side: Container(
-              margin: portrait ? EdgeInsets.zero : const EdgeInsets.fromLTRB(0, 40, 80, 40),
+              margin: portrait ? EdgeInsets.zero : const EdgeInsetsDirectional.fromSTEB(0, 40, 80, 40),
               padding: EdgeInsets.all(portrait ? 28 : 36),
               decoration: BoxDecoration(
                 color: g.panel,
@@ -173,7 +174,7 @@ class _PoolEditorScreenState extends State<PoolEditorScreen> {
                 child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_pool.name.toUpperCase(),
+                  ServerText(_pool.name.toUpperCase(),
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: g.display(30, weight: FontWeight.w800, color: g.accent)),
                   const SizedBox(height: 16),
                   Text(tr.clips3(clips.length), style: g.display(56, weight: FontWeight.w800)),
@@ -183,7 +184,7 @@ class _PoolEditorScreenState extends State<PoolEditorScreen> {
                       tr.videosInFolders(items.length),
                       if (reels.isNotEmpty) tr.longOnesSplit(reels.length),
                       if (unsplit > 0) tr.stillToSplit(unsplit),
-                    ].join(' · '),
+                    ].joinShown(' · '),
                     style: g.body(24, color: g.textDim),
                   ),
                   const SizedBox(height: 24),

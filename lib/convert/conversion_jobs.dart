@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../server/http_body.dart';
 import 'conversion.dart';
 
 /// Starts a program (replaceable in tests).
@@ -127,7 +128,6 @@ class ConversionJobs {
           continue;
         }
         response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp2t');
-        response.bufferOutput = false;
         Stream<List<int>> chunks() async* {
           yield output.current;
           while (await output.moveNext()) {
@@ -135,7 +135,10 @@ class ConversionJobs {
           }
         }
 
-        await response.addStream(chunks());
+        // On the connection itself: a player that hangs up (a seek, a
+        // channel change) ends the job at once.
+        final out = await HttpBody.start(response);
+        if (await out.send(chunks())) await out.close();
         return;
       } on ProcessException catch (e) {
         throw ConversionException('ffmpeg did not start: ${e.message}');
@@ -169,8 +172,8 @@ class ConversionJobs {
       final answer = await ask.close();
       if (answer.statusCode != HttpStatus.ok) throw ConversionException('the other Nightingale TV answered ${answer.statusCode}');
       response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp2t');
-      response.bufferOutput = false;
-      await response.addStream(answer);
+      final out = await HttpBody.start(response);
+      if (await out.send(answer)) await out.close();
     } on SocketException catch (e) {
       throw ConversionException('the other Nightingale TV: ${e.message}');
     } finally {

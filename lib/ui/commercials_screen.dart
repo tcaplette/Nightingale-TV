@@ -63,7 +63,7 @@ class CommercialsScreen extends StatelessWidget {
       hints: tr.moveOkSelectEsc,
       onBack: () => Navigator.of(context).pop(),
       child: AdaptiveColumns(
-                mainPadding: const EdgeInsets.fromLTRB(100, 40, 40, 40),
+                mainPadding: const EdgeInsetsDirectional.fromSTEB(100, 40, 40, 40),
                 sideWidth: 640,
                 side: _HowItWorks(plan: plan),
                 main: [
@@ -111,7 +111,7 @@ class CommercialsScreen extends StatelessWidget {
                       ),
                     ),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: TvButton(
                       label: tr.newPool,
                       icon: Icons.add,
@@ -231,7 +231,7 @@ class _HowItWorks extends StatelessWidget {
     };
     final portrait = ScreenLayout.of(context).isPortrait;
     return Container(
-      margin: portrait ? EdgeInsets.zero : const EdgeInsets.fromLTRB(0, 40, 80, 40),
+      margin: portrait ? EdgeInsets.zero : const EdgeInsetsDirectional.fromSTEB(0, 40, 80, 40),
       padding: EdgeInsets.all(portrait ? 28 : 36),
       decoration: BoxDecoration(
         color: g.panel,

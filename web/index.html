@@ -18,8 +18,16 @@
 
   <title>Nightingale TV</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    /* The page declares its language's direction (dir="rtl" in Arabic), but
+       Flutter lays out and mirrors its own view: in a right-to-left document
+       its accessibility nodes would land off screen (arabic-language D2). */
+    flutter-view { direction: ltr; }
+  </style>
 </head>
 <body style="background:#040A24">
+  <!-- Before the engine starts: browser languages it can parse. -->
+  <script src="browser_languages.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

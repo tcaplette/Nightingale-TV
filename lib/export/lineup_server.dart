@@ -96,8 +96,13 @@ class LineupServer {
   /// it or break the provider's connection limit. YouTube channels play only
   /// in YouTube's own player, so they're never exported either
   /// (youtube-subscriptions D13).
-  List<Channel> lineupOf(AppState? app) =>
-      [for (final c in app?.channels ?? const <Channel>[]) if (!c.isLive && !c.isYouTube) c];
+  /// The On Demand channel (on-demand D9) comes last, numbered 999 or the
+  /// first free number above.
+  List<Channel> lineupOf(AppState? app) {
+    if (app == null) return const [];
+    final channels = [for (final c in app.channels) if (!c.isLive && !c.isYouTube) c];
+    return [...channels, app.onDemandExportChannel(app.channels)];
+  }
 
   /// The address clients reached this server at.
   static ExportUrls urlsFor(HttpRequest request) {

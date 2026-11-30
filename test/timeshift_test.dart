@@ -580,7 +580,7 @@ void main() {
       // A stop now reports position 0 or further: never a lowered "watched".
       await tuner.stop();
       final stopped = client.reports.where((r) => r.$1 == 'stopped').toList();
-      expect(stopped.single.$2.position, Duration.zero, reason: 'a partial viewing reports 0, as surfing does');
+      expect(stopped.single.$2.position, Duration.zero, reason: 'a partial channel viewing reports 0, as surfing does');
     });
   });
 

@@ -64,7 +64,7 @@ void main() {
   /// The highlighted buttons on the row.
   List<String> lit(WidgetTester tester) => [
         for (final b in tester.widgetList<TvPointerButton>(find.byType(TvPointerButton)))
-          if (b.highlighted) b.label,
+          if (b.highlighted) b.label.isEmpty && b.icon == Icons.arrow_back ? 'Back' : b.label,
       ];
 
   Future<TestGesture> mouse(WidgetTester tester) async {
@@ -134,10 +134,13 @@ void main() {
       await start(tester);
       await keys(tester, [right, up, right, right]);
       expect(lit(tester), ['Sleep']);
+      // An episode is on: More of this show comes after Sleep (on-demand D2).
       await key(tester, right);
-      expect(lit(tester), ['Sleep']);
+      expect(lit(tester).single, startsWith('More of'));
+      await key(tester, right);
+      expect(lit(tester).single, startsWith('More of'), reason: 'Right stops at the end');
       expect(find.widgetWithText(TvPointerButton, 'Captions'), findsNothing);
-      await keys(tester, [left, left, left]);
+      await keys(tester, [left, left, left, left]);
       expect(lit(tester), ['Guide']);
       await keys(tester, [right, right, ok]);
       expect(dialog, findsOneWidget);

@@ -31,6 +31,7 @@ void main() {
     ('1446/signed', _user, false, true, media),
     ('1447/old', _user, true, true, media),
     ('1447/oldguest', _guest, true, true, formats),
+    ('1448/Media', _user, true, true, media),
   ]) {
     test('$name connects, lists, reads and writes', () async {
       final share = await openSmbShare(_at(name), who);
@@ -136,6 +137,21 @@ void main() {
     await expectLater(openSmbShare(_at('1999/media'), _user), _fails(SmbErrorKind.unreachable));
     await expectLater(openSmbShare(SmbAddress.parse('smb://nowhere.invalid/media')!, _user), _fails(SmbErrorKind.unreachable));
   }, timeout: const Timeout(Duration(seconds: 90)), skip: !_live);
+
+  test('a router tells a guest its share is not there', () async {
+    await expectLater(
+        openSmbShare(_at('1448/Media'), _guest),
+        throwsA(isA<SmbException>()
+            .having((e) => e.kind, 'kind', SmbErrorKind.gone)
+            .having((e) => e.protocol, 'protocol', SmbProtocol.smb1)
+            .having((e) => e.guest, 'guest', isTrue)
+            .having((e) => e.status, 'status', 0xc00000cc)));
+    final asGuest = await listSmbShares(_at('1448'), _guest);
+    expect([for (final s in asGuest.shares) s.name], isNot(contains('Media')));
+    final asUser = await listSmbShares(_at('1448'), _user);
+    expect(asUser.smb1, isTrue);
+    expect([for (final s in asUser.shares) s.name], ['Media']);
+  }, timeout: const Timeout(Duration(seconds: 60)), skip: !_live);
 
   test('share lists', () async {
     final newer = await listSmbShares(_at('1445'), _user);

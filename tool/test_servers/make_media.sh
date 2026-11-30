@@ -102,6 +102,46 @@ fi
 spawn video "$OUT/Movies/The Long Hallway (1984)/The Long Hallway (1984).mp4" 900 "The Long Hallway" "$H264" "$AAC" 300 600
 spawn video "$OUT/Movies/Copper Moon (1991)/Copper Moon (1991).mkv" 840 "Copper Moon" "$HEVC10" "$AC3" 280 560
 
+# HDR10 (hdr-sdr-fallback 1.1): HEVC Main 10, PQ, BT.2020, with mastering
+# metadata, 60 s (the library index ignores anything under 30 s). A device
+# that can't turn HDR into SDR has it converted.
+# hevc_metadata writes the colour tags into the stream itself as well:
+# without it Jellyfin's ffprobe reads the MKV as SDR.
+hdr10() {
+  mkdir -p "$(dirname "$1")"
+  ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=24,format=yuv420p10le" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000" -t 60 \
+    -c:v libx265 -preset fast -pix_fmt yuv420p10le -profile:v main10 \
+    -x265-params "hdr10=1:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400" \
+    -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc \
+    -bsf:v hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9 \
+    -c:a aac -b:a 128k "$1.enc.mkv" &&
+  # Encoding through the bitstream filter leaves the MKV's own colour fields
+  # incomplete (Jellyfin's ffprobe reads the transfer as unknown); a stream
+  # copy writes them from the stream's headers.
+  ffmpeg -hide_banner -loglevel error -i "$1.enc.mkv" -c copy "$1.part.mkv" && rm "$1.enc.mkv" && mv "$1.part.mkv" "$1"
+}
+hdr="$OUT/Movies/HDR Test (2026)/HDR Test (2026).mkv"
+# The same picture as 8-bit H.264 tagged HDR10 (PQ, BT.2020), 60 s: every
+# Android decoder plays 8-bit H.264, so the video range is the only thing that
+# can refuse it, on emulators too (whose HEVC decoders take Main only or
+# nothing). The servers read the range from the transfer, not the codec.
+hdr_avc() {
+  mkdir -p "$(dirname "$1")"
+  ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=24" \
+    -f lavfi -i "sine=frequency=660:sample_rate=48000" -t 60 \
+    -c:v libx264 -preset fast -profile:v high -pix_fmt yuv420p \
+    -x264-params "colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc" \
+    -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc \
+    -c:a aac -b:a 128k "$1.enc.mkv" &&
+  ffmpeg -hide_banner -loglevel error -i "$1.enc.mkv" -c copy "$1.part.mkv" && rm "$1.enc.mkv" && mv "$1.part.mkv" "$1"
+}
+hdr_avc_file="$OUT/Movies/HDR Test AVC (2026)/HDR Test AVC (2026).mkv"
+[ -f "$hdr_avc_file" ] || spawn hdr_avc "$hdr_avc_file"
+# Made again when it's the 20 s clip of earlier versions of this script.
+hdr_secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$hdr" 2>/dev/null || true)
+[ -f "$hdr" ] && [ "${hdr_secs%.*}" -ge 30 ] 2>/dev/null || spawn hdr10 "$hdr"
+
 # --- Subtitle movies ------------------------------------------------------
 # srt <file> <seconds> <track name>: a cue every 5 s reading "<TRACK> <n>s",
 # so a screenshot shows which track is on screen and where.

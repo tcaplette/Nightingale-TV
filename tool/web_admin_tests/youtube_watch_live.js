@@ -65,7 +65,7 @@ async function playsOnSchedule(ctx,page,cid,tag){
   }
   // Videos arrive with the refresh.
   let list=null;
-  for(let i=0;i<60;i++){list=(await api(ctx,'GET',`profiles/${pid}/youtube/channels`)).j; if(list.channels.some(c=>c.now)) break; await page.waitForTimeout(5000)}
+  for(let i=0;i<60;i++){list=(await api(ctx,'GET',`profiles/${pid}/watch/channels`)).j; list.channels=list.channels.filter(c=>c.kind==='youtube'); if(list.channels.some(c=>c.now)) break; await page.waitForTimeout(5000)}
   const ch=list.channels.find(c=>c.now); if(!ch){fail('no channel has videos '+JSON.stringify(list)); return}
   await page.goto(B+`/profiles/${pid}/watch`); await page.waitForTimeout(4000);
   await page.evaluate(()=>{const p=document.querySelector('flt-semantics-placeholder'); p&&p.click()}); await page.waitForTimeout(1500);

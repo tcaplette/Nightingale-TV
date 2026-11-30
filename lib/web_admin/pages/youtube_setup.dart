@@ -12,6 +12,7 @@ import '../api_client.dart';
 import '../app.dart';
 import '../browser.dart';
 import '../widgets/common.dart';
+import '../../ui/widgets/server_text.dart';
 
 /// YouTube on a profile in the web admin (docker-youtube D2, D3): the
 /// user's own Google client, the code for google.com/device, the
@@ -339,6 +340,8 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
         _link(tr.ownClientGuide(YouTubeAddresses.clientGuideShort), YouTubeAddresses.clientGuide),
         const SizedBox(height: 8),
         TextField(
+          // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+          textDirection: TextDirection.ltr,
           key: const ValueKey('client-id'),
           controller: _id,
           autofocus: true,
@@ -347,6 +350,8 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
         ),
         const SizedBox(height: 12),
         TextField(
+          // physical: addresses, codes and passwords read left to right in every language (arabic-language D6)
+          textDirection: TextDirection.ltr,
           key: const ValueKey('client-secret'),
           controller: _secret,
           obscureText: true,
@@ -385,6 +390,8 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: SelectableText('${code['userCode'] ?? ''}',
               key: const ValueKey('youtube-code'),
+              // physical: a code reads left to right in every language (arabic-language D6)
+              textDirection: TextDirection.ltr,
               // Screen readers read the code too.
               semanticsLabel: '${code['userCode'] ?? ''}',
               style: text.displaySmall?.copyWith(letterSpacing: 4, fontWeight: FontWeight.w700)),
@@ -454,7 +461,7 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
                     ? null
                     : (v) => setState(() => v == true ? _checked.add(s['id'] as String) : _checked.remove(s['id'])),
                 secondary: _Avatar(profileId: widget.profileId, url: s['avatar'] as String?, title: '${s['title']}'),
-                title: Text('${s['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                title: ServerText('${s['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: s['subscribed'] == false ? Text(tr.notSubscribed) : null,
               );
             },

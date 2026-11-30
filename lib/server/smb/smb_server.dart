@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../../app_exit.dart';
 import '../../commercials/commercial_pool.dart';
 import '../../convert/conversion.dart';
 import '../../convert/convert_speeds.dart';
@@ -85,7 +86,7 @@ abstract interface class SmbProfileContext {
   /// This profile's own file name on shares.
   String get historyFileId;
 
-  /// Background reads hold off meanwhile (tuning, asleep).
+  /// Background reads hold off meanwhile (tuning, asleep, memory short).
   ValueListenable<bool> get hold;
 
   /// How fast this device converts.
@@ -124,6 +125,7 @@ class SmbServer implements MediaServer {
         _profile.changed();
       };
     _ready = _load();
+    exitHooks.add(_saveBeforeExit);
   }
 
   ServerSession _session;
@@ -282,14 +284,17 @@ class SmbServer implements MediaServer {
   Map<String, String> get authHeaders => const {};
 
   /// [e] as the rest of the app knows failures.
-  ServerException _failure(SmbException e) => switch (e.kind) {
-        SmbErrorKind.unreachable => ServerException(tr.couldNotReach(session.serverName)),
-        SmbErrorKind.wrongSignIn => ServerException(tr.wrongUsernameOr, statusCode: 401),
-        SmbErrorKind.guestsRefused => ServerException(tr.smbGuestsRefused, statusCode: 401),
-        SmbErrorKind.noAccess => ServerException(tr.smbNoAccess, statusCode: 403),
-        SmbErrorKind.gone => ServerException(tr.smbShareGone(session.serverName), statusCode: 404),
-        SmbErrorKind.other => ServerException(tr.couldNotReach(session.serverName), statusCode: 500),
-      };
+  ServerException _failure(SmbException e) {
+    final detail = e.reportDetail;
+    return switch (e.kind) {
+      SmbErrorKind.unreachable => ServerException(tr.couldNotReach(session.serverName), detail: detail),
+      SmbErrorKind.wrongSignIn => ServerException(tr.wrongUsernameOr, statusCode: 401, detail: detail),
+      SmbErrorKind.guestsRefused => ServerException(tr.smbGuestsRefused, statusCode: 401, detail: detail),
+      SmbErrorKind.noAccess => ServerException(tr.smbNoAccess, statusCode: 403, detail: detail),
+      SmbErrorKind.gone => ServerException(tr.smbShareGone(session.serverName), statusCode: 404, detail: detail),
+      SmbErrorKind.other => ServerException(tr.couldNotReach(session.serverName), statusCode: 500, detail: detail),
+    };
+  }
 
   Future<T> _use<T>(Future<T> Function(SmbShare share) task) async {
     try {
@@ -428,10 +433,7 @@ class SmbServer implements MediaServer {
 
   SmbProber _proberOn() => _prober ??= SmbProber(
         probe: _probeOne,
-        onProbed: (id, p) {
-          _probes[id] = p;
-          _saveProbesSoon();
-        },
+        onProbed: _probed,
         onBatch: ({required bool last}) async {
           if (_closed) return;
           await _flushProbes();
@@ -475,14 +477,37 @@ class SmbServer implements MediaServer {
     await _flushProbes();
   }
 
-  Timer? _probeSave;
-  void _saveProbesSoon() => _closed ? null : _probeSave ??= Timer(const Duration(seconds: 10), () => unawaited(_flushProbes()));
+  /// The file info is saved after each batch and on closing, and a change
+  /// outside a batch at most 2 minutes later (smb-probe-cache-memory D4).
+  /// It's encoded from each probe in turn, never as one map of them all (D3).
+  late final _probeSaves = SaveLater(() => _profile.storage.writeJson(_probeFile, _probes));
 
-  Future<void> _flushProbes() async {
-    _probeSave?.cancel();
-    _probeSave = null;
-    await _profile.storage.writeJson(_probeFile, {for (final e in _probes.entries) e.key: e.value.toJson()});
+  void _saveProbesSoon() {
+    if (!_closed) _probeSaves.changed();
   }
+
+  Future<void> _flushProbes() => _probeSaves.now();
+
+  /// Quitting the app doesn't close its shares (a PC's process just ends):
+  /// what was read since the last save is saved first.
+  Future<void> _saveBeforeExit() => _probeSaves.pending ? _flushProbes() : Future.value();
+
+  void _probed(String id, SmbProbe p) {
+    _probes[id] = p;
+    _saveProbesSoon();
+  }
+
+  /// Tests: a file read in the background, as the prober reports it.
+  @visibleForTesting
+  void debugProbed(String id, SmbProbe p) => _probed(id, p);
+
+  /// Tests: the file info as loaded and read.
+  @visibleForTesting
+  Map<String, SmbProbe> get debugProbes => _probes;
+
+  /// Tests: a change is waiting for the 2-minute save.
+  @visibleForTesting
+  bool get debugProbeSavePending => _probeSaves.pending;
 
   SmbProbe? _probeOf(SmbItem item) {
     final p = _probes[item.id];
@@ -940,6 +965,22 @@ class SmbServer implements MediaServer {
     return history.resumeOf(_historyKey(item));
   }
 
+  /// The share's history (smb-history), every device of the history name.
+  @override
+  Future<Map<String, EpisodeProgress>> showProgress(String seriesId) async {
+    await _ready;
+    await _syncHistory().timeout(const Duration(seconds: 1), onTimeout: () {});
+    return {
+      for (final i in _scan.items)
+        if (i.showId == seriesId)
+          i.id: (
+            played: history.playsOf(_historyKey(i)) > 0,
+            resume: history.resumeOf(_historyKey(i)),
+            last: history.lastOf(_historyKey(i)),
+          ),
+    };
+  }
+
   @override
   Future<void> reportPlaybackStart(PlaybackReport report) async {}
 
@@ -981,6 +1022,7 @@ class SmbServer implements MediaServer {
   void close() {
     if (_closed) return;
     _closed = true;
+    exitHooks.remove(_saveBeforeExit);
     _prober?.close();
     _profile.closing(Future.wait([
       _flushProbes(),

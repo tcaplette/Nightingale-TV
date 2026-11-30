@@ -172,7 +172,7 @@ class _ShareChannelsScreenState extends State<ShareChannelsScreen> {
     final channels = _app.allChannels;
     final problems = {for (final c in channels) c.id: _problem(c)};
     return ListView.builder(
-      padding: layout.pagePadding(const EdgeInsets.fromLTRB(120, 40, 120, 48)),
+      padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 40, 120, 48)),
       itemCount: channels.length + 1,
       itemBuilder: (context, i) {
         if (i == 0) {
@@ -213,7 +213,7 @@ class _ShareChannelsScreenState extends State<ShareChannelsScreen> {
   Widget _recipients(ScreenLayout layout) {
     final friends = _friends ?? const <ShareProfile>[];
     return ListView(
-      padding: layout.pagePadding(const EdgeInsets.fromLTRB(120, 40, 120, 48)),
+      padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 40, 120, 48)),
       children: [
         _Heading(tr.sharingShareWith),
         ..._status(),
@@ -245,12 +245,12 @@ class _ShareChannelsScreenState extends State<ShareChannelsScreen> {
     final invite = _invite;
     final canSend = PlatformInfo.isAndroid && !PlatformInfo.isTelevision;
     return ListView(
-      padding: layout.pagePadding(const EdgeInsets.fromLTRB(120, 40, 120, 48)),
+      padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 40, 120, 48)),
       children: [
         _Heading(tr.sharingGetLink),
         if (invite != null) _InviteCard(invite: invite, host: _service.host, help: tr.sharingLinkHelp),
         const SizedBox(height: 24),
-        Text(joinNames([for (final c in _channels) c.displayName]), style: g.body(26, color: g.textDim)),
+        ServerText(joinNames([for (final c in _channels) c.displayName]), style: g.body(26, color: g.textDim)),
         const SizedBox(height: 24),
         ButtonRow(children: [
           TvButton(label: tr.done, icon: Icons.check, focusNode: _first, onPressed: () => Navigator.of(context).pop()),
@@ -305,7 +305,7 @@ class _CheckRow extends StatelessWidget {
             const SizedBox(width: 20),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title,
+                ServerText(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: g.display(30, weight: FontWeight.w700, color: focused ? g.onFocus : (enabled ? g.text : g.textDim))),

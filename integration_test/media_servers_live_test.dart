@@ -141,6 +141,9 @@ class Recording implements MediaServer {
   Future<Duration> resumePoint(String itemId) => inner.resumePoint(itemId);
 
   @override
+  Future<Map<String, EpisodeProgress>> showProgress(String seriesId) => inner.showProgress(seriesId);
+
+  @override
   Uri imageUri(String itemId, ImageKind kind, {int? maxHeight, String? tag}) =>
       inner.imageUri(itemId, kind, maxHeight: maxHeight, tag: tag);
   @override

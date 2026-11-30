@@ -20,13 +20,39 @@ enum SmbErrorKind {
   other,
 }
 
+/// The SMB version a host answered with.
+enum SmbProtocol { smb1, smb2 }
+
 class SmbException implements Exception {
-  const SmbException(this.kind, this.message);
+  const SmbException(this.kind, this.message, {this.protocol, this.status, this.guest});
 
   final SmbErrorKind kind;
 
   /// For the log; never shown, and never holding a password.
   final String message;
+
+  /// Which SMB version answered; null when no host answered.
+  final SmbProtocol? protocol;
+
+  /// The NT status the host answered with, when it answered one.
+  final int? status;
+
+  /// Whether the try was a guest's (true) or a user's (false); null when
+  /// not known, as for a request on a share already open.
+  final bool? guest;
+
+  /// The facts a report may carry about it: the protocol, the status as
+  /// `0x` and 8 lower-case hex digits, and whose try it was. Never the
+  /// message, which can hold names.
+  Map<String, String> get reportDetail => {
+        if (protocol != null) 'smb': protocol!.name,
+        if (status != null) 'status': '0x${status!.toRadixString(16).padLeft(8, '0')}',
+        if (guest != null) 'who': guest! ? 'guest' : 'user',
+      };
+
+  /// The same failure, told whose try it was.
+  SmbException asTryOf(SmbCredentials credentials) =>
+      SmbException(kind, message, protocol: protocol, status: status, guest: credentials.isGuest);
 
   @override
   String toString() => 'SmbException(${kind.name}): $message';

@@ -2,20 +2,27 @@ import '../data/app_storage.dart';
 
 /// One profile's share sign-in on this device.
 class ShareSignIn {
-  const ShareSignIn({required this.session, required this.userId, required this.email});
+  const ShareSignIn({required this.session, required this.userId, required this.email, this.hadProfile = false});
 
   /// The Supabase session as its JSON text (access and refresh tokens).
   final String session;
   final String userId;
   final String email;
 
-  Map<String, Object?> toJson() => {'session': session, 'userId': userId, 'email': email};
+  /// The account has had a share profile on this sign-in: if it's gone, the
+  /// share account was deleted (household-sync D16), not still being set up.
+  final bool hadProfile;
+
+  ShareSignIn withProfile() => ShareSignIn(session: session, userId: userId, email: email, hadProfile: true);
+
+  Map<String, Object?> toJson() =>
+      {'session': session, 'userId': userId, 'email': email, if (hadProfile) 'hadProfile': true};
 
   static ShareSignIn? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final session = json['session'], userId = json['userId'], email = json['email'];
     if (session is! String || userId is! String || email is! String) return null;
-    return ShareSignIn(session: session, userId: userId, email: email);
+    return ShareSignIn(session: session, userId: userId, email: email, hadProfile: json['hadProfile'] == true);
   }
 }
 

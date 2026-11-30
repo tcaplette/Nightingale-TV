@@ -17,6 +17,7 @@ class SmbStep {
     this.shares = const [],
     this.share,
     this.smb1 = false,
+    this.listedAsGuest = false,
     this.user = '',
     this.folder = '',
     this.folders = const [],
@@ -38,6 +39,9 @@ class SmbStep {
 
   /// The host speaks only SMB1 (old and not encrypted).
   final bool smb1;
+
+  /// [shares] were read as a guest, so a sign-in may show more.
+  final bool listedAsGuest;
 
   /// The user name to suggest.
   final String user;
@@ -61,6 +65,7 @@ class SmbStep {
     List<SmbShareInfo>? shares,
     String? Function()? share,
     bool? smb1,
+    bool? listedAsGuest,
     String? user,
     String? folder,
     List<String>? folders,
@@ -76,6 +81,7 @@ class SmbStep {
         shares: shares ?? this.shares,
         share: share == null ? this.share : share(),
         smb1: smb1 ?? this.smb1,
+        listedAsGuest: listedAsGuest ?? this.listedAsGuest,
         user: user ?? this.user,
         folder: folder ?? this.folder,
         folders: folders ?? this.folders,

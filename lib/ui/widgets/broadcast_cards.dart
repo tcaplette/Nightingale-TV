@@ -5,6 +5,7 @@ import '../../theme/tv_theme.dart';
 import '../format.dart';
 import 'overlay_style.dart';
 import '../../l10n/tr.dart';
+import 'server_text.dart';
 
 /// The full-screen cards a channel shows instead of a picture: on the TV,
 /// and drawn into Live TV export streams.
@@ -60,7 +61,9 @@ class StatusCard extends StatelessWidget {
 }
 
 /// What an exported stream shows while it tunes: black, with the channel
-/// number in the corner where the TV shows it, and the channel's name.
+/// number in the corner where the TV shows it, and the channel's name. A
+/// stream with no number of its own (on demand in a browser) shows only the
+/// name.
 class TuningCard extends StatelessWidget {
   const TuningCard({super.key, required this.channel});
 
@@ -73,14 +76,14 @@ class TuningCard extends StatelessWidget {
       color: Colors.black,
       child: Stack(
         children: [
-          Positioned(
+          PositionedDirectional(
             top: 60,
-            right: 90,
+            end: 90,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                ChannelNumberOsd(text: '${channel.number}'),
-                Text(channel.displayName.toUpperCase(),
+                if (channel.number > 0) ChannelNumberOsd(text: '${channel.number}'),
+                ServerText(channel.displayName.toUpperCase(),
                     style: g.display(40, weight: FontWeight.w700, color: g.accent).copyWith(
                       shadows: const [Shadow(color: Colors.black, blurRadius: 12, offset: Offset(3, 3))],
                     )),
@@ -122,7 +125,7 @@ class OfflineCard extends StatelessWidget {
           children: [
             if (logo != null) SizedBox(width: 520, height: 300, child: Center(child: logo)),
             const SizedBox(height: 32),
-            Text(channel.displayName, textAlign: TextAlign.center, style: g.display(72, weight: FontWeight.w800)),
+            ServerText(channel.displayName, textAlign: TextAlign.center, style: g.display(72, weight: FontWeight.w800)),
             if (backAt != null) ...[
               const SizedBox(height: 16),
               Text(tr.backAt(formatTime(backAt!)), style: g.body(32, color: g.textDim)),

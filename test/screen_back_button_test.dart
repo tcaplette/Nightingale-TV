@@ -405,10 +405,12 @@ void main() {
     late PortraitHarness h;
     var closes = 0;
 
+    // The header's Back is its arrow alone (on-demand D3).
     List<String> lit(WidgetTester tester) => [
           for (final b in tester.widgetList<TvPointerButton>(find.byType(TvPointerButton)))
-            if (b.highlighted) b.label,
+            if (b.highlighted) b.label.isEmpty && b.icon == Icons.arrow_back ? 'Back' : b.label,
         ];
+    final backButton = find.widgetWithIcon(TvPointerButton, Icons.arrow_back);
 
     Future<void> start(WidgetTester tester, {bool sleep = true}) async {
       runAs(TargetPlatform.android, television: true);
@@ -428,9 +430,19 @@ void main() {
 
     testWidgets('it comes after Menu and Sleep', (tester) async {
       await start(tester);
-      final x = tester.getTopLeft(find.text('Back')).dx;
+      final x = tester.getTopLeft(backButton).dx;
+      expect(find.ancestor(of: backButton, matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Back')),
+          findsOneWidget, reason: 'read out as Back');
       expect(x, greaterThan(tester.getTopLeft(find.text('Sleep')).dx));
-      expect(tester.getRect(find.text('NIGHTINGALE TV GUIDE')).right, lessThan(tester.getRect(find.text('Menu')).left));
+      // The title, if it fits beside the buttons (this test's font is wider
+      // than the app's), is before Menu; if not, the mark stands alone and
+      // screen readers still have it (guide_header_test has the real fonts).
+      final title = find.text('NIGHTINGALE TV GUIDE');
+      if (title.evaluate().isNotEmpty) {
+        expect(tester.getRect(title).right, lessThan(tester.getRect(find.text('Menu')).left));
+      } else {
+        expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'NIGHTINGALE TV GUIDE'), findsOneWidget);
+      }
       await h.end(tester);
     });
 
@@ -464,10 +476,10 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(900, 900));
       addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(find.text('Back')));
+      await mouse.moveTo(tester.getCenter(backButton));
       await tester.pump();
       expect(lit(tester), ['Back']);
-      await tester.tap(find.text('Back'), kind: PointerDeviceKind.mouse);
+      await tester.tap(backButton, kind: PointerDeviceKind.mouse);
       expect(closes, 1);
       await h.end(tester);
     });

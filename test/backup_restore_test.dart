@@ -29,6 +29,9 @@ import 'package:nightingale_tv/remote/firewall_check.dart';
 import 'package:nightingale_tv/remote/remote_control.dart';
 import 'package:nightingale_tv/reporting/report_switch.dart';
 
+import 'package:nightingale_tv/household_sync/backend.dart';
+import 'package:nightingale_tv/household_sync/household_sync.dart';
+import 'household_sync/fake_household_backend.dart';
 import 'backup_fixtures.dart';
 import 'fixtures.dart';
 import 'package:nightingale_tv/server/media_server.dart';
@@ -401,6 +404,55 @@ void main() {
       await BackupRestorer(h).restore(bytes);
       expect(ReportSwitch.instance.on, isTrue, reason: 'a restore leaves this device as it is');
       ReportSwitch.instance.reset();
+    });
+
+    test('a restore keeps this device\'s Household sync sign-in, backend, device id and waiting changes', () async {
+      await writeHousehold(dir, momAndKids(), fakeLibrary(), logos: 0);
+      final h = await open(dir);
+      await h.select(mom);
+      final backup = (await h.backups!.build(BackupReason.manual)).bytes;
+      final hs = Directory('${dir.path}/household_sync')..createSync();
+      final files = {
+        'session.json': '{"session":"{}","userId":"u","email":"sam@example.org","householdId":"h"}',
+        'backend.json': '{"url":"https://own-backend.example","key":"pk"}',
+        'device.json': '{"id":"0f0f0f0f-0000-4000-8000-0000000000aa"}',
+        'outbox.json': '{"changes":[]}',
+      };
+      for (final e in files.entries) {
+        File('${hs.path}/${e.key}').writeAsStringSync(e.value);
+      }
+      await BackupRestorer(h).restore(backup);
+      for (final e in files.entries) {
+        expect(File('${hs.path}/${e.key}').readAsStringSync(), e.value, reason: e.key);
+      }
+    });
+
+    test('a restore on a synced device sends the restored setup to the household', () async {
+      await writeHousehold(dir, momAndKids(), fakeLibrary(), logos: 0);
+      final h = await open(dir);
+      final backend = FakeHousehold();
+      HouseholdBackend.debugBuildBackend = () => const BackendConfig(url: 'https://fake.example', key: 'k', own: false);
+      addTearDown(() {
+        HouseholdBackend.debugBuildBackend = null;
+        AppStorage.onWritten = null;
+      });
+      final sync = h.householdSync = HouseholdSync(household: h, apiFor: (b, store) => FakeHouseholdApi(backend)..store = store);
+      await sync.load();
+      await sync.signedInForTest('sam@example.org');
+      addTearDown(() => sync.engine?.close());
+      // A backup from when channel 1 had another name.
+      final storage = await h.storageFor(h.profiles.first);
+      final channels = (await storage.readRaw('channels.json') as List).cast<Map<String, Object?>>();
+      final id = channels.first['id'] as String;
+      final named = [for (final c in channels) c['id'] == id ? {...c, 'name': 'From the backup'} : c];
+      await storage.writeJson('channels.json', named);
+      await storage.flush();
+      final backup = (await h.backups!.build(BackupReason.manual)).bytes;
+      await storage.writeJson('channels.json', channels);
+      await sync.syncNow();
+      await BackupRestorer(h).restore(backup);
+      expect(sync.stage, HouseholdSyncStage.signedIn, reason: 'still signed in');
+      expect((backend.live['channel|${h.profiles.first.id}/$id']! as Map)['name'], 'From the backup');
     });
 
     test('the Guide range comes back', () async {
@@ -1016,6 +1068,19 @@ void main() {
       // From now on a restore keeps what's here first.
       expect(await h.hasNothingToKeep(), isFalse);
       expect((await BackupRestorer(h).plan(BackupArchive.check(bytes))).backsUpFirst, isTrue);
+    });
+
+    test('a new install left on the sign-in screen is still one when it starts again', () async {
+      final folder = await Directory('${dir.path}/left-new').create();
+      final first = await open(folder);
+      expect(first.firstRun, isTrue);
+      first.leave();
+      // Started again: the untouched first profile is still all there is, so
+      // Restore from a backup and Sign in to Household sync stay offered.
+      final again = await open(folder);
+      expect(again.profiles, hasLength(1));
+      expect(again.firstRun, isTrue);
+      expect(await again.hasNothingToKeep(), isTrue);
     });
 
     test('a new install that hasn\'t signed in makes no backups', () async {

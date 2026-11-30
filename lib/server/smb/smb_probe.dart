@@ -276,8 +276,30 @@ class SmbProbe {
   }
 }
 
+/// Saves a share's file info a while after a change that no batch saves
+/// (smb-probe-cache-memory D4): a file read on play, a decode check. The
+/// timer starts on the first unsaved change; saving now cancels it.
+class SaveLater {
+  SaveLater(this._save, {this.delay = const Duration(minutes: 2)});
+
+  final Future<void> Function() _save;
+  final Duration delay;
+  Timer? _timer;
+
+  /// There are changes waiting for the timer.
+  bool get pending => _timer != null;
+
+  void changed() => _timer ??= Timer(delay, () => unawaited(now()));
+
+  Future<void> now() {
+    _timer?.cancel();
+    _timer = null;
+    return _save();
+  }
+}
+
 /// Reads files in the background, [atOnce] at a time, in the order given,
-/// holding off while [hold] says so (tuning, asleep).
+/// holding off while [hold] says so (tuning, asleep, memory short).
 class SmbProber {
   SmbProber({required this.probe, required this.onProbed, required this.onBatch, this.hold, this.batchFiles = 500, this.batchTime = const Duration(seconds: 30)});
 

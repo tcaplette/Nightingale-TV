@@ -32,7 +32,7 @@ class ChannelLogo extends StatelessWidget {
   final AppState? app;
 
   /// Where a logo narrower than the box sits in it.
-  final Alignment alignment;
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {

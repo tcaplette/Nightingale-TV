@@ -1,5 +1,7 @@
 import 'dart:js_interop';
 
+import '../l10n/tr.dart' show isRtl;
+
 @JS('window.location.assign')
 external void _assign(String url);
 
@@ -106,8 +108,12 @@ void writeStored(String key, String? value) {
   }
 }
 
-/// Declares the page's language (`<html lang>`).
-void setPageLanguage(String language) => _setRootAttribute('lang', language);
+/// Declares the page's language and direction (`<html lang dir>`), so the
+/// browser's own pieces (scroll bars, selection) follow it (arabic-language D2).
+void setPageLanguage(String language) {
+  _setRootAttribute('lang', language);
+  _setRootAttribute('dir', isRtl(language) ? 'rtl' : 'ltr');
+}
 
 /// Opens [url] in a new tab, with no way back to this page.
 void openLink(String url) => _open(url, '_blank', 'noopener,noreferrer');

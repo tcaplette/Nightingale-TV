@@ -83,6 +83,19 @@ class SmbProfile implements SmbProfileContext {
     }
   }
 
+  /// Household sync wrote the file (household-sync D8): read the shares'
+  /// settings again. This device's own history file id stays.
+  Future<void> reload() async {
+    final json = await storage.readJson(file);
+    _configs.clear();
+    if (json is Map<String, Object?>) {
+      for (final e in (json['shares'] as Map? ?? const {}).cast<String, Object?>().entries) {
+        _configs[e.key] = SmbShareConfig.fromJson(e.value);
+      }
+    }
+    _loaded = true;
+  }
+
   /// Whether the profile has any share settings saved (a profile without
   /// shares writes no file).
   bool get hasShares => _configs.isNotEmpty;

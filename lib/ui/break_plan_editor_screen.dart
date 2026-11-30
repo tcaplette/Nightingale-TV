@@ -218,7 +218,7 @@ class _BreakPlanEditorScreenState extends State<BreakPlanEditorScreen> {
       // them all.
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(100, 24, 100, 40)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 24, 100, 40)),
           children: [
             _Examples(roles: _roles),
             _section(g, tr.preRoll2, tr.beforeEachProgram),
@@ -390,7 +390,7 @@ class _PoolChooserScreen extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
         child: ListView(
-          padding: ScreenLayout.of(context).pagePadding(const EdgeInsets.fromLTRB(120, 32, 120, 32)),
+          padding: ScreenLayout.of(context).pagePadding(const EdgeInsetsDirectional.fromSTEB(120, 32, 120, 32)),
           children: [
             for (final (id, name, clips) in options)
               Padding(

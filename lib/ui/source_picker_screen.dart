@@ -267,7 +267,7 @@ class _SourcePickerScreenState extends State<SourcePickerScreen> {
         ),
       Align(
         key: const ValueKey('add'),
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: TvButton(label: tr.add2, icon: Icons.create_new_folder, focusNode: _addNode, onPressed: _addRoots),
       ),
       ]),
@@ -365,7 +365,7 @@ class _SourcePickerScreenState extends State<SourcePickerScreen> {
           Expanded(
             child: FocusTraversalGroup(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(100, 32, 24, 32),
+                padding: const EdgeInsetsDirectional.fromSTEB(100, 32, 24, 32),
                 children: shows,
               ),
             ),
@@ -374,7 +374,7 @@ class _SourcePickerScreenState extends State<SourcePickerScreen> {
             width: 720,
             child: FocusTraversalGroup(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 32, 100, 32),
+                padding: const EdgeInsetsDirectional.fromSTEB(24, 32, 100, 32),
                 children: [
                   ...summary,
                   const SizedBox(height: 32),

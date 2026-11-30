@@ -121,7 +121,7 @@ void main() {
   TransportFocus? barLit(WidgetTester tester) => tester.widget<TransportBar>(bar).focused;
   List<String> rowLit(WidgetTester tester) => [
         for (final b in tester.widgetList<TvPointerButton>(find.byType(TvPointerButton)))
-          if (b.highlighted) b.label,
+          if (b.highlighted) b.label.isEmpty && b.icon == Icons.arrow_back ? 'Back' : b.label,
       ];
 
   bool quickPickerOpen() => find.descendant(of: dialog, matching: find.text('4 Mbps · 720p')).evaluate().isNotEmpty;

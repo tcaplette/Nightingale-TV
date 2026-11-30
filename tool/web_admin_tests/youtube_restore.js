@@ -44,8 +44,8 @@ const labels=page=>page.evaluate(()=>[...document.querySelectorAll('flt-semantic
   const servers=(await api(ctx,'GET',`profiles/${mom.id}/servers`)).j;
   const yt=(servers?.servers||[]).find(s=>s.kind==='youtube');
   if(!yt) fail('no YouTube server '+JSON.stringify(servers)); else if(yt.state!=='needsSignIn') fail('YouTube is '+yt.state); else ok('YouTube: Needs sign-in');
-  const chans=(await api(ctx,'GET',`profiles/${mom.id}/youtube/channels`)).j;
-  const nums=(chans?.channels||[]).map(c=>c.number).sort();
+  const chans=(await api(ctx,'GET',`profiles/${mom.id}/watch/channels`)).j;
+  const nums=(chans?.channels||[]).filter(c=>c.kind==='youtube').map(c=>c.number).sort();
   if(JSON.stringify(nums)!=='[701,702,703]') fail('channels '+JSON.stringify(nums)); else ok('all 3 YouTube channels kept: 701, 702, 703');
   if(!(chans?.notes||[]).some(n=>n.kind==='signIn')) fail('Watch has no sign-in note'); else ok('Watch says to sign in again');
   await page.goto(B+`/profiles/${mom.id}/servers`); await page.waitForTimeout(4000);

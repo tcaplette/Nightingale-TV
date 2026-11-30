@@ -14,6 +14,7 @@ import 'encoder_probe.dart';
 import 'export_settings.dart';
 import 'export_streams.dart';
 import 'hdhomerun.dart';
+import 'hls_packager.dart';
 import 'lineup_server.dart';
 import 'ssdp_responder.dart';
 import '../l10n/tr.dart';
@@ -36,6 +37,7 @@ class ExportService extends ChangeNotifier {
       BroadcastArt? art,
       EncoderProbe? probe,
       ExportStreams? streams,
+      Directory? hlsDir,
       Future<bool> Function(String? lanHost)? bridgeNetwork})
       : _newSsdp = ssdp ?? SsdpResponder.new,
         _bridgeNetwork = bridgeNetwork ?? onBridgeNetwork,
@@ -50,6 +52,7 @@ class ExportService extends ChangeNotifier {
     this.streams
       ..onChange = notifyListeners
       ..onEvent = (e) => PlaybackDiagnostics.active?.event('Live TV export: $e');
+    hls = HlsStreams(open: this.streams.feed, root: hlsDir ?? Directory('${this.art.cacheDir.parent.path}/hls'));
   }
 
   static const _settingsFile = 'export.json';
@@ -63,6 +66,10 @@ class ExportService extends ChangeNotifier {
 
   /// The channels being streamed.
   late final ExportStreams streams;
+
+  /// The same streams as HLS for the web player (docker-web-player); tests
+  /// put in one with a fake remux.
+  late HlsStreams hls;
 
   /// The encoder in use (after the probe), for the screen.
   VideoEncoder? encoderInUse;
@@ -136,6 +143,8 @@ class ExportService extends ChangeNotifier {
   String? lanHost;
 
   Future<void> load() async {
+    // Browser segments an earlier run left.
+    await hls.clear();
     _settings = ExportSettings.fromJson(await household.root.readJson(_settingsFile));
     household.addListener(_onHousehold);
     final lan = Platform.environment['NTV_LAN_HOST']?.trim();
@@ -176,6 +185,7 @@ class ExportService extends ChangeNotifier {
   Future<void> stop() async {
     final servers = [..._servers.values];
     _servers.clear();
+    await hls.stopAll();
     await streams.stopAll();
     await _stopDiscovery();
     await Future.wait([for (final s in servers) s.stop()]);

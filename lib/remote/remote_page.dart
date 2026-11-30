@@ -59,16 +59,20 @@ const _template = r'''<!doctype html>
     position: relative; width: min(300px, 82vw); aspect-ratio: 1; margin: 6px auto 18px;
     border-radius: 50%; background: var(--panel); border: 2px solid var(--line);
   }
+  /* The D-pad's arrows are the remote's physical keys: never mirrored
+     (arabic-language D3). */
+  .pad { direction: ltr; }
   .pad button { position: absolute; border-radius: 12px; width: 31%; height: 31%; font-size: 26px; padding: 0; }
   .pad .up { top: 3%; left: 34.5%; } .pad .down { bottom: 3%; left: 34.5%; }
   .pad .left { left: 3%; top: 34.5%; } .pad .right { right: 3%; top: 34.5%; }
   .pad .ok { left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; background: var(--cell-hi); font-size: 22px; }
   .rocker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
   .rocker button { font-size: 18px; padding: 16px 8px; }
-  .digits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  /* 1 2 3 left to right, as a phone's dial pad keeps them in every language. */
+  .digits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; direction: ltr; }
   .digits button { font-size: 22px; padding: 14px 0; }
   .list { display: grid; gap: 8px; }
-  .list button { display: grid; grid-template-columns: 54px 1fr; text-align: left; align-items: center; padding: 12px 14px; }
+  .list button { display: grid; grid-template-columns: 54px 1fr; text-align: start; align-items: center; padding: 12px 14px; }
   .list .n { color: var(--accent); font-size: 22px; font-weight: 900; }
   .list .nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .list .on { grid-column: 2; color: var(--dim); font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -99,7 +103,7 @@ const _template = r'''<!doctype html>
     <h1>@@pairTitle@@</h1>
     <p>@@pairHelp@@</p>
     <form id="pairform">
-      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="@@pairingCode@@">
+      <input id="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" aria-label="@@pairingCode@@">
       <button type="submit">@@pair@@</button>
     </form>
     <p class="msg" id="pairmsg" role="alert"></p>
@@ -109,7 +113,7 @@ const _template = r'''<!doctype html>
   <section class="now" aria-live="polite">
     <div class="num" id="num">''' + nightingaleMarkSvg + r'''</div>
     <div class="chname" id="chname">Nightingale TV</div>
-    <div class="title" id="title">@@connecting@@</div>
+    <div class="title" id="title" dir="auto">@@connecting@@</div>
     <div class="sub" id="sub"></div>
     <div class="bar"><i id="bar"></i></div>
   </section>
@@ -285,9 +289,15 @@ const _template = r'''<!doctype html>
     $('status').className = ok ? '' : 'offline';
   }
 
+  // Arabic: the 12-hour clock with Western digits, as the TV shows it
+  // (arabic-language D5).
   function fmt(t) {
-    return new Date(t).toLocaleTimeString(LANG, { hour: 'numeric', minute: '2-digit', hour12: LANG === 'en' });
+    return new Date(t).toLocaleTimeString(LANG === 'ar' ? 'ar-u-nu-latn' : LANG,
+        { hour: 'numeric', minute: '2-digit', hour12: LANG === 'en' || LANG === 'ar' });
   }
+
+  // Server text keeps its own direction inside the page's (arabic-language D6).
+  const iso = (text) => '\u2068' + text + '\u2069';
 
   function render(s) {
     // The TV changed language: the page follows, still paired.
@@ -321,16 +331,16 @@ const _template = r'''<!doctype html>
     }
     const p = s.program, c = s.channel;
     $('num').textContent = c ? c.number : '–';
-    $('chname').textContent = c ? c.name + (p && p.block ? ' · ' + p.block : '') : '';
+    $('chname').textContent = c ? iso(c.name) + (p && p.block ? ' · ' + iso(p.block) : '') : '';
     $('title').textContent = p ? p.title : T.tuning;
-    $('sub').textContent = p ? (p.commercial ? T.commercialBreak + ' · ' : '') + p.subtitle + ' · ' + fmt(p.start) + ' – ' + fmt(p.end) : '';
+    $('sub').textContent = p ? (p.commercial ? T.commercialBreak + ' · ' : '') + iso(p.subtitle) + ' · ' + fmt(p.start) + ' – ' + fmt(p.end) : '';
     if (p) {
       const start = new Date(p.start), end = new Date(p.end), now = new Date(s.now);
       $('bar').style.width = Math.max(0, Math.min(100, 100 * (now - start) / (end - start))) + '%';
     }
     $('who').innerHTML = '';
     const who = document.createElement('span');
-    const b = document.createElement('b'); b.textContent = s.kid ? T.kidName.replace('{name}', s.profile) : s.profile;
+    const b = document.createElement('b'); b.dir = 'auto'; b.textContent = s.kid ? T.kidName.replace('{name}', s.profile) : s.profile;
     const [before, after] = T.watching.split('{name}');
     who.append(before, b, after);
     $('who').append(who);
@@ -340,8 +350,8 @@ const _template = r'''<!doctype html>
       const btn = document.createElement('button');
       if (c && ch.number === c.number) btn.className = 'cur';
       const n = document.createElement('span'); n.className = 'n'; n.textContent = ch.number;
-      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = ch.name;
-      const on = document.createElement('span'); on.className = 'on'; on.textContent = ch.now || '';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.dir = 'auto'; nm.textContent = ch.name;
+      const on = document.createElement('span'); on.className = 'on'; on.dir = 'auto'; on.textContent = ch.now || '';
       btn.append(n, nm, on);
       btn.addEventListener('click', () => {
         if (navigator.vibrate) navigator.vibrate(12);
