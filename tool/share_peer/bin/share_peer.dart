@@ -66,17 +66,22 @@
 //   party-check <A> <B> <stranger>            check the watch-together data rules (task 2.4; A and
 //                                             B friends; makes and deletes temporary accounts)
 //
-// Household sync (household-sync tasks 3.1–3.3; bin/household.dart). Each command signs in
-// and registers its device first (--device <name>, default share_peer; the same name is the
-// same device), which makes the account's household on its first sign-in:
-//   hs-sign-in <email>                        sign in; prints the household and its head
-//   hs-push <email> <kind> <key> <json|null>  one change, stamped with the backend's clock
-//   hs-push <email> --file <changes.json>     a list of {kind, key, data}, in batches of 500
-//   hs-pull <email> [since]                   every row after <since> (0: every live row)
-//   hs-devices <email>                        the household's devices
-//   hs-remove-device <email> <device id>      remove a device (it signs out on its next call)
-//   hs-dump <email> <dir>                     every row (rows.json) and stored file (files/)
-//   hs-delete <email>                         Delete household data, through delete-household
+// Account (account task 7.1; bin/account.dart). Each command signs in and registers
+// its device first (--device <name>, default share_peer; the same name is the same
+// device), which makes the account's household on its first sign-in. On Nightingale
+// TV's backend it signs in with an emailed code; on your own Supabase project, with
+// --url <project url> --key <publishable key> --password <password> (--create makes
+// the account first, as Create account does; no email is sent):
+//   account-sign <email>                        sign in; prints the household and its head
+//   account-push <email> <kind> <key> <json|null>  one change, stamped with the backend's clock
+//   account-push <email> --file <changes.json>  a list of {kind, key, data}, in batches of 500
+//   account-pull <email> [since]                every row after <since> (0: every live row)
+//   account-devices <email>                     the household's devices
+//   account-remove <email> <device id>          remove a device (it signs out on its next call)
+//   account-dump <email> <dir>                  every row (rows.json) and stored file (files/),
+//                                               then the profiles and devices
+//   account-upload <email> <file>               a file through account-upload
+//   account-delete <email>                      Delete account data, through account-delete-data
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -86,7 +91,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
 import 'package:supabase/supabase.dart';
 
-part 'household.dart';
+part 'account.dart';
 part 'party.dart';
 
 late final String _url;
@@ -196,8 +201,9 @@ Future<void> main(List<String> args) async {
   try {
     await _run(args.first, args.skip(1).toList());
     exit(0);
-  } on Object catch (e) {
+  } on Object catch (e, st) {
     stderr.writeln('share_peer: $e');
+    if (Platform.environment['SHARE_PEER_TRACE'] == '1') stderr.writeln(st);
     exit(1);
   }
 }
@@ -342,8 +348,8 @@ Future<void> _run(String cmd, List<String> a) async {
       _print(await c.from('shared_channels').delete().eq('id', a[1]).select('id, name'));
     case 'share-channels':
       await _shareChannels(a);
-    case final c when c.startsWith('hs-'):
-      await _household(c, a);
+    case final c when c.startsWith('account-'):
+      await _account(c, a);
     case 'channel-rls-check':
       await _channelRlsCheck(a[0], a[1], a[2]);
     default:

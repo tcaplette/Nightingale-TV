@@ -47,11 +47,11 @@ abstract final class BackupReason {
   static const beforeLineupCleanup = 'before-lineup-cleanup';
 
   /// Before a device with its own setup joins a household with Household
-  /// sync (household-sync D14). Undoing it also signs out of Household sync.
+  /// sync (2026-11-29-household-sync D14). Undoing it also signs out of Account.
   static const beforeJoining = 'before-joining';
 
   /// Before applying many changes from another synced device (more than 5
-  /// channels removed at once, household-sync D15); the subject is that
+  /// channels removed at once, 2026-11-29-household-sync D15); the subject is that
   /// device's name. Profile deletes and lineup resets from other devices
   /// use [beforeDelete] and [beforeReset].
   static const beforeRemoteChanges = 'before-remote-changes';

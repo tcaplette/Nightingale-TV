@@ -1,4 +1,4 @@
-import '../household_sync/household_sync.dart';
+import '../account/account.dart';
 import '../sharing/share_service.dart';
 import 'dart:async';
 import 'dart:io';
@@ -68,9 +68,9 @@ class Household extends ChangeNotifier {
   /// Sharing, in builds that have it (share-accounts); null otherwise.
   ShareService? sharing;
 
-  /// Household sync (household-sync), when the app runs it (not in most
+  /// Account (account), when the app runs it (not in most
   /// tests).
-  HouseholdSync? householdSync;
+  Account? account;
 
   /// Live TV export, when the app runs it (not in most tests).
   ExportService? export;
@@ -250,7 +250,7 @@ class Household extends ChangeNotifier {
       await _save();
     } else if (_profiles.length == 1 && !_profiles.single.hasPin && await hasNoSetup()) {
       // Left on the sign-in screen and started again: still a new install,
-      // so Restore from a backup and Sign in to Household sync stay offered.
+      // so Restore from a backup and Sign in to Account stay offered.
       firstRun = true;
     }
     _started = true;
@@ -559,9 +559,9 @@ class Household extends ChangeNotifier {
     if (await storage.root.exists()) await storage.root.delete(recursive: true);
   }
 
-  // ---- Household sync (household-sync design D8) ------------------------------
+  // ---- Account (2026-11-29-household-sync design D8) ------------------------------
 
-  /// Household sync wrote `profiles.json`: the household's profiles change
+  /// Account wrote `profiles.json`: the household's profiles change
   /// in place, without a restart. Profiles deleted elsewhere ([deleted]) are
   /// forgotten here as a local delete does it (the undo point was saved
   /// before the change was applied); the one on screen goes back to "Who's
@@ -602,7 +602,7 @@ class Household extends ChangeNotifier {
   }
 
   /// [pid]'s open states: on screen, kept for Live TV export, or being set
-  /// up in server mode. Household sync reloads them in place.
+  /// up in server mode. Account reloads them in place.
   List<AppState> openStatesOf(String pid) => [
         if (_current?.id == pid) ?_app,
         ?_offScreen[pid],

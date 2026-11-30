@@ -153,7 +153,9 @@ const _sameAsEnglish = <String>{
   '{name}: {stats}',
   '{profiles} · {channels} · {blocks}.',
   '{toStringAsFixed} Mbps',
-  // Household sync (household-sync): device kinds are product names, and
+  // Italian says "Account" for the account, as English does (GLOSSARY.md).
+  'Account',
+  // Account (account): device kinds are product names, and
   // German, Spanish, Portuguese and Italian technical writing says "Backend".
   'Android TV',
   'Linux',

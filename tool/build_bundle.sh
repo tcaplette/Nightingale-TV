@@ -19,6 +19,9 @@ source tool/debug_files.sh
 store_need_java
 store_refuse_test_defines error_reporting.env
 store_refuse_test_defines sharing.env
+# NTV_ACCOUNT_BUILD (account D1) stands in for a Play install or an official
+# release in debug and profile runs only; a release never carries it.
+[[ -z "${NTV_ACCOUNT_BUILD:-}" ]] || { echo "NTV_ACCOUNT_BUILD is for testing only: unset it before building a release." >&2; exit 1; }
 
 # Official builds report errors to the Nightingale TV GlitchTip project
 # (error-reporting D2). The DSN lives in the git-ignored error_reporting.env;

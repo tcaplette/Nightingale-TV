@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase/supabase.dart' show AuthApiException;
 
+import '../account/account.dart';
 import '../app_scope.dart';
 import '../app_state.dart';
 import '../channels/channel.dart';
@@ -67,7 +68,7 @@ class _SharingScreenState extends State<SharingScreen> {
   /// Shown under the current step.
   String? _error;
 
-  /// The email and code steps (shared with Household sync).
+  /// The email and code steps (shared with Account).
   late final _signIn = EmailCodeAttempt(onTick: () {
     if (mounted) setState(() {});
   });
@@ -551,8 +552,18 @@ class _SharingScreenState extends State<SharingScreen> {
 
   Future<void> _deleteAccount() async {
     if (_busy) return;
+    // The same email signed in to Account on the same backend: the account
+    // stays for it, and the confirmation says so (share-accounts).
+    final account = HouseholdScope.read(context).account;
+    final keepsAccount = account != null &&
+        account.stage == AccountStage.signedIn &&
+        account.usesOfficialBackend &&
+        (account.email ?? '').toLowerCase() == (_client?.email ?? '').toLowerCase();
+    final message = tr.sharingDeleteConfirm(_me?.handle ?? '');
     if (!await confirm(context,
-        title: tr.sharingDeleteAccount, message: tr.sharingDeleteConfirm(_me?.handle ?? ''), action: tr.delete)) {
+        title: tr.sharingDeleteAccount,
+        message: keepsAccount ? '$message\n\n${tr.sharingDeleteKeepsAccount}' : message,
+        action: tr.delete)) {
       return;
     }
     var deleted = false;

@@ -83,7 +83,7 @@ class SmbProfile implements SmbProfileContext {
     }
   }
 
-  /// Household sync wrote the file (household-sync D8): read the shares'
+  /// Account wrote the file (2026-11-29-household-sync D8): read the shares'
   /// settings again. This device's own history file id stays.
   Future<void> reload() async {
     final json = await storage.readJson(file);

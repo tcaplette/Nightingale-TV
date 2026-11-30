@@ -8,9 +8,9 @@ store_refuse_test_defines() {
   local env_file="$1"
   [[ -f "$env_file" ]] || return 0
   local found
-  found="$(grep -E '^[[:space:]]*(NTV_FAKE_STORE|NTV_TRIAL_OFFSET_DAYS)[[:space:]]*=' "$env_file" | sed 's/=.*//' | tr -d ' \t' | sort -u | paste -sd, -)" || true
+  found="$(grep -E '^[[:space:]]*(NTV_FAKE_STORE|NTV_TRIAL_OFFSET_DAYS|NTV_ACCOUNT_BUILD)[[:space:]]*=' "$env_file" | sed 's/=.*//' | tr -d ' \t' | sort -u | paste -sd, -)" || true
   if [[ -n "$found" ]]; then
-    echo "$env_file sets $found, which is for testing only (the stand-in store and the trial offset)." >&2
+    echo "$env_file sets $found, which is for testing only (the stand-in store, the trial offset, Account's build kind)." >&2
     echo "Remove it from $env_file before building a release." >&2
     exit 1
   fi

@@ -29,7 +29,7 @@ It's built for the couch, so everything works with a TV remote, an air mouse, a 
 - [Phone remote](#phone-remote)
 - [Backup and restore](#backup-and-restore)
   - [Moving to a new device](#moving-to-a-new-device)
-- [Household sync](#household-sync)
+- [Account](#account)
   - [Which backend](#which-backend)
 - [Sharing](#sharing)
   - [Sharing channels](#sharing-channels)
@@ -45,7 +45,7 @@ It's built for the couch, so everything works with a TV remote, an air mouse, a 
   - [YouTube](#youtube)
   - [Sharing accounts](#sharing-accounts)
   - [What friends can see](#what-friends-can-see)
-  - [Household sync accounts](#household-sync-accounts)
+  - [Accounts](#accounts)
   - [Error reports](#error-reports)
 - [Reporting a problem](#reporting-a-problem)
 - [License](#license)
@@ -110,7 +110,7 @@ Make TV feel like TV again, with ads between and during shows. Being experimenta
 - **Profiles.** Everyone gets their own channels, blocks and settings. Kid profiles only see content rated for their age. Grown-up profiles and settings can be locked with a PIN.
 - **Phone remote.** Turn it on in the menu, scan the QR code, and your phone's browser becomes the remote. There's nothing to install. See [Phone remote](#phone-remote).
 - **Sharing with friends.** Add friends who also use Nightingale TV, with a 6-character code, a link or a QR code, and share channels you built: they arrive as a recipe your friend's app rebuilds from their own servers. In the official builds, or in your own builds with your own backend. See [Sharing](#sharing).
-- **Household sync.** Sign in once with your email, and every TV, phone, computer and Docker server in the house keeps the same profiles, channels, settings and Continue watching. Optional: without signing in, everything stays on the device. See [Household sync](#household-sync).
+- **Account.** Sign in once, and every TV, phone, computer and Docker server in the house keeps the same profiles, channels, settings and Continue watching. Offered when the app first starts; Play Store installs need it, and every other build can skip it and keep everything on the device. See [Account](#account).
 - **Backup and restore.** Your whole setup is backed up by itself whenever it changes, and the last big change (a restore, a lineup reset, a deleted profile) can be undone. Save a backup to a file, or move your setup to another device through your phone or computer. See [Backup and restore](#backup-and-restore).
 
 ### Watch on your other screens
@@ -299,31 +299,45 @@ Menu → **Backup & restore** (grown-ups only, when there are kid profiles) show
 - **Android's own backup:** with Google backup on, Android keeps the automatic backup in your Google account (never the undo point), and a reinstall offers to **Restore it**. Picked guide files aren't in it.
 - **Live TV export moves with the backup.** The restored computer answers as the same tuners, so Plex and Jellyfin keep their setup. Turn export off on the old one.
 
-## Household sync
+## Account
 
-Menu → **Household sync** (grown-ups only, when there are kid profiles) keeps the household's devices in step: make a channel on the living room TV and it's on the bedroom TV a few seconds later. It's for the whole household on the device, not one profile. On the [server](#running-it-as-a-server), it's in the web admin for admins.
+An account keeps the household's devices in step: make a channel on the living room TV and it's on the bedroom TV a few seconds later. It's for the whole household on the device, not one profile.
 
-- **Signing in.** Enter your email and type the 6-digit code that arrives by email. There's no password. Sign in on every device with the same email. A new device with no profiles takes the household straight away. A device that already has its own setup asks **Use the household from your account** or **Replace it with this TV's setup**, showing each side's profiles and channel counts. Either way it saves an undo point first, so Backup & restore can undo it.
+**The first time the app starts**, before the server step and before Welcome back, it offers an account. Each screen lists what an account gives and where it's stored:
+
+- **Sign in** (Nightingale TV's backend): enter your email, then the 6-digit code that arrives by email. There's no password.
+- **Your own Supabase**: enter your project's address and publishable key (on a TV, **Use your phone or computer** lets you paste them on a phone), then sign in with an email and password on that project. No email is sent: the first device uses **Create account**, and every other device signs in with the same email and password. A forgotten password is reset in your Supabase dashboard (Authentication, then Users).
+- **Skip** keeps everything on the device, and the offer doesn't come back. You can sign in later under Menu → **Account**.
+
+**Which screens you get depends on the build:**
+
+- **Google Play installs:** only **Sign in**, on Nightingale TV's backend, and signing in is required: there's no Skip, and signing out (or deleting the account data) brings the sign-in back. Without an internet connection it says so and offers **Try again**.
+- **The official free APK and Linux `.deb`** (on Releases): **Sign in** first, **Use your own Supabase**, and **Skip**.
+- **The Docker server and every build from source** (release or debug, with or without a `sharing.env`): only **Your own Supabase**, with **Skip**. They never contact Nightingale TV's backend. On the [server](#running-it-as-a-server), the offer and Account are in the web admin, for admins.
+
+Menu → **Account** sits just below **Back to TV** (grown-ups only, when there are kid profiles).
+
+- **Joining.** A new device with no profiles takes the household straight away. A device that already has its own setup asks **Use the household from your account** or **Replace it with this TV's setup**, showing each side's profiles and channel counts. Either way it saves an undo point first, so Backup & restore can undo it.
 - **What syncs:** every profile with its PIN, settings, channels, blocks, groups, pools, break plans, Live TV sources and picked playlists, custom logos and offline images, and each profile's Continue watching (the newest 20 items, with plays and resume points on SMB shares). Changes show on the household's open devices within seconds, without interrupting what's playing. Devices that were off or offline catch up when they open, and changes made offline are sent when the backend can be reached again.
 - **Each device signs in to your servers itself.** Server and share addresses and user names sync, so a profile that arrives on a new device has them filled in, but it asks for the password or sign-in once on each device, as after a restore.
 - **It never syncs** server or Plex tokens, SMB passwords, Google sign-ins or client secrets, device ids, paired phones and conversion helpers, the library index, media analysis, guide data or logs. No video is ever sent.
 - **Each device keeps its own:** Live TV export, the phone remote setting and pairings, the language of the screens before a profile is picked (each profile's own language syncs), each profile's last channel and guide tab, picked guide files over 5 MB, and the server's accounts.
 - **When two devices change the same thing**, the later change wins on every device, one setting or one channel at a time. Two new channels on the same number keep the number on the one made first; the other moves to the next free number. Before a change from another device deletes a profile, resets a lineup or removes more than 5 channels, the device saves an undo point (**Undo deleting Kids**, **Undo lineup reset**) in Backup & restore.
-- **Status.** Household sync shows the email, the backend and when it last synced, with **Sync now**, **Devices**, **Backend**, **Sign out** and **Delete household data**. **Devices** lists every signed-in device (up to 10) and when it last synced; **Remove** signs one out.
+- **Status.** Account shows the email, the backend and when it last synced, with **Sync now**, **Devices**, **Backend** (not on Play), **Sign out** and **Delete account data**. **Devices** lists every signed-in device (up to 10) and when it last synced; **Remove** signs one out.
 - **Sign out** stops syncing on this device only. It keeps its setup, and the other devices keep syncing.
-- **Delete household data** deletes the household's profiles, channels, settings, watch state, logos and devices from the backend. Every device signs out and keeps its own setup. If the email has no sharing account, the account goes too.
+- **Delete account data** deletes the household's profiles, channels, settings, watch state, logos and devices from the backend. Every device signs out and keeps its own setup. If the email has no sharing account, the account goes too.
 
-**Not signing in keeps everything on the device**, exactly as without Household sync: the app never contacts a sync backend. The sync sign-in and the chosen backend stay on the device; they're never in profiles or backups. The app only talks to the backend while it's on screen and awake (the server stays connected while it runs).
+**Not signing in keeps everything on the device**: the app never contacts an account backend. The account sign-in, the chosen backend and whether the offer was answered stay on the device; they're never in profiles or backups. The app only talks to the backend while it's on screen and awake (the server stays connected while it runs).
 
 ### Which backend
 
-- **Official builds** (Google Play, the APKs and `.deb` on Releases) use Nightingale TV's backend, or **Use my own backend**.
-- **Builds from source** with a `sharing.env` use the backend in it, or your own. Every other build, debug builds included, offers only **Use my own backend**.
-- **The Docker server** uses only your own backend.
+- **Google Play installs** use only Nightingale TV's backend.
+- **The official free APK and `.deb`** use Nightingale TV's backend, or **Use your own Supabase**.
+- **The Docker server and builds from source** use only your own Supabase. A source build with its own `sharing.env` fills in that project's address and key for you.
 
-Your own backend is a [Supabase](https://supabase.com) project set up with steps 1 to 5 of [SELF_HOSTING.md](SELF_HOSTING.md), whose [Household sync section](SELF_HOSTING.md#household-sync-on-your-own-backend) says which address and key to enter (the publishable key, never the secret key). On a TV, **Use your phone or computer** lets you paste them on a phone. Changing the backend signs this device out of the old one and deletes nothing there.
+Your own Supabase is a project set up as described in [SELF_HOSTING.md](SELF_HOSTING.md#account-on-your-own-supabase). It needs no email service: Account signs in there with an email and password. Enter the publishable key, never the secret key. Changing the backend signs this device out of the old one and deletes nothing there.
 
-The same email on the same backend is one account for Sharing and Household sync, but each signs in on its own: signing out of one doesn't sign out of the other.
+The same email on the same backend is one account for Sharing and Account, but each signs in on its own: signing out of one doesn't sign out of the other.
 
 ## Sharing
 
@@ -528,7 +542,7 @@ tool/build_deb.sh           # only build the package in dist/
 
 ## Privacy
 
-Nightingale TV talks to your own media servers and SMB shares and, if you set them up, your Live TV sources, [YouTube](#youtube-channels), [Household sync](#household-sync) and [Sharing](#sharing). It has no ads or tracking of its own, and its only accounts are the optional Household sync and sharing accounts.
+Nightingale TV talks to your own media servers and SMB shares and, if you set them up, your Live TV sources, [YouTube](#youtube-channels), [Account](#account) and [Sharing](#sharing). It has no ads or tracking of its own, and its only accounts are the Account and sharing accounts (an account is required on Google Play installs only).
 
 ### YouTube
 
@@ -558,14 +572,14 @@ Nothing else: no episode titles, server names or addresses, item ids, live strea
 
 **It's removed** within seconds when you stop watching, close the app, send it to the background (Home on a TV), the app goes to sleep, you switch profiles, sign out of sharing, turn on **Watch privately** or set the setting to **Off**. If the device loses power, friends' apps ignore it after 5 minutes. Deleting your sharing account deletes it. Kid profiles never share it. The app only talks to the sharing backend while it's on screen and awake.
 
-### Household sync accounts
+### Accounts
 
-A Household sync account exists only if you sign in under Menu → **Household sync**. In the official builds, with Nightingale TV's backend:
+An account exists only if you sign in, from the first-start offer or Menu → **Account**. Google Play installs require one; every other build can skip it. With Nightingale TV's backend:
 
-- **[Supabase](https://supabase.com)** stores your email, and your household's setup as described under [What syncs](#household-sync): profiles (names, settings, and PINs as salted hashes), channels, blocks, groups, pools, Live TV sources, custom logos and images, each profile's Continue watching, your servers' and shares' addresses, names and user names (never a password or token), and the household's device names and kinds with when each last synced. Only devices signed in to your account can read it. It's sent encrypted.
+- **[Supabase](https://supabase.com)** stores your email, and your household's setup as described under [What syncs](#account): profiles (names, settings, and PINs as salted hashes), channels, blocks, groups, pools, Live TV sources, custom logos and images, each profile's Continue watching, your servers' and shares' addresses, names and user names (never a password or token), and the household's device names and kinds with when each last synced. Only devices signed in to your account can read it. It's sent encrypted.
 - **[Resend](https://resend.com)** delivers the sign-in emails, as for sharing accounts: your email address and the code, nothing else.
 
-**Delete household data** (Menu → Household sync) deletes all of it from the backend, and the account too when it has no sharing data; **Delete sharing account** deletes the sharing data and leaves a household that still uses the account. With [your own backend](#which-backend), it's all stored in your own Supabase project instead, and never reaches the official one.
+**Delete account data** (Menu → Account) deletes all of it from the backend, and the account too when it has no sharing data; **Delete sharing account** deletes the sharing data and leaves an account that still holds a household. With [your own Supabase](#which-backend), it's all stored in your own project instead, signed in with an email and password, and never reaches Nightingale TV's backend; no email service is involved.
 
 ### Error reports
 

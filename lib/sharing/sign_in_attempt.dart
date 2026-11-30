@@ -1,4 +1,4 @@
-// No dart:io or Supabase here: the web admin imports it (household-sync).
+// No dart:io or Supabase here: the web admin imports it (account).
 
 enum CodeCheck { ok, wrong, newCodeNeeded }
 

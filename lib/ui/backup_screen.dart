@@ -16,7 +16,6 @@ import '../platform/install_info.dart';
 import '../profiles/household.dart';
 import '../theme/tv_theme.dart';
 import 'format.dart';
-import 'household_sync_screen.dart';
 import 'install_switching.dart';
 import 'menu_screen.dart' show confirm, showMessage;
 import 'widgets/screen_layout.dart';
@@ -481,16 +480,6 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen> {
       onPressed: () => _go((h) async => BackupRestorer(h).restore(await h.backups!.store.read(b))),
     );
     final fresh = TvButton(label: tr.startFresh, onPressed: () => _go((h) => h.startFresh()));
-    // Or join the household's account (household-sync): its household comes
-    // down, and this backup stays until the first automatic check.
-    final sync = HouseholdScope.read(context).householdSync == null
-        ? null
-        : TvButton(
-            label: tr.householdSyncSignInTo,
-            icon: Icons.sync,
-            onPressed: () => Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: (_) => const HouseholdSyncScreen(signIn: true))),
-          );
     return TvPage(
       title: 'Nightingale TV',
       hints: tr.moveOkSelect,
@@ -523,10 +512,7 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen> {
                   style: g.body(26, color: g.textDim),
                 ),
                 const SizedBox(height: 40),
-                if (portrait)
-                  Wrap(spacing: 20, runSpacing: 16, children: [restore, ?sync, fresh])
-                else
-                  Wrap(spacing: 20, runSpacing: 16, children: [restore, ?sync, fresh]),
+                Wrap(spacing: 20, runSpacing: 16, children: [restore, fresh]),
                 SizedBox(
                   height: 72,
                   child: Align(

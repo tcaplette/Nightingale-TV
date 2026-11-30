@@ -104,18 +104,23 @@ void main() {
       }
     });
 
-    test('no Household sync sign-in, backend, device id or waiting change is in a backup', () async {
+    test('no Account sign-in, backend, onboarding answer, device id or waiting change is in a backup (account 2.5)',
+        () async {
       await household();
-      final hs = Directory('${dir.path}/household_sync')..createSync();
+      // Signed in on the household's own Supabase, the onboarding answered.
+      final hs = Directory('${dir.path}/account')..createSync();
       File('${hs.path}/session.json').writeAsStringSync(
-          '{"session":"{\\"access_token\\":\\"HS-ACCESS-SECRET\\",\\"refresh_token\\":\\"HS-REFRESH-SECRET\\"}","userId":"u","email":"sam-household@example.org","householdId":"h"}');
+          '{"session":"{\\"access_token\\":\\"ACCT-ACCESS-SECRET\\",\\"refresh_token\\":\\"ACCT-REFRESH-SECRET\\"}","userId":"u","email":"sam-household@example.org","householdId":"h"}');
       File('${hs.path}/backend.json').writeAsStringSync('{"url":"https://own-backend.example","key":"sb_publishable_OWNKEY"}');
       File('${hs.path}/device.json').writeAsStringSync('{"id":"0f0f0f0f-0000-4000-8000-0000000000aa"}');
       File('${hs.path}/outbox.json').writeAsStringSync('{"changes":[{"kind":"channel","key":"x","data":{"name":"OUTBOX-ITEM"}}]}');
+      File('${hs.path}/state.json').writeAsStringSync('{"since":12,"householdId":"STATE-HOUSEHOLD"}');
+      File('${hs.path}/onboarding.json').writeAsStringSync('{"answered":true,"at":"ONBOARDING-ANSWERED"}');
       final text = utf8.decode(gzip.decode((await build()).bytes));
       for (final secret in [
-        'HS-ACCESS-SECRET', 'HS-REFRESH-SECRET', 'sam-household@example.org', 'own-backend.example', 'OWNKEY', //
-        '0f0f0f0f-0000-4000-8000-0000000000aa', 'OUTBOX-ITEM', 'household_sync', //
+        'ACCT-ACCESS-SECRET', 'ACCT-REFRESH-SECRET', 'sam-household@example.org', 'own-backend.example', 'OWNKEY', //
+        '0f0f0f0f-0000-4000-8000-0000000000aa', 'OUTBOX-ITEM', 'STATE-HOUSEHOLD', 'ONBOARDING-ANSWERED', //
+        'onboarding.json', 'session.json', 'backend.json', 'outbox.json', //
       ]) {
         expect(text, isNot(contains(secret)), reason: secret);
       }

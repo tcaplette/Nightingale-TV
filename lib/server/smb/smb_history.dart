@@ -67,8 +67,8 @@ class SmbHistory {
   /// Other devices' entries as last read, by title key.
   var _others = <String, HistoryEntry>{};
 
-  /// The household's other synced devices' entries (household-sync D9), by
-  /// device as Household sync wrote them, and merged by title key. Only for
+  /// The household's other synced devices' entries (2026-11-29-household-sync D9), by
+  /// device as Account wrote them, and merged by title key. Only for
   /// history kept on the device: on a writable share it's shared there.
   Map<String, Object?> _householdRaw = {};
   var _household = <String, HistoryEntry>{};
@@ -112,7 +112,7 @@ class SmbHistory {
     }
   }
 
-  /// Household sync wrote other devices' entries into the file: read them
+  /// Account wrote other devices' entries into the file: read them
   /// again (AppState.reloadSynced).
   Future<void> reloadHousehold() async {
     final json = await _storage.readJson(_local);
@@ -151,7 +151,7 @@ class SmbHistory {
         'mine': {for (final e in _mine.entries) e.key: e.value.toJson()},
         'others': {for (final e in _others.entries) e.key: e.value.toJson()},
         if (_unsent) 'unsent': true,
-        // Where the history is kept, so Household sync shares only what
+        // Where the history is kept, so Account shares only what
         // stays on the device (D9); and what it brought from other devices.
         if (place != HistoryPlace.share) 'place': place.name,
         if (_householdRaw.isNotEmpty) 'household': _householdRaw,

@@ -36,21 +36,22 @@ async function body(req: Request): Promise<Record<string, unknown>> {
 }
 
 // POST {} → {status: ok, household_kept}. Removes the share account.
-// Without a household (Household sync) on the same account, the account itself
+// Without a household (Account) on the same account, the account itself
 // goes: every share table cascades from auth.users, and every refresh token
 // goes with it, so other devices find out on their next request.
-// With a household (household-sync D16), the account stays for Household
-// sync: Sharing's rows are deleted one by one, and each device's Sharing finds
-// out on its next request that it has no share profile, and signs out there.
+// With a household (2026-11-29-household-sync D16), the account stays for
+// Account: Sharing's rows are deleted one by one, and each device's Sharing
+// finds out on its next request that it has no share profile, and signs out
+// there.
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   const user = await caller(req);
   if (!user) return json({ error: "unauthorized" }, 401);
   try {
-    const households = await fetch(`${URL_}/rest/v1/hs_households?owner=eq.${user}&select=id`, {
+    const households = await fetch(`${URL_}/rest/v1/acct_households?owner=eq.${user}&select=id`, {
       headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` },
     });
-    // A backend without Household sync's tables answers 404: no household.
+    // A backend without Account's tables answers 404: no household.
     const kept = households.ok && ((await households.json()) as unknown[]).length > 0;
     if (kept) {
       await rpc("share_delete_user_rows", { p_user: user });

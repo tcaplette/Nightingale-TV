@@ -1,6 +1,6 @@
-import 'household_sync/fake_household_backend.dart';
-import 'package:nightingale_tv/household_sync/household_sync.dart';
-import 'package:nightingale_tv/household_sync/backend.dart';
+import 'account/fake_household_backend.dart';
+import 'package:nightingale_tv/account/account.dart';
+import 'package:nightingale_tv/account/backend.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,7 +21,7 @@ import 'package:nightingale_tv/export/ssdp_responder.dart';
 import 'package:nightingale_tv/profiles/household.dart';
 import 'package:nightingale_tv/profiles/profile.dart';
 import 'package:nightingale_tv/server/server_log.dart';
-import 'package:nightingale_tv/setup/accounts.dart';
+import 'package:nightingale_tv/setup/accounts.dart' hide Account;
 import 'package:nightingale_tv/setup/api/routes.dart';
 import 'package:nightingale_tv/setup/setup_server.dart';
 import 'package:nightingale_tv/setup/web_files.dart';
@@ -1215,27 +1215,27 @@ void main() {
       });
     });
   });
-  group('Household sync (household-sync 6.1)', () {
+  group('Account (account 6.2, 6.3)', () {
     late FakeHousehold backend;
     const official = BackendConfig(url: 'https://official.example', key: 'sb_publishable_OFFICIAL', own: false);
 
     setUp(() async {
       backend = FakeHousehold();
       // Even a server built with the official sharing.env never offers it.
-      HouseholdBackend.debugBuildBackend = () => official;
-      HouseholdBackend.debugOfficialUrl = official.url;
-      HouseholdBackend.debugCheck = (url, key) async => url == 'https://mine.supabase.co' ? null : BackendProblem.notSetUp;
-      final sync = household.householdSync = HouseholdSync(
+      AccountBackend.debugBuildBackend = () => official;
+      AccountBackend.debugOfficialUrl = official.url;
+      AccountBackend.debugCheck = (url, key) async => url == 'https://mine.supabase.co' ? null : BackendProblem.notSetUp;
+      final sync = household.account = Account(
           household: household, serverMode: true, apiFor: (b, store) => FakeHouseholdApi(backend)..store = store);
       await sync.load();
     });
 
     tearDown(() async {
-      await household.householdSync?.engine?.close();
-      household.householdSync = null;
-      HouseholdBackend.debugBuildBackend = null;
-      HouseholdBackend.debugOfficialUrl = null;
-      HouseholdBackend.debugCheck = null;
+      await household.account?.engine?.close();
+      household.account = null;
+      AccountBackend.debugBuildBackend = null;
+      AccountBackend.debugOfficialUrl = null;
+      AccountBackend.debugCheck = null;
       AppStorage.onWritten = null;
     });
 
@@ -1243,24 +1243,38 @@ void main() {
       final f = await family();
       final kim = await user('kim', {f['kim']!.id});
       for (final (method, path) in [
-        ('GET', '/api/v1/household-sync'),
-        ('PUT', '/api/v1/household-sync/backend'),
-        ('POST', '/api/v1/household-sync/sign-in/start'),
-        ('POST', '/api/v1/household-sync/sign-in/verify'),
-        ('POST', '/api/v1/household-sync/join'),
-        ('GET', '/api/v1/household-sync/devices'),
-        ('DELETE', '/api/v1/household-sync/devices/x'),
-        ('POST', '/api/v1/household-sync/sync-now'),
-        ('POST', '/api/v1/household-sync/sign-out'),
-        ('POST', '/api/v1/household-sync/delete'),
+        ('GET', '/api/v1/account'),
+        ('PUT', '/api/v1/account/backend'),
+        ('POST', '/api/v1/account/sign-in/password'),
+        ('POST', '/api/v1/account/onboarding'),
+        ('POST', '/api/v1/account/join'),
+        ('GET', '/api/v1/account/devices'),
+        ('DELETE', '/api/v1/account/devices/x'),
+        ('POST', '/api/v1/account/sync-now'),
+        ('POST', '/api/v1/account/sign-out'),
+        ('POST', '/api/v1/account/delete'),
       ]) {
         final r = await kim.call(method, path, body: const {});
         expect(r.status, 403, reason: '$method $path');
       }
-      final r = await admin.get('/api/v1/household-sync');
+      final r = await admin.get('/api/v1/account');
       expect(r.status, 200);
       expect((r.json! as Map)['stage'], 'noBackend', reason: 'the official backend is never offered in server mode');
+      expect((r.json! as Map)['onboardingDue'], isTrue, reason: 'a new server');
       expect(jsonEncode(r.json), isNot(contains('official.example')));
+      // The old address is gone.
+      expect((await admin.get('/api/v1/household-sync')).status, 404);
+    });
+
+    test('Skip records the answer in the server\'s account/onboarding.json', () async {
+      await family();
+      var r = await admin.call('POST', '/api/v1/account/onboarding', body: {'skip': true});
+      expect(r.status, 200);
+      expect((r.json! as Map)['onboardingDue'], isFalse);
+      await AppStorage.flushAll();
+      expect(File('${household.root.root.path}/account/onboarding.json').existsSync(), isTrue);
+      r = await admin.get('/api/v1/account');
+      expect((r.json! as Map)['onboardingDue'], isFalse, reason: 'not again');
     });
 
     test('own backend, sign-in, the first upload, status, devices and sign-out; no key or token in any answer', () async {
@@ -1272,43 +1286,45 @@ void main() {
         return r;
       }
 
-      var r = await call('PUT', '/api/v1/household-sync/backend', {'url': 'https://mine.supabase.co', 'key': 'sb_secret_SECRETKEY'});
+      var r = await call('PUT', '/api/v1/account/backend', {'url': 'https://mine.supabase.co', 'key': 'sb_secret_SECRETKEY'});
       expect(r.status, 400);
       expect((r.json! as Map)['error'], 'Use the publishable key, never the secret key.');
-      r = await call('PUT', '/api/v1/household-sync/backend', {'url': 'https://empty.supabase.co', 'key': 'sb_publishable_KEYVALUE'});
-      expect((r.json! as Map)['error'], 'This backend isn\'t set up for Household sync. SELF_HOSTING.md says how.');
-      r = await call('PUT', '/api/v1/household-sync/backend', {'url': 'mine.supabase.co', 'key': 'sb_publishable_KEYVALUE'});
+      r = await call('PUT', '/api/v1/account/backend', {'url': 'https://empty.supabase.co', 'key': 'sb_publishable_KEYVALUE'});
+      expect((r.json! as Map)['error'], 'This Supabase project isn\'t set up for Nightingale TV. SELF_HOSTING.md says how.');
+      r = await call('PUT', '/api/v1/account/backend', {'url': 'mine.supabase.co', 'key': 'sb_publishable_KEYVALUE'});
       expect(r.status, 200, reason: '${r.json}');
       expect((r.json! as Map)['backend'], {'address': 'mine.supabase.co', 'own': true});
-      r = await call('POST', '/api/v1/household-sync/sign-in/start', {'email': 'not an email'});
+      Future<Answer> password(String email, String pw, {bool create = false}) =>
+          call('POST', '/api/v1/account/sign-in/password', {'email': email, 'password': pw, 'create': create});
+      r = await password('not an email', 'long enough');
       expect(r.status, 400);
-      r = await call('POST', '/api/v1/household-sync/sign-in/start', {'email': 'admin@example.org'});
-      expect(r.status, 200);
-      r = await call('POST', '/api/v1/household-sync/sign-in/verify', {'email': 'admin@example.org', 'code': '000000'});
-      expect((r.json! as Map)['error'], 'That code isn\'t right');
-      r = await call('POST', '/api/v1/household-sync/sign-in/verify', {'email': 'admin@example.org', 'code': FakeHouseholdApi.code});
+      r = await password('admin@example.org', 'seven77', create: true);
+      expect((r.json! as Map)['error'], 'Use at least 8 characters.');
+      r = await password('admin@example.org', 'PASSWORDVALUE', create: true);
       expect(r.status, 200, reason: '${r.json}');
       expect((r.json! as Map)['stage'], 'signedIn');
+      expect(backend.calls, isNot(contains('sendCode')), reason: 'no email is sent');
       expect(backend.live.keys.where((k) => k.startsWith('profile|')), hasLength(4), reason: 'the server\'s household went up');
-      r = await call('POST', '/api/v1/household-sync/sync-now');
+      r = await call('POST', '/api/v1/account/sync-now');
       expect(((r.json! as Map)['status'] as Map)['text'], 'Synced just now');
-      r = await call('GET', '/api/v1/household-sync/devices');
+      r = await call('GET', '/api/v1/account/devices');
       final devices = ((r.json! as Map)['devices'] as List).cast<Map>();
       expect(devices.single['thisDevice'], isTrue);
       expect(devices.single['kindText'], 'Docker server');
-      r = await call('POST', '/api/v1/household-sync/sign-out');
+      r = await call('POST', '/api/v1/account/sign-out');
       expect((r.json! as Map)['stage'], 'signedOut');
       for (final a in answers) {
         expect(a, isNot(contains('KEYVALUE')), reason: 'the key');
         expect(a, isNot(contains('SECRETKEY')));
         expect(a, isNot(contains('session')), reason: 'no sign-in token');
+        expect(a, isNot(contains('PASSWORDVALUE')), reason: 'never the password');
       }
     });
 
     test('a profile deleted on another device leaves the accounts\' assignments', () async {
       final f = await family();
       await user('kim', {f['kim']!.id, f['dad']!.id});
-      // Household sync wrote profiles.json without Dad, and reloads.
+      // Account wrote profiles.json without Dad, and reloads.
       await household.root.writeJson(
           'profiles.json', [for (final p in household.profiles) if (p.id != f['dad']!.id) p.toJson()],
           fromSync: true);

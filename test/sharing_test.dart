@@ -178,7 +178,7 @@ void main() {
       await household.root.flush();
     }
 
-    test('a share account deleted while its household stays (household-sync D16): Sharing signs out here', () async {
+    test('a share account deleted while its household stays (2026-11-29-household-sync D16): Sharing signs out here', () async {
       var profiles = '[]';
       await link(mom);
       await open(answer: (r) => http.Response(r.url.path == '/rest/v1/share_profiles' ? profiles : '[]', 200,
@@ -192,7 +192,7 @@ void main() {
       // Set up: the profile is seen once…
       profiles = '[{"user_id":"u-${mom.id}","display_name":"Sam","handle":"sam","avatar":"fox","avatar_color":0,"station":""}]';
       expect(await client.profile(), isNotNull);
-      // …and then deleted (the account stays for Household sync).
+      // …and then deleted (the account stays for Account).
       profiles = '[]';
       await expectLater(client.profile(), throwsA(isA<ShareSignedOut>()));
       expect(client.linked.value, isFalse, reason: 'shows setup');

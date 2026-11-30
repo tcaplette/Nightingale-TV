@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../data/app_storage.dart';
 import '../platform/install_info.dart';
-import '../platform/platform_info.dart';
+import 'play_install.dart';
 import 'store.dart';
 import 'trial.dart';
 
@@ -116,14 +116,11 @@ class Unlock extends ValueNotifier<UnlockState> {
     return Unlock(storage);
   }
 
-  /// The play flavor on Android, and not an own build: a build signed with
-  /// someone else's key is `.selfbuilt`, which isn't on Play.
+  /// A Play Store install ([isPlayInstall]): the same check Account's build
+  /// kind uses (account D1), so the two can't disagree.
   @visibleForTesting
-  static Future<bool> locksAsPlay({required String? flavor, required Future<InstallInfo?> Function() info}) async {
-    if (flavor != 'play' || !PlatformInfo.isAndroid) return false;
-    final install = await info();
-    return install != null && !install.ownBuild;
-  }
+  static Future<bool> locksAsPlay({required String? flavor, required Future<InstallInfo?> Function() info}) =>
+      isPlayInstall(flavor: flavor, info: info);
 
   /// Reads the trial and the cached purchase, then asks the store. Only a
   /// start that would be blocked waits for the store's answer (up to

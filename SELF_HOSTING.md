@@ -2,7 +2,7 @@
 
 [Sharing](README.md#sharing) (friends, shared channels, what friends are watching, watching together) needs a backend. The official builds use the official one, whose keys are not in this repository. If you build Nightingale TV from source, you can run the same backend on your own [Supabase](https://supabase.com) project, send sign-in codes through your own email service, and serve invite links from your own website. This guide walks through it.
 
-The same backend also runs [Household sync](README.md#household-sync). If that's all you want, steps 1 to 5 are enough; see [Household sync on your own backend](#household-sync-on-your-own-backend).
+The same backend also runs [Account](README.md#account). Account alone needs no email service, no invite page and no build of your own: see [Account on your own Supabase](#account-on-your-own-supabase).
 
 Channels built from SMB shares share like any other, as a recipe each friend rebuilds from their own servers; home videos are never sent, and the backend needs nothing new for them.
 
@@ -11,7 +11,7 @@ Channels built from SMB shares share like any other, as a recipe each friend reb
 What you need:
 
 - a Supabase account (the free plan is enough);
-- an email service that can send over SMTP from a domain you own ([Resend](https://resend.com) is used below; any SMTP service works);
+- for Sharing only: an email service that can send over SMTP from a domain you own ([Resend](https://resend.com) is used below; any SMTP service works). Account doesn't need one;
 - a website for invite links: [GitHub Pages](https://pages.github.com) or any static host, on its own host name;
 - this repository, with `bash`, `curl`, `python3` and `psql` (PostgreSQL client) on the computer you deploy from.
 
@@ -74,7 +74,7 @@ cp supabase/functions/.env.example supabase/functions/.env
 
 - `PREVIEW_SALT`: a random string of 32 characters or more, for example from `openssl rand -hex 24`. The invite preview uses it to count requests per address without storing the address.
 - `INVITE_ORIGIN`: your invite website's origin from step 6, with no trailing slash, such as `https://invites.example.org` or `https://<user>.github.io`. Browsers may read invite previews only from this origin.
-- `HS_CRON_SECRET`: another random string of 32 characters or more (`openssl rand -hex 24` again). The database's nightly Household sync clean-up uses it to call the `household-gc` function; nothing else can.
+- `ACCT_CRON_SECRET`: another random string of 32 characters or more (`openssl rand -hex 24` again). The database's nightly Account clean-up uses it to call the `account-gc` function; nothing else can. It's the only secret Account needs: without `supabase/auth-config.json` (Account only), `PREVIEW_SALT` and `INVITE_ORIGIN` can be left out.
 
 ## 5. Deploy
 
@@ -82,12 +82,13 @@ cp supabase/functions/.env.example supabase/functions/.env
 supabase/deploy.sh all
 ```
 
-This runs four steps in order. Each one can also be run on its own:
+This runs five steps in order. Each one can also be run on its own:
 
-- `migrations`: the tables, the data rules (row-level security) and the database functions, for Sharing and Household sync, plus Household sync's file storage and its nightly clean-up schedule;
-- `secrets`: the function secrets from step 4, and the project's address and `HS_CRON_SECRET` in the database's Vault for the clean-up schedule;
-- `auth`: the email settings from step 3;
-- `functions`: every Edge Function, Sharing's and Household sync's (`functions <name>…` deploys only those).
+- `migrations`: the tables, the data rules (row-level security) and the database functions, for Sharing and Account, plus Account's file storage (the `account-files` bucket) and its nightly clean-up schedule;
+- `secrets`: the function secrets from step 4, and the project's address and `ACCT_CRON_SECRET` in the database's Vault for the clean-up schedule;
+- `auth`: the email settings from step 3. Without `supabase/auth-config.json` it sets up Account only, prints `auth: Account only (no SMTP): email confirmation off`, turns off confirming emails and sets a minimum password length of 8, so Account signs in with an email and password and no email is ever sent;
+- `functions`: every Edge Function, Sharing's and Account's (`functions <name>…` deploys only those). The functions that earlier checkouts deployed under older names are deleted;
+- `files`: on a project set up from a checkout older than Account's backend names, moves the stored files to the `account-files` bucket and deletes the empty old bucket. It's safe to run again (it picks up where it stopped), and does nothing on a project without the old bucket. On a self-hosted Supabase (no Management API), give it the project's address and service role key as `FILES_URL` and `FILES_SERVICE_KEY`.
 
 The script checks everything it needs before it makes a request, and stops with the name of anything missing, such as `SUPABASE_DB_HOST is missing` or `smtp_pass is not filled in`. Migrations that are already applied are skipped, so you can run `deploy.sh all` again after every update of your checkout.
 
@@ -155,9 +156,13 @@ tool/check_public_secrets.sh
 
 It reads the four private files (`sharing.env`, `supabase-credentials.txt`, `supabase/auth-config.json`, `supabase/functions/.env`) and fails if any of their values appears in a file that would be published, meaning any file the `.gitignore` files don't exclude. It also fails if a private file isn't listed in `.gitignore`. It never prints a value, only the file and the name of the key it found. Values every user sees anyway, such as the invite host and the email sender's name, are not counted.
 
-## Household sync on your own backend
+## Account on your own Supabase
 
-The backend from step 5 also runs Household sync. Steps 1 to 5 are all it needs: no invite page, no `sharing.env` and no build of your own. If you skip step 6, set `site_url` (step 3) and `INVITE_ORIGIN` (step 4) to any site of yours; Household sync doesn't use them.
+Account needs no email service, no Resend, no invite page, no `sharing.env` and no build of your own. You need:
+
+1. Step 1 (a Supabase project; the free plan is enough) and step 2 (the credentials file).
+2. Step 4 with only `ACCT_CRON_SECRET` filled in.
+3. Step 5, `supabase/deploy.sh all`, **without** a `supabase/auth-config.json`. `supabase/auth-config.json` is only for Sharing's emailed codes; without it the `auth` step sets your project up for Account alone: confirming emails off, and passwords of at least 8 characters.
 
 You need two values from your project's dashboard:
 
@@ -166,12 +171,27 @@ You need two values from your project's dashboard:
 
 Then point each device at your project:
 
-- **On a TV, phone or computer**, with any build, official releases included: open **Menu → Household sync**, choose **Use my own backend**, and enter the two values. On a TV, **Use your phone or computer** shows a QR code: open it on a phone or computer on the same network, paste both values there and choose **Send to the TV**. Then choose **Check and use** on the device. Builds without a backend of their own, debug builds included, offer only **Use my own backend**.
-- **In the Docker server's web admin**: sign in as an admin, open **Household sync** and enter the same two values. The server only ever uses your own backend.
+- **On the official free APK or Linux `.deb`**: on the first start (or later under Menu → **Account**), choose **Use your own Supabase**. **Builds from source**, debug builds included, offer only **Your own Supabase**. Enter the two values; on a TV, **Use your phone or computer** shows a QR code: open it on a phone or computer on the same network, paste both values there and choose **Send to the TV**. Then choose **Continue**.
+- **In the Docker server's web admin**: sign in as an admin. A new server offers Account right away (or open **Account**); enter the same two values and choose **Continue**. The server only ever uses your own Supabase.
+- **Google Play installs** use only Nightingale TV's backend and can't be pointed at your own.
 
-The app checks the project before it keeps the values. "This backend isn't set up for Household sync" means step 5 hasn't run against that project; "This backend needs updating" means run `supabase/deploy.sh migrations` from an up-to-date checkout. The backend you choose is kept on that device only. Sign in on every device with the same email, and they share one household on your project.
+The app checks the project before it keeps the values. "This Supabase project isn't set up for Nightingale TV" means step 5 hasn't run against that project; "This backend needs updating" means run `supabase/deploy.sh migrations` (and then `supabase/deploy.sh all`) from an up-to-date checkout. The backend you choose is kept on that device only.
 
-The free plan is enough for a household. Its built-in email sender isn't, which is why step 3 matters: sign-in codes go out through your SMTP service.
+Then sign in with an email and password. **No email is sent.** On the first device choose **Create account** and type the password twice; on every other device, and on the Docker server, sign in with the same email and password, and they share one household on your project. A forgotten password can't be reset by email: the project's owner resets it in the Supabase dashboard under **Authentication → Users**, then you sign in with the new one.
+
+If your project also has `supabase/auth-config.json` (Sharing), confirming emails stays on: a new account gets an email to confirm first ("Check your email to confirm the account, then sign in.").
+
+### Undoing the Account rename
+
+`supabase/deploy.sh all` gives a project set up from an older checkout Account's backend names (migration `20261201000016_account_rename.sql`) and moves its files. To go back, with the database's password from step 2:
+
+```sh
+psql "host=<SUPABASE_DB_HOST> port=5432 user=postgres.<project ref> dbname=postgres sslmode=require" \
+  -f supabase/rollback/20261201000016_account_rename_down.sql
+supabase/deploy.sh files --reverse
+```
+
+The first brings back every table, function and clean-up job under the old names, keeping every row; the second moves the files back to their old bucket. The next `supabase/deploy.sh all` renames it again.
 
 ## Trying it out
 

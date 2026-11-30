@@ -2757,6 +2757,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get account => 'الحساب';
 
   @override
+  String get mediaServer => 'خادم الوسائط';
+
+  @override
   String get watching => 'المشاهدة';
 
   @override
@@ -6836,127 +6839,197 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get householdSync => 'مزامنة المنزل';
-
-  @override
-  String get householdSyncSignInTo => 'تسجيل الدخول إلى مزامنة المنزل';
-
-  @override
-  String get householdSyncIntroTitle => 'اجعل كل أجهزة التلفزيون متطابقة';
-
-  @override
-  String get householdSyncIntroWhat =>
-      'سجّل الدخول مرة واحدة، وتبقى الملفات الشخصية والقنوات والإعدادات ومتابعة المشاهدة لهذا المنزل متطابقة على كل تلفزيون وهاتف وكمبيوتر مسجّل الدخول.';
-
-  @override
-  String householdSyncIntroStored(Object backend) {
-    return 'يُحفظ على ⁨$backend⁩: بريدك الإلكتروني، وإعداد هذا المنزل وحالة المشاهدة.';
-  }
-
-  @override
-  String get householdSyncIntroNever =>
+  String get accountIntroNever =>
       'لا يُحفظ أي فيديو أو كلمة مرور أو تسجيل دخول إلى خادم أبدًا. يسجّل كل جهاز الدخول إلى خوادمك بنفسه.';
 
   @override
-  String get householdSyncOptOut =>
+  String get accountOptOut =>
       'عدم تسجيل الدخول يُبقي كل شيء على هذا الجهاز كما هو الآن.';
 
   @override
-  String get householdSyncOfficialBackend => 'الخادم الخلفي لـ Nightingale TV';
+  String get accountOfficialBackend => 'الخادم الخلفي لـ Nightingale TV';
 
   @override
-  String get householdSyncBackend => 'الخادم الخلفي';
+  String get accountSignInTitle => 'تسجيل الدخول إلى Nightingale TV';
 
   @override
-  String householdSyncBackendIs(Object name) {
+  String get accountFeatureEverywhere =>
+      'ملفات منزلك الشخصية وقنواته وإعداداته على كل تلفزيون وهاتف وحاسوب مسجّل الدخول.';
+
+  @override
+  String get accountFeatureContinue =>
+      'يستأنف «متابعة المشاهدة» على أيٍّ منها.';
+
+  @override
+  String get accountFeatureNewTv =>
+      'يُعدّ التلفزيون الجديد نفسه عند تسجيل الدخول.';
+
+  @override
+  String get accountFeatureLive =>
+      'تظهر التغييرات على الأجهزة الأخرى خلال ثوانٍ.';
+
+  @override
+  String get accountStoredOfficial =>
+      'يُخزَّن على الخادم الخلفي لـ Nightingale TV: بريدك الإلكتروني، وإعداد هذا المنزل وحالة المشاهدة فيه.';
+
+  @override
+  String get accountStoredOwn =>
+      'يُخزَّن في مشروع Supabase الخاص بك: بريدك الإلكتروني، وإعداد هذا المنزل وحالة المشاهدة فيه.';
+
+  @override
+  String get accountUseOfficial =>
+      'تسجيل الدخول إلى الخادم الخلفي لـ Nightingale TV';
+
+  @override
+  String get accountOffline =>
+      'تعذّر الوصول إلى الخادم الخلفي. تحقّق من الاتصال بالإنترنت وحاول مرة أخرى.';
+
+  @override
+  String get accountPasswordIntro =>
+      'سجّل الدخول إلى مشروع Supabase الخاص بك ببريد إلكتروني وكلمة مرور. لا يُرسَل أي بريد إلكتروني.';
+
+  @override
+  String get accountPassword => 'كلمة المرور';
+
+  @override
+  String get accountPasswordAgain => 'أعد كتابة كلمة المرور';
+
+  @override
+  String get accountCreate => 'إنشاء حساب';
+
+  @override
+  String get accountHaveAccount => 'لدي حساب بالفعل';
+
+  @override
+  String get accountForgot => 'نسيت كلمة المرور؟';
+
+  @override
+  String get accountForgotBody =>
+      'أعد تعيينها من لوحة تحكم Supabase، ضمن Authentication ثم Users.';
+
+  @override
+  String get accountWrongPassword =>
+      'البريد الإلكتروني وكلمة المرور غير متطابقين.';
+
+  @override
+  String get accountEmailTaken =>
+      'لهذا البريد الإلكتروني حساب بالفعل. سجّل الدخول بدلًا من ذلك.';
+
+  @override
+  String get accountWeakPassword => 'استخدم 8 أحرف على الأقل.';
+
+  @override
+  String get accountPasswordsDiffer => 'كلمتا المرور غير متطابقتين.';
+
+  @override
+  String get accountConfirmEmail =>
+      'أكّد الحساب من بريدك الإلكتروني، ثم سجّل الدخول.';
+
+  @override
+  String get onboardingContinue => 'متابعة';
+
+  @override
+  String get onboardingSkip => 'تخطٍّ';
+
+  @override
+  String get onboardingTryAgain => 'إعادة المحاولة';
+
+  @override
+  String get sharingDeleteKeepsAccount =>
+      'يبقى حسابك، ويستمر كل جهاز في مزامنة إعداده.';
+
+  @override
+  String get accountBackend => 'الخادم الخلفي';
+
+  @override
+  String accountBackendIs(Object name) {
     return 'الخادم الخلفي: ⁨$name⁩';
   }
 
   @override
-  String get householdSyncUseOwnBackend => 'استخدام خادمي الخلفي';
+  String get accountUseOwnBackend => 'استخدام Supabase الخاص بك';
 
   @override
-  String householdSyncUseBuild(Object name) {
+  String accountUseBuild(Object name) {
     return 'استخدام ⁨$name⁩';
   }
 
   @override
-  String get householdSyncNoBackend =>
-      'لا يحتوي هذا الإصدار على خادم خلفي لمزامنة المنزل. استخدم مشروع Supabase الخاص بك: يشرح SELF_HOSTING.md طريقة إعداده.';
+  String get accountNoBackend =>
+      'استخدم مشروع Supabase الخاص بك: يشرح SELF_HOSTING.md كيفية إعداده.';
 
   @override
-  String get householdSyncOwnBackendIntro =>
+  String get accountOwnBackendIntro =>
       'أدخل عنوان مشروع Supabase الخاص بك ومفتاحه العام (publishable key).';
 
   @override
-  String get householdSyncBackendTitle => 'الخادم الخلفي لمزامنة المنزل';
+  String get accountBackendTitle => 'Supabase الخاص بك';
 
   @override
-  String get householdSyncBackendPageIntro =>
+  String get accountBackendPageIntro =>
       'الصق عنوان مشروع Supabase ومفتاحه العام. يتحقق التلفزيون منهما قبل حفظهما.';
 
   @override
-  String get householdSyncBackendAddress => 'عنوان المشروع';
+  String get accountBackendAddress => 'عنوان المشروع';
 
   @override
-  String get householdSyncBackendKey => 'المفتاح العام (publishable key)';
+  String get accountBackendKey => 'المفتاح العام (publishable key)';
 
   @override
-  String get householdSyncBackendSend => 'إرسال إلى التلفزيون';
+  String get accountBackendSend => 'إرسال إلى التلفزيون';
 
   @override
-  String get householdSyncBackendMissing => 'املأ العنوان والمفتاح كليهما.';
+  String get accountBackendMissing => 'املأ العنوان والمفتاح كليهما.';
 
   @override
-  String get householdSyncCheckTv => 'أكمل من التلفزيون';
+  String get accountCheckTv => 'أكمل من التلفزيون';
 
   @override
-  String get householdSyncCheckBackend => 'التحقق والاستخدام';
+  String get accountCheckBackend => 'التحقق والاستخدام';
 
   @override
-  String get householdSyncChecking => 'جارٍ التحقق…';
+  String get accountChecking => 'جارٍ التحقق…';
 
   @override
-  String get householdSyncSecretKey =>
+  String get accountSecretKey =>
       'استخدم المفتاح العام (publishable key)، وليس المفتاح السري (secret key) أبدًا.';
 
   @override
-  String get householdSyncNotSetUp =>
-      'هذا الخادم الخلفي غير مُعدّ لمزامنة المنزل. يشرح SELF_HOSTING.md الطريقة.';
+  String get accountNotSetUp =>
+      'مشروع Supabase هذا غير مُعدّ لـ Nightingale TV. يشرح SELF_HOSTING.md كيفية ذلك.';
 
   @override
-  String get householdSyncUnreachable =>
+  String get accountUnreachable =>
       'تعذّر الوصول إلى مشروع Supabase على هذا العنوان.';
 
   @override
-  String get householdSyncNeedsUpdate => 'يحتاج هذا الخادم الخلفي إلى تحديث.';
+  String get accountNeedsUpdate => 'يحتاج هذا الخادم الخلفي إلى تحديث.';
 
   @override
-  String get householdSyncNeedsUpdateOwn =>
-      'شغّل supabase/deploy.sh migrations.';
+  String get accountNeedsUpdateOwn => 'شغّل supabase/deploy.sh migrations.';
 
   @override
-  String get householdSyncChangeBackendTitle => 'تغيير الخادم الخلفي؟';
+  String get accountChangeBackendTitle => 'تغيير الخادم الخلفي؟';
 
   @override
-  String get householdSyncChangeBackendBody =>
+  String get accountChangeBackendBody =>
       'يتوقف هذا الجهاز عن المزامنة مع الخادم الخلفي الحالي ويحتفظ بإعداده. لا يُحذف شيء هناك.';
 
   @override
-  String get householdSyncJoinTitle => 'لهذا التلفزيون إعداده الخاص';
+  String get accountJoinTitle => 'لهذا التلفزيون إعداده الخاص';
 
   @override
-  String get householdSyncJoinBody =>
+  String get accountJoinBody =>
       'يحتوي حسابك على منزل بالفعل. اختر أيهما يحتفظ به هذا التلفزيون. في الحالتين يمكن التراجع عنه من النسخ الاحتياطي والاستعادة.';
 
   @override
-  String get householdSyncJoinAccount => 'استخدام المنزل الموجود في حسابك';
+  String get accountJoinAccount => 'استخدام المنزل الموجود في حسابك';
 
   @override
-  String get householdSyncJoinReplace => 'استبداله بإعداد هذا التلفزيون';
+  String get accountJoinReplace => 'استبداله بإعداد هذا التلفزيون';
 
   @override
-  String householdSyncSide(Object profiles, int count) {
+  String accountSide(Object profiles, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -6971,24 +7044,24 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get householdSyncJoinUndoNote =>
-      'يعيد التراجع إعداد هذا التلفزيون ويسجّل خروجه من مزامنة المنزل. بعدها يسجّل كل ملف شخصي الدخول إلى خوادمه مجددًا.';
+  String get accountJoinUndoNote =>
+      'يعيد التراجع إعداد هذا التلفزيون ويسجّل خروجه من حسابك. ثم يسجّل كل ملف شخصي الدخول إلى خوادمه من جديد.';
 
   @override
-  String householdSyncSignedInAs(Object email) {
+  String accountSignedInAs(Object email) {
     return 'تم تسجيل الدخول باسم ⁨$email⁩';
   }
 
   @override
-  String householdSyncSynced(Object when) {
+  String accountSynced(Object when) {
     return 'تمت المزامنة ⁨$when⁩';
   }
 
   @override
-  String get householdSyncNotYet => 'لم تتم المزامنة بعد';
+  String get accountNotYet => 'لم تتم المزامنة بعد';
 
   @override
-  String householdSyncSending(int count) {
+  String accountSending(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -7003,7 +7076,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String householdSyncCantReach(int count) {
+  String accountCantReach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -7018,73 +7091,70 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get householdSyncFullFiles =>
-      'مزامنة المنزل ممتلئة: الشعارات والملفات.';
+  String get accountFullFiles => 'حسابك ممتلئ: الشعارات والملفات.';
 
   @override
-  String get householdSyncFullRecords =>
-      'مزامنة المنزل ممتلئة: القنوات والإعدادات.';
+  String get accountFullRecords => 'حسابك ممتلئ: القنوات والإعدادات.';
 
   @override
-  String get householdSyncFullDevices =>
-      'يحتوي هذا المنزل على 10 أجهزة. أزل جهازًا من الأجهزة أولًا.';
+  String get accountFullDevices =>
+      'لدى هذا الحساب 10 أجهزة. أزل جهازًا من «الأجهزة» أولًا.';
 
   @override
-  String get householdSyncWaitingUndo =>
+  String get accountWaitingUndo =>
       'توجد تغييرات من جهاز آخر بانتظار التطبيق: تعذّر حفظ نقطة تراجع أولًا.';
 
   @override
-  String get householdSyncSignedOutRefused =>
+  String get accountSignedOutRefused =>
       'تم تسجيل الخروج. سجّل الدخول مجددًا لمتابعة المزامنة.';
 
   @override
-  String get householdSyncRemoved =>
-      'أُزيل هذا الجهاز من مزامنة المنزل. يبقى إعداده كما هو.';
+  String get accountRemoved => 'أُزيل هذا الجهاز من حسابك. يُحتفظ بإعداده.';
 
   @override
-  String get householdSyncSyncNow => 'المزامنة الآن';
+  String get accountSyncNow => 'المزامنة الآن';
 
   @override
-  String get householdSyncDevices => 'الأجهزة';
+  String get accountDevices => 'الأجهزة';
 
   @override
-  String get householdSyncThisDevice => 'هذا الجهاز';
+  String get accountThisDevice => 'هذا الجهاز';
 
   @override
-  String householdSyncLastSynced(Object when) {
+  String accountLastSynced(Object when) {
     return 'آخر مزامنة ⁨$when⁩';
   }
 
   @override
-  String get householdSyncKindTv => 'Android TV';
+  String get accountKindTv => 'Android TV';
 
   @override
-  String get householdSyncKindPhone => 'هاتف';
+  String get accountKindPhone => 'هاتف';
 
   @override
-  String get householdSyncKindLinux => 'Linux';
+  String get accountKindLinux => 'Linux';
 
   @override
-  String get householdSyncKindServer => 'خادم Docker';
+  String get accountKindServer => 'خادم Docker';
 
   @override
-  String householdSyncRemoveTitle(Object name) {
+  String accountRemoveTitle(Object name) {
     return 'إزالة ⁨$name⁩؟';
   }
 
   @override
-  String get householdSyncRemoveBody =>
+  String get accountRemoveBody =>
       'يتوقف عن المزامنة في المرة القادمة التي يتصل فيها، ويحتفظ بإعداده.';
 
   @override
-  String get householdSyncSignOutTitle => 'تسجيل الخروج من مزامنة المنزل؟';
+  String get accountSignOutTitle => 'تسجيل الخروج من حسابك؟';
 
   @override
-  String get householdSyncSignOutBody =>
+  String get accountSignOutBody =>
       'يتوقف هذا الجهاز عن المزامنة ويحتفظ بإعداده. تستمر أجهزة المنزل الأخرى في المزامنة.';
 
   @override
-  String householdSyncSignOutWaiting(int count) {
+  String accountSignOutWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -7099,24 +7169,24 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get householdSyncDelete => 'حذف بيانات المنزل';
+  String get accountDelete => 'حذف بيانات الحساب';
 
   @override
-  String get householdSyncDeleteTitle => 'حذف بيانات المنزل؟';
+  String get accountDeleteTitle => 'حذف بيانات الحساب؟';
 
   @override
-  String get householdSyncDeleteBody =>
-      'يحذف هذا من الخادم الخلفي الملفات الشخصية والقنوات والإعدادات وحالة المشاهدة والشعارات والأجهزة الخاصة بالمنزل. يُسجَّل خروج كل جهاز من مزامنة المنزل ويحتفظ بإعداده الخاص.';
+  String get accountDeleteBody =>
+      'يحذف هذا من الخادم الخلفي ملفات المنزل الشخصية وقنواته وإعداداته وحالة المشاهدة والشعارات والأجهزة. يسجّل كل جهاز خروجه من حسابك ويحتفظ بإعداده الخاص.';
 
   @override
-  String get householdSyncDeleted =>
-      'حُذفت بيانات المنزل. يحتفظ كل جهاز بإعداده الخاص.';
+  String get accountDeleted =>
+      'حُذفت بيانات الحساب. يحتفظ كل جهاز بإعداده الخاص.';
 
   @override
-  String get householdSyncJustNow => 'الآن';
+  String get accountJustNow => 'الآن';
 
   @override
-  String householdSyncMinutesAgo(int count) {
+  String accountMinutesAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -7131,7 +7201,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String householdSyncHoursAgo(int count) {
+  String accountHoursAgo(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
@@ -7146,9 +7216,9 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get householdSyncJoinReplaceServer => 'استبداله بإعداد هذا الخادم';
+  String get accountJoinReplaceServer => 'استبداله بإعداد هذا الخادم';
 
   @override
-  String get householdSyncServerIntro =>
+  String get accountServerIntro =>
       'اجعل الملفات الشخصية والقنوات والإعدادات على هذا الخادم متطابقة مع أجهزة تلفزيون المنزل. تبقى حسابات الخادم وملفاتها الشخصية على الخادم.';
 }
