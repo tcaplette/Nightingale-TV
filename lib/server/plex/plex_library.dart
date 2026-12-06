@@ -58,7 +58,8 @@ LibraryIndex libraryIndexFromPlex({
         season: show.season,
         episode: number,
         added: _epoch(e['addedAt']),
-        playCount: _int(e['viewCount']) ?? 0));
+        playCount: _int(e['viewCount']) ?? 0,
+        lastPlayed: _epoch(e['lastViewedAt'])));
   }
 
   final movieEntries = <MediaEntry>[];
@@ -72,7 +73,8 @@ LibraryIndex libraryIndexFromPlex({
         title: name,
         genres: _tags(m['Genre']),
         officialRating: m['contentRating'] as String?,
-        playCount: _int(m['viewCount']) ?? 0));
+        playCount: _int(m['viewCount']) ?? 0,
+        lastPlayed: _epoch(m['lastViewedAt'])));
   }
 
   final commercialEntries = <MediaEntry>[];
@@ -143,6 +145,7 @@ MediaEntry _entry(Map<String, Object?> item, MediaKind kind, Duration runtime,
     List<String> poolIds = const [],
     DateTime? added,
     int playCount = 0,
+    DateTime? lastPlayed,
     bool chapters = true}) {
   final media = _first(item['Media']);
   final part = _first(media?['Part']);
@@ -173,6 +176,7 @@ MediaEntry _entry(Map<String, Object?> item, MediaKind kind, Duration runtime,
     added: added,
     streamPath: part?['key'] as String?,
     playCount: playCount,
+    lastPlayed: lastPlayed,
     providerIds: plexProviderIds(item['Guid']),
   );
 }

@@ -117,9 +117,10 @@ void main() {
     });
 
     test('group-title: a group, else the automatic group, else the profile', () async {
-      // All Shows (2) is in no group and no automatic group.
+      // All Shows (1, Gamma), 2000s Comedy TV (2) in no group and no
+      // automatic group, Movie Channel (3).
       final library = fakeLibrary(
-          shows: const {'Alpha': 20, 'Beta': 20, 'Gamma': 4},
+          shows: const {'Alpha': 59, 'Beta': 59, 'Gamma': 66},
           genres: const {
             'Alpha': ['Comedy'],
             'Beta': ['Comedy'],

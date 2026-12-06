@@ -7,6 +7,7 @@ import 'package:nightingale_tv/commercials/commercial_pool.dart';
 import 'package:nightingale_tv/library/library_index.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
+import 'package:nightingale_tv/library/index_builder.dart';
 
 import 'fake_playback.dart';
 import 'portrait_harness.dart';
@@ -22,7 +23,8 @@ class _Library extends FakeClient {
           Set<String> channelRoots = const {},
           bool providerIds = false,
           void Function(String status)? onStatus,
-          void Function(List<ServerLibrary> libraries)? onLibraries}) async =>
+          void Function(List<ServerLibrary> libraries)? onLibraries,
+          IndexFinish? finish}) async =>
       index;
 }
 

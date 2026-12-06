@@ -72,3 +72,25 @@ const _movies = <(String, List<String>)>[
   ("Wayne's World 2", ['Comedy', 'Music']),
   ('The Wedding Singer', ['Romance', 'Comedy']),
 ];
+
+/// The test server's library as a server listing no show years: no decade
+/// channels, so its genre channels and their dayparts form.
+FixtureLibrary testServerGenreLibrary() => FixtureLibrary(
+      items: [
+        for (final (id, name, _, genres, count) in _shows)
+          FixtureItem(id, name, genres: genres, logo: true, episodes: _episodes(count)),
+      ],
+      unnamed: 100,
+      namedMovies: _movies,
+    );
+
+/// Laugh Track with a Movie Night: three comedy shows, two dramas and 80
+/// comedy movies (127 hours), enough for an Evening block and Comedy
+/// Movies both. No show years, so no decade channel takes them.
+FixtureLibrary eveningLibrary() => FixtureLibrary(
+      items: [
+        for (var i = 1; i <= 3; i++) FixtureItem('c$i', 'Comedy $i', genres: ['Comedy'], episodes: _episodes(40)),
+        for (var i = 1; i <= 2; i++) FixtureItem('d$i', 'Drama $i', genres: ['Drama'], episodes: _episodes(40)),
+      ],
+      movies: const {'Comedy': 80},
+    );

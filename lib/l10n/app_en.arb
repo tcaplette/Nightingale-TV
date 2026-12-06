@@ -2238,6 +2238,19 @@
       }
     }
   },
+  "placedMovies": "{genreText} movies",
+  "@placedMovies": {
+    "description": "The movies placed on a generated channel or Evening block (lineup-rewrite): \"Plays comedy movies.\"",
+    "placeholders": {
+      "genreText": {
+        "type": "Object"
+      }
+    }
+  },
+  "placedMovies2": "movies",
+  "@placedMovies2": {
+    "description": "The movies placed on a generated mix channel (lineup-rewrite): \"Plays movies.\""
+  },
   "everyMovie2": "every movie",
   "everyShow": "every {genreText} show",
   "@everyShow": {
@@ -2246,6 +2259,19 @@
         "type": "Object"
       }
     }
+  },
+  "placedShows": "{genreText} shows",
+  "@placedShows": {
+    "description": "A generated channel's own shows of a genre or decade (lineup-rewrite): \"Plays 90s comedy shows.\"",
+    "placeholders": {
+      "genreText": {
+        "type": "Object"
+      }
+    }
+  },
+  "placedShows2": "shows",
+  "@placedShows2": {
+    "description": "A generated mix channel's own shows (lineup-rewrite): \"Plays shows.\""
   },
   "or": "{genresCount} or {last}",
   "@or": {
@@ -4797,9 +4823,13 @@
     "description": "Servers screen, above Add a server: the kinds of server that can be added. Jellyfin, Emby, Plex, SMB and NAS aren't translated."
   },
   "youTube": "YouTube",
-  "youTubeTerms": "By signing in you agree to YouTube's Terms of Service and the Nightingale TV privacy policy.",
+  "youTubeTerms": "By signing in you agree to YouTube's Terms of Service, the Nightingale TV terms of service and the Nightingale TV privacy policy.",
   "youTubeTermsOfService": "YouTube Terms of Service",
   "privacyPolicy": "Privacy policy",
+  "termsOfService": "Terms of service",
+  "@termsOfService": {
+    "description": "YouTube sign-in consent and the about page: the label under the QR code of the Nightingale TV terms of service."
+  },
   "youTubeEnterCode": "On your phone or computer, go to {address} and enter this code.",
   "@youTubeEnterCode": {
     "placeholders": {
@@ -4854,6 +4884,14 @@
     }
   },
   "useMyOwnClient": "Use my own client",
+  "youTubeOwnClientHint": "Can't sign in with Nightingale TV's client? Use your own Google client.",
+  "@youTubeOwnClientHint": {
+    "description": "YouTube code step, under the code: offered when signing in with Nightingale TV's Google client is blocked."
+  },
+  "useMyOwnGoogleClient": "Use my own Google client",
+  "@useMyOwnGoogleClient": {
+    "description": "YouTube code step: button that opens the own Google client screen."
+  },
   "signInToYouTubeAgain": "Sign in to YouTube again",
   "ownClientTitle": "Your own Google client",
   "clientId": "Client ID",
@@ -4971,6 +5009,100 @@
   "undoDeletingAProfile": "Undo deleting a profile",
   "undoUpdate": "Undo update",
   "undoLineupCleanup": "Undo lineup cleanup",
+  "undoLineupRebuild": "Undo lineup rebuild",
+  "@undoLineupRebuild": {
+    "description": "Button on an undo point saved before the one-time lineup rebuild that gives every title one home channel."
+  },
+  "lineupRebuiltTitle": "Your channels were rebuilt",
+  "@lineupRebuiltTitle": {
+    "description": "Title of the one-time notice after the lineup was rebuilt so every title airs on one channel."
+  },
+  "lineupRebuiltMessage": "Every show, movie and song now airs on one channel, so your channels no longer repeat each other. Your library makes {count, plural, =1{1 channel} other{{count} channels}} now. To go back to the old lineup, restore the undo point in Backups.",
+  "@lineupRebuiltMessage": {
+    "description": "Body of the one-time notice after the lineup rebuild.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "channelsSetting": "Channels: {value}",
+  "@channelsSetting": {
+    "description": "Menu row for the Channels setting: how many generated channels the lineup has at most.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "channelsAutomaticUpTo": "Automatic (up to {capacity})",
+  "@channelsAutomaticUpTo": {
+    "description": "The Channels setting on Automatic; capacity is how many channels the library fills without repeats.",
+    "placeholders": {
+      "capacity": {
+        "type": "int"
+      }
+    }
+  },
+  "channelsFillUpTo": "{capacity, plural, =1{Your library fills 1 channel without repeats.} other{Your library fills up to {capacity} channels without repeats.}}",
+  "@channelsFillUpTo": {
+    "description": "Under the Channels setting: the most channels the library can fill without repeating itself.",
+    "placeholders": {
+      "capacity": {
+        "type": "int"
+      }
+    }
+  },
+  "channelsAutomaticHelp": "Automatic makes every channel your library fills, up to 60.",
+  "@channelsAutomaticHelp": {
+    "description": "Explains the Automatic choice of the Channels setting."
+  },
+  "howManyChannels": "How many channels?",
+  "@howManyChannels": {
+    "description": "Title of the picker for the Channels setting."
+  },
+  "musicChannels": "Music channels",
+  "@musicChannels": {
+    "description": "The Music channels setting: generated radio and music video channels on or off."
+  },
+  "musicChannelsValue": "Music channels: {value}",
+  "@musicChannelsValue": {
+    "description": "Menu row for the Music channels setting; value is On or Off.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "musicChannelsHelp": "Radio and music video channels made from your music. Ones you made yourself stay.",
+  "@musicChannelsHelp": {
+    "description": "Explains the Music channels setting."
+  },
+  "lineupSettings": "Lineup",
+  "@lineupSettings": {
+    "description": "Heading of the web admin's section with the Channels and Music channels settings."
+  },
+  "clearWatchHistory": "Clear watch history",
+  "@clearWatchHistory": {
+    "description": "Menu button and web admin action that removes what the app remembers a profile watched."
+  },
+  "clearWatchHistoryQuestion": "Clear watch history?",
+  "@clearWatchHistoryQuestion": {
+    "description": "Title of the confirmation before clearing a profile's watch history."
+  },
+  "clearWatchHistoryMessage": "What this app remembers {name} watched is removed, on every device in the household, so recently watched programs no longer wait at the back of the channels. What your servers and shares remember stays.",
+  "@clearWatchHistoryMessage": {
+    "description": "Confirmation text before clearing a profile's watch history; name is the profile's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "watchHistoryCleared": "Watch history cleared",
+  "@watchHistoryCleared": {
+    "description": "Shown after a profile's watch history was cleared."
+  },
   "undoTitle": "{action} · {time}",
   "@undoTitle": {
     "placeholders": {
@@ -5280,5 +5412,19 @@
     }
   },
   "accountJoinReplaceServer": "Replace it with this server's setup",
-  "accountServerIntro": "Keep this server's profiles, channels and settings in step with the household's TVs. The server's accounts and their profiles stay on the server."
+  "accountServerIntro": "Keep this server's profiles, channels and settings in step with the household's TVs. The server's accounts and their profiles stay on the server.",
+  "audioMono": "Mono",
+  "audioStereo": "Stereo",
+  "audioCommentary": "Commentary",
+  "audioDescriptionTrack": "Audio description",
+  "audioButton": "Audio",
+  "audioValue": "Audio: {name}",
+  "@audioValue": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "audioOnlyOne": "Only one audio track"
 }

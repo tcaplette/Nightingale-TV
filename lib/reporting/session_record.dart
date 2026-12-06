@@ -28,6 +28,7 @@ class SessionRecord extends ChangeNotifier {
     List<StartupStep>? steps,
     List<TrailEntry>? trail,
     this.memory,
+    this.servers,
     List<RecentReport>? reports,
     DateTime Function()? now,
   })  : steps = steps ?? [],
@@ -109,6 +110,10 @@ class SessionRecord extends ChangeNotifier {
   final List<TrailEntry> trail;
   MemorySample? memory;
 
+  /// The active profile's server and library counts (multi-server-memory
+  /// D6), for an "Unexpected exit" about this session. Counts only.
+  Map<String, int>? servers;
+
   /// The last [reportsKept] reports this device sent, oldest first.
   final List<RecentReport> reports;
 
@@ -160,6 +165,10 @@ class SessionRecord extends ChangeNotifier {
       steps: list('steps', StartupStep.fromJson),
       trail: list('trail', TrailEntry.fromJson),
       memory: json['memory'] is Map<String, Object?> ? MemorySample.fromJson(json['memory']! as Map<String, Object?>) : null,
+      servers: switch (json['servers']) {
+        final Map<String, Object?> m => {for (final e in m.entries) if (e.value case final int n) e.key: n},
+        _ => null,
+      },
       reports: list('reports', RecentReport.fromJson),
     );
   }
@@ -179,6 +188,7 @@ class SessionRecord extends ChangeNotifier {
         'steps': [for (final s in steps) s.toJson()],
         'trail': [for (final t in trail) t.toJson()],
         'memory': memory?.toJson(),
+        if (servers != null) 'servers': servers,
         'reports': [for (final r in reports) r.toJson()],
       };
 
@@ -233,6 +243,13 @@ class SessionRecord extends ChangeNotifier {
     steps.add(step);
     this.stage = stage;
     if (recording) unawaited(saveNow());
+  }
+
+  /// The active profile's counts changed; saved within [throttle].
+  void setServers(Map<String, int> counts) {
+    if (mapEquals(servers, counts)) return;
+    servers = Map.unmodifiable(counts);
+    if (recording) saveSoon();
   }
 
   void setMemory(MemorySample sample) {

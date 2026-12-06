@@ -22,7 +22,12 @@ void main() {
   late DateTime now;
 
   final library = fakeLibrary(
-    shows: {'Alpha': 20, 'Beta': 20, 'Gamma': 20, 'Delta': 20, 'Echo': 20, 'Fox': 20, 'Golf': 20, 'Hotel': 20},
+    // Five channels of a day each (lineup-rewrite): All Shows (India and
+    // Juliet), then 2000s Comedy, Drama, Kids and Mystery & Thrills TV.
+    shows: {
+      'Alpha': 59, 'Beta': 59, 'Gamma': 59, 'Delta': 59, 'Echo': 59, 'Fox': 59, 'Golf': 59, 'Hotel': 59, //
+      'India': 50, 'Juliet': 50,
+    },
     genres: {
       'Alpha': ['Comedy'],
       'Beta': ['Comedy'],

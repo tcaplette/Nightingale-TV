@@ -13,13 +13,19 @@
 // PLEX_TOKEN is the Docker Plex server's own token (its Preferences.xml
 // PlexOnlineToken): the server is claimed, and signing in through plex.tv
 // needs a person to link a code. Credentials only ever come from the
-// environment.
+// environment, or on a device from --dart-define (the same names).
+//
+// On an Android emulator: pass the settings with --dart-define, with
+// EMBY_URL=http://10.0.2.2:8096 and PLEX_URL=http://10.0.2.2:32400. A device
+// can't stop Docker Plex itself (the mirrored failover check), so it prints
+// `MULTI_HOST docker stop nightingale-plex` (and `start`) for the host
+// script watching its output to run.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:media_kit/media_kit.dart' hide AudioTrack;
 import 'package:nightingale_tv/app_scope.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel.dart';
@@ -27,6 +33,7 @@ import 'package:nightingale_tv/commercials/commercial_pool.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
 import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 import 'package:nightingale_tv/main.dart';
+import 'package:nightingale_tv/platform/platform_info.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/profiles/household.dart';
 import 'package:nightingale_tv/server/media_server.dart';
@@ -36,7 +43,33 @@ import 'package:nightingale_tv/ui/tv_screen.dart';
 
 import 'media_servers_live_test.dart' show Recording;
 
-final _env = Platform.environment;
+const _defines = {
+  'MULTI': String.fromEnvironment('MULTI'),
+  'JF_URL': String.fromEnvironment('JF_URL'),
+  'JF_USER': String.fromEnvironment('JF_USER'),
+  'JF_PASSWORD': String.fromEnvironment('JF_PASSWORD'),
+  'EMBY_URL': String.fromEnvironment('EMBY_URL'),
+  'EMBY_USER': String.fromEnvironment('EMBY_USER'),
+  'EMBY_PASSWORD': String.fromEnvironment('EMBY_PASSWORD'),
+  'PLEX_URL': String.fromEnvironment('PLEX_URL'),
+  'PLEX_TOKEN': String.fromEnvironment('PLEX_TOKEN'),
+};
+final _env = {
+  ...Platform.environment,
+  for (final e in _defines.entries)
+    if (e.value.isNotEmpty) e.key: e.value,
+};
+
+/// Stops or starts Docker Plex: on a PC here, on a device through the host
+/// script watching the output.
+Future<void> _plexDocker(String action) async {
+  if (Platform.isAndroid) {
+    // ignore: avoid_print
+    print('MULTI_HOST docker $action nightingale-plex');
+    return;
+  }
+  await Process.run('sg', ['docker', '-c', 'docker $action nightingale-plex']);
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -47,7 +80,10 @@ void main() {
       markTestSkipped('Set MULTI=different or MULTI=mirrored, with the servers up.');
       return;
     }
-    MediaKit.ensureInitialized();
+    // As main() does: mpv everywhere but Android, and a TV's focus always shows.
+    if (!Platform.isAndroid) MediaKit.ensureInitialized();
+    await tester.runAsync(PlatformInfo.init);
+    if (PlatformInfo.isTelevision) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     // Down servers are tried again sooner than the app's minute.
     AppState.serverPingInterval = const Duration(seconds: 5);
     final dir = await Directory.systemTemp.createTemp('nightingale_tv_multi');
@@ -88,14 +124,16 @@ void main() {
     debugPrint('Main (${app.session!.serverName}): ${mainOnly.series.length} shows, ${mainOnly.episodes.length} '
         'episodes, ${mainOnly.movies.length} movies; ${app.channels.length} channels');
     final channelsBefore = {for (final c in app.channels) c.id: (c.number, [...c.playlist])};
+    // What each channel has on the air now, until when.
     final now0 = DateTime.now();
     final airingBefore = {
-      for (final c in app.channels) c.id: app.scheduleFor(c)?.programAt(now0.add(const Duration(minutes: 7))).item?.id,
+      for (final c in app.channels)
+        if (app.scheduleFor(c)?.programAt(now0) case final p? when p.item != null) c.id: (id: p.item!.id, end: p.end),
     };
 
     // ---- Docker Plex, added ----
     await io(() async {
-      const url = 'http://127.0.0.1:32400';
+      final url = _env['PLEX_URL'] ?? 'http://127.0.0.1:32400';
       final found = await identifyServer(url, deviceId: app.settings.installId, deviceName: app.deviceName);
       found.client.close();
       final session = ServerSession(
@@ -140,16 +178,18 @@ void main() {
     } else {
       expect(lib.series.where((s) => s.name == 'Maple Street'), hasLength(1));
       expect(lib.series.length, greaterThan(mainOnly.series.length));
-      // Adding a server with other programs leaves what's on the air alone.
+      // Adding a server with other programs leaves what's on the air now
+      // alone (its programs join right after it), and every channel's number.
       final now = DateTime.now();
+      var checked = 0;
       for (final c in app.channels) {
-        if (!channelsBefore.containsKey(c.id) || airingBefore[c.id] == null) continue;
-        expect(c.number, channelsBefore[c.id]!.$1, reason: c.name);
-        if (now.isBefore(now0.add(const Duration(minutes: 6)))) {
-          expect(app.scheduleFor(c)?.programAt(now0.add(const Duration(minutes: 7))).item?.id, airingBefore[c.id],
-              reason: '${c.name} airs the same program');
-        }
+        if (channelsBefore[c.id] case final before?) expect(c.number, before.$1, reason: c.name);
+        final airing = airingBefore[c.id];
+        if (airing == null || !now.isBefore(airing.end)) continue;
+        expect(app.scheduleFor(c)?.programAt(now).item?.id, airing.id, reason: '${c.name} airs the same program');
+        checked++;
       }
+      expect(checked, greaterThan(0), reason: 'programs still on the air were checked');
     }
     final both = app.channels.where((c) =>
         c.playlist.any((id) => ServerSet.keyOf(id) == 's2') && c.playlist.any((id) => ServerSet.keyOf(id) == 'main'));
@@ -220,10 +260,20 @@ void main() {
     final plexItem = tuner.segment!.item!;
     final plexRaw = ServerSet.rawId(plexItem.copies.firstWhere((c) => ServerSet.keyOf(c.id) == 's2').id);
     debugPrint('On ${onPlex.name} from Plex: ${plexItem.title} (Plex $plexRaw) — Plex: ${plex.log.join(' ')}');
-    expect(plex.log, contains('stream:$plexRaw'));
+    // Opened on Plex: streamed as it is (PCs), or after Android's playback
+    // decision, as it is or converted.
+    expect(plex.log.where((l) => l == 'stream:$plexRaw' || l.startsWith('decide:$plexRaw@')), isNotEmpty);
     expect(plex.log, contains('start:$plexRaw'));
-    expect(home.log.where((l) => l.startsWith('start:') || l.startsWith('stream:')), isEmpty,
-        reason: 'nothing of this program goes to the other server');
+    // Nothing of this program goes to the other server: its copy there
+    // isn't streamed or started. (Its breaks, and the next program, may come
+    // from whichever server has them.)
+    final mainCopies = [
+      for (final c in plexItem.copies)
+        if (ServerSet.keyOf(c.id) == 'main') ...[c.id, c.sourceId]
+    ];
+    expect(home.log.where((l) => mainCopies.any((id) => l == 'stream:$id' || l == 'start:$id' || l.startsWith('decide:$id@'))),
+        isEmpty,
+        reason: "this program's copy on the other server isn't used");
 
     if (mode == 'different') {
       home.log.clear();
@@ -242,13 +292,33 @@ void main() {
 
     if (mode == 'mirrored') {
       // ---- Failover: Plex stops mid-program ----
+      // The player holds minutes of a local server's video, so a program
+      // playing on doesn't notice for a while; opened again (the viewer
+      // tunes away and back), it plays from the server that answers.
       final ch = await bringOnAir('s2');
       await tuneAndPlay(ch);
       await wait(const Duration(seconds: 5));
       expect(tuner.debugPlayingKey, 's2');
       final program = tuner.program!;
       debugPrint('Stopping Plex during ${program.item!.title}');
-      await io(() => Process.run('sg', ['docker', '-c', 'docker stop nightingale-plex']));
+      await io(() => _plexDocker('stop'));
+      // Until Plex is known to be down (its port refuses at once).
+      for (var i = 0; i < 40; i++) {
+        final up = await io(() async {
+          try {
+            await (await HttpClient().getUrl(Uri.parse('${_env['PLEX_URL'] ?? 'http://127.0.0.1:32400'}/identity'))).close();
+            return true;
+          } on Object {
+            return false;
+          }
+        });
+        if (!up) break;
+        await wait(const Duration(milliseconds: 500));
+      }
+      final other = app.channels.firstWhere((c) => c.id != ch.id && !c.isMusic && !c.isLive);
+      await io(() => tuner.tune(other));
+      await wait(const Duration(seconds: 2));
+      await io(() => tuner.tune(ch));
       for (var i = 0; i < 240 && tuner.debugPlayingKey != 'main'; i++) {
         await wait(const Duration(milliseconds: 500));
       }
@@ -268,7 +338,7 @@ void main() {
       expect(app.servers.byKey('s2')!.state, ServerState.unreachable);
 
       // Back up: tried again, and used again.
-      await io(() => Process.run('sg', ['docker', '-c', 'docker start nightingale-plex']));
+      await io(() => _plexDocker('start'));
       for (var i = 0; i < 240 && app.servers.byKey('s2')!.state != ServerState.ok; i++) {
         await wait(const Duration(milliseconds: 500));
       }

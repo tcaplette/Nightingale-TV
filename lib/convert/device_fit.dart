@@ -86,13 +86,14 @@ abstract final class DeviceFit {
     return true;
   }
 
-  /// How [probe] of a file named [extension] plays under [profile].
-  static FitMethod decide(SmbProbe probe, String extension, Map<String, Object?> profile) {
+  /// How [probe] of a file named [extension] plays under [profile], with
+  /// its [audio]th audio track the one heard (audio-tracks D5).
+  static FitMethod decide(SmbProbe probe, String extension, Map<String, Object?> profile, {int audio = 0}) {
     final video = probe.video;
-    final audio = probe.audio.firstOrNull;
+    final sound = _track(probe, audio);
     final containers = containersOf(probe.container, extension);
     final videoCodec = video == null ? null : codecOf(video.codec);
-    final audioCodec = audio == null ? null : codecOf(audio.codec);
+    final audioCodec = sound == null ? null : codecOf(sound.codec);
     final direct = (profile['DirectPlayProfiles'] as List? ?? const []).whereType<Map<String, Object?>>();
     final decodable = video == null || decodes(profile, video);
     bool takesAudio(List<String> codecs) => audioCodec == null || codecs.isEmpty || codecs.contains(audioCodec);
@@ -108,9 +109,15 @@ abstract final class DeviceFit {
     return copies ? FitMethod.directStream : FitMethod.transcode;
   }
 
-  /// Whether the sound plays as it is inside a conversion's MPEG-TS.
-  static bool keepsAudio(SmbProbe probe, Map<String, Object?> profile) {
-    final codec = probe.audio.isEmpty ? null : codecOf(probe.audio.first.codec);
+  /// [probe]'s [audio]th audio track, else its first; null with none.
+  static ProbeAudio? _track(SmbProbe probe, int audio) =>
+      audio >= 0 && audio < probe.audio.length ? probe.audio[audio] : probe.audio.firstOrNull;
+
+  /// Whether the [audio]th track's sound plays as it is inside a
+  /// conversion's MPEG-TS.
+  static bool keepsAudio(SmbProbe probe, Map<String, Object?> profile, {int audio = 0}) {
+    final track = _track(probe, audio);
+    final codec = track == null ? null : codecOf(track.codec);
     final ts = (profile['TranscodingProfiles'] as List? ?? const []).whereType<Map<String, Object?>>().firstOrNull;
     return codec != null && ts != null && codec != 'aac' && _list(ts['AudioCodec']).contains(codec);
   }

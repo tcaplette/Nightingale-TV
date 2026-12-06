@@ -3369,12 +3369,28 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String placedMovies(Object genreText) {
+    return 'أفلام ⁨$genreText⁩';
+  }
+
+  @override
+  String get placedMovies2 => 'أفلام';
+
+  @override
   String get everyMovie2 => 'كل الأفلام';
 
   @override
   String everyShow(Object genreText) {
     return 'كل برامج ⁨$genreText⁩';
   }
+
+  @override
+  String placedShows(Object genreText) {
+    return 'برامج ⁨$genreText⁩';
+  }
+
+  @override
+  String get placedShows2 => 'برامج';
 
   @override
   String or(Object genresCount, Object last) {
@@ -6416,13 +6432,16 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get youTubeTerms =>
-      'بتسجيل الدخول، أنت توافق على بنود خدمة YouTube وسياسة خصوصية Nightingale TV.';
+      'بتسجيل الدخول، أنت توافق على بنود خدمة YouTube وبنود خدمة Nightingale TV وسياسة خصوصية Nightingale TV.';
 
   @override
   String get youTubeTermsOfService => 'بنود خدمة YouTube';
 
   @override
   String get privacyPolicy => 'سياسة الخصوصية';
+
+  @override
+  String get termsOfService => 'بنود الخدمة';
 
   @override
   String youTubeEnterCode(String address) {
@@ -6491,6 +6510,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get useMyOwnClient => 'استخدام عميلي الخاص';
+
+  @override
+  String get youTubeOwnClientHint =>
+      'لا يمكنك تسجيل الدخول بعميل Nightingale TV؟ استخدم عميل Google الخاص بك.';
+
+  @override
+  String get useMyOwnGoogleClient => 'استخدام عميل Google الخاص بي';
 
   @override
   String get signInToYouTubeAgain => 'تسجيل الدخول إلى YouTube مرة أخرى';
@@ -6659,6 +6685,88 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get undoLineupCleanup => 'التراجع عن تنظيف قائمة القنوات';
+
+  @override
+  String get undoLineupRebuild => 'التراجع عن إعادة بناء قائمة القنوات';
+
+  @override
+  String get lineupRebuiltTitle => 'تمت إعادة بناء قنواتك';
+
+  @override
+  String lineupRebuiltMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count قناة',
+      many: '$count قناة',
+      few: '$count قنوات',
+      two: 'قناتين',
+      one: 'قناة واحدة',
+      zero: 'لا قنوات',
+    );
+    return 'يُعرض الآن كل مسلسل وفيلم وأغنية على قناة واحدة، فلا تكرر قنواتك بعضها بعضًا. تكوّن مكتبتك الآن $_temp0. للعودة إلى قائمة القنوات القديمة، استعد نقطة التراجع في النسخ الاحتياطية.';
+  }
+
+  @override
+  String channelsSetting(String value) {
+    return 'القنوات: ⁨$value⁩';
+  }
+
+  @override
+  String channelsAutomaticUpTo(int capacity) {
+    return 'تلقائي (حتى $capacity)';
+  }
+
+  @override
+  String channelsFillUpTo(int capacity) {
+    String _temp0 = intl.Intl.pluralLogic(
+      capacity,
+      locale: localeName,
+      other: 'تملأ مكتبتك حتى $capacity قناة دون تكرار.',
+      many: 'تملأ مكتبتك حتى $capacity قناة دون تكرار.',
+      few: 'تملأ مكتبتك حتى $capacity قنوات دون تكرار.',
+      two: 'تملأ مكتبتك حتى قناتين دون تكرار.',
+      one: 'تملأ مكتبتك قناة واحدة دون تكرار.',
+      zero: 'لا تملأ مكتبتك أي قناة دون تكرار.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get channelsAutomaticHelp =>
+      'الوضع التلقائي ينشئ كل قناة تملؤها مكتبتك، حتى 60.';
+
+  @override
+  String get howManyChannels => 'كم عدد القنوات؟';
+
+  @override
+  String get musicChannels => 'قنوات الموسيقى';
+
+  @override
+  String musicChannelsValue(String value) {
+    return 'قنوات الموسيقى: ⁨$value⁩';
+  }
+
+  @override
+  String get musicChannelsHelp =>
+      'قنوات الراديو والفيديوهات الموسيقية المنشأة من موسيقاك. تبقى القنوات التي أنشأتها بنفسك.';
+
+  @override
+  String get lineupSettings => 'قائمة القنوات';
+
+  @override
+  String get clearWatchHistory => 'مسح سجل المشاهدة';
+
+  @override
+  String get clearWatchHistoryQuestion => 'هل تريد مسح سجل المشاهدة؟';
+
+  @override
+  String clearWatchHistoryMessage(String name) {
+    return 'يُحذف ما يتذكره هذا التطبيق مما شاهده ⁨$name⁩ على كل أجهزة المنزل، فلا تنتظر البرامج التي شوهدت مؤخرًا في آخر القنوات. يبقى ما تتذكره خوادمك ومجلداتك المشتركة.';
+  }
+
+  @override
+  String get watchHistoryCleared => 'تم مسح سجل المشاهدة';
 
   @override
   String undoTitle(Object action, Object time) {
@@ -7221,4 +7329,27 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get accountServerIntro =>
       'اجعل الملفات الشخصية والقنوات والإعدادات على هذا الخادم متطابقة مع أجهزة تلفزيون المنزل. تبقى حسابات الخادم وملفاتها الشخصية على الخادم.';
+
+  @override
+  String get audioMono => 'أحادي';
+
+  @override
+  String get audioStereo => 'ستيريو';
+
+  @override
+  String get audioCommentary => 'تعليق';
+
+  @override
+  String get audioDescriptionTrack => 'وصف صوتي';
+
+  @override
+  String get audioButton => 'الصوت';
+
+  @override
+  String audioValue(Object name) {
+    return 'الصوت: ⁨$name⁩';
+  }
+
+  @override
+  String get audioOnlyOne => 'مسار صوتي واحد فقط';
 }

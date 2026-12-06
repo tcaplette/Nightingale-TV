@@ -163,14 +163,16 @@ class PortraitHarness {
 
 /// Shows with names as long as real libraries have, in several genres, with
 /// movies and music: channels in several tabs, a music channel among them.
+/// Each holds a day (lineup-rewrite): All Shows (the two long names), 2000s
+/// Comedy TV, 2000s Kids TV, Movie Channel and Music Radio.
 LibraryIndex portraitLibrary() => fakeLibrary(
       shows: const {
-        'The Adventures of Brisco County, Jr.': 12,
-        'Star Trek: Deep Space Nine': 12,
-        'Alpha': 20,
-        'Beta': 20,
-        'Gamma': 20,
-        'Delta': 20,
+        'The Adventures of Brisco County, Jr.': 40,
+        'Star Trek: Deep Space Nine': 40,
+        'Alpha': 59,
+        'Beta': 59,
+        'Gamma': 59,
+        'Delta': 59,
       },
       genres: const {
         'The Adventures of Brisco County, Jr.': ['Western'],

@@ -272,7 +272,15 @@ class _SignInFlowState extends State<_SignInFlow> {
       _sending = true;
       _error = null;
     });
-    final step = await attempt(context, () => context.api.post(_path, body), profileId: widget.id, quiet: true);
+    String? refused;
+    final step = await attempt(context, () async {
+      try {
+        return await context.api.post(_path, body);
+      } on ApiException catch (e) {
+        refused = e.message;
+        rethrow;
+      }
+    }, profileId: widget.id, quiet: true);
     if (!mounted) return;
     setState(() {
       _sending = false;
@@ -284,7 +292,7 @@ class _SignInFlowState extends State<_SignInFlow> {
           if (_user.text.isEmpty) _user.text = hint['user'] as String? ?? '';
         }
       } else {
-        _error ??= tr.couldntDoThat;
+        _error ??= refused ?? tr.couldntDoThat;
       }
     });
   }
@@ -329,7 +337,16 @@ class _SignInFlowState extends State<_SignInFlow> {
         );
     final children = <Widget>[];
     if (step == null) {
-      children.add(const Center(child: CircularProgressIndicator()));
+      // A refused start shows why, not a spinner that never ends.
+      if (_error case final error?) {
+        children.addAll([
+          ErrorText(error),
+          const SizedBox(height: 16),
+          FilledButton(key: const ValueKey('sign-in-refused-close'), onPressed: _close, child: Text(tr.close)),
+        ]);
+      } else {
+        children.add(const Center(child: CircularProgressIndicator()));
+      }
     } else if (step['finished'] == true) {
       children.addAll([
         Text(widget.path == null ? tr.isSignedIn(widget.name) : tr.done, style: text.titleMedium),

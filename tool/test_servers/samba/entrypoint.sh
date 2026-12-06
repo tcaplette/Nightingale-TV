@@ -21,10 +21,12 @@ fi
 : "${SMB_USER:?}" "${SMB_PASSWORD:?}"
 uid="${HOST_UID:-1000}" gid="${HOST_GID:-1000}"
 grep -q "^media:" /etc/group || addgroup -g "$gid" media
+# media first: it needs the host's uid, which a user added without one
+# would take (the first free uid is 1000, as on most hosts).
+id media >/dev/null 2>&1 || adduser -D -H -s /sbin/nologin -u "$uid" -G media media
 for user in "$SMB_USER" other; do
   id "$user" >/dev/null 2>&1 || adduser -D -H -s /sbin/nologin "$user"
 done
-id media >/dev/null 2>&1 || adduser -D -H -s /sbin/nologin -u "$uid" -G media media
 
 global() { # name, port
   cat <<CONF

@@ -165,11 +165,11 @@ void main() {
       });
       await storageOf(dir, mom.id).flush();
       await h.select(mom);
-      // Settings this old also predate show identity: the lineup cleanup
-      // saves its undo point after the upgrade's (lineup-dedup D7), which
-      // it replaces.
+      // Settings this old also predate show identity: the lineup rebuild
+      // saves its undo point after the upgrade's (lineup-dedup D7,
+      // lineup-rewrite D10), which it replaces.
       final undo = (await h.backups!.store.undo())!;
-      expect(undo.undoLabel, 'Undo lineup cleanup');
+      expect(undo.undoLabel, 'Undo lineup rebuild');
       expect((await storageOf(dir, mom.id).readRaw('settings.json') as Map)['commercialPlan'], isNotNull);
       expect(Directory('${dir.path}/backups').listSync().whereType<File>().map((f) => f.uri.pathSegments.last),
           ['undo.ntvbackup']);

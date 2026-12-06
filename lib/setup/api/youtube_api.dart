@@ -13,6 +13,8 @@ extension _YouTubeApi on SetupServer {
             revision: Revision.none),
         ApiRoute('POST', 'profiles/{id}/youtube/start/{run}/color', Access.profileSettings, _youTubeColor,
             revision: Revision.none),
+        ApiRoute('POST', 'profiles/{id}/youtube/start/{run}/own-client', Access.profileSettings, _youTubeOwnClientFromCode,
+            revision: Revision.none),
         ApiRoute('DELETE', 'profiles/{id}/youtube/start/{run}', Access.profileSettings, _youTubeCancel,
             revision: Revision.none, checkIfMatch: false),
         ApiRoute('POST', 'profiles/{id}/servers/{key}/youtube/client', Access.profileSettings, _youTubeNewClient,
@@ -39,10 +41,20 @@ extension _YouTubeApi on SetupServer {
     return GoogleClient(id: id, secret: secret, own: true);
   }
 
-  /// A sign-in with the user's own client: adding YouTube to a signed-in
-  /// profile, or signing a profile in with it.
+  /// The client a start names, or Nightingale TV's when it names none and
+  /// the build has it (never in server mode, which only uses own clients).
+  Future<GoogleClient> _startClient(ApiRequest r) async {
+    final body = await r.body();
+    final shared = GoogleClient.shared;
+    if ((body.string('clientId')?.trim() ?? '').isEmpty && !GoogleClient.ownOnly && shared != null) return shared;
+    return _ownClient(r);
+  }
+
+  /// A sign-in with the user's own client (or Nightingale TV's, outside
+  /// server mode): adding YouTube to a signed-in profile, or signing a
+  /// profile in with it.
   Future<Object?> _youTubeStart(ApiRequest r) async {
-    final client = await _ownClient(r);
+    final client = await _startClient(r);
     final app = await _app(r['id']);
     return _youTubeBegin(r['id'], app, client,
         youTubeSignInFlow?.call(app, null) ?? SignInFlow(app, adding: app.session != null));
@@ -81,7 +93,20 @@ extension _YouTubeApi on SetupServer {
       }
       _onYouTubeStep(id, s);
     });
-    return {'run': s.run, ..._codeJson(step.youtube.code!)};
+    return {'run': s.run, ..._codeJson(step.youtube.code!), 'ownClientOffered': flow.ownClientOffered};
+  }
+
+  /// Use my own Google client on the code step (youtube-unverified-signin
+  /// D2): the wait for Nightingale TV's code stops and the page shows its
+  /// Client ID / Client secret form, whose start begins a new sign-in.
+  /// Refused when the code isn't Nightingale TV's client's (server mode).
+  Future<Object?> _youTubeOwnClientFromCode(ApiRequest r) async {
+    final s = _youTubeRun(r);
+    if (!s.flow.ownClientOffered) throw ApiError(HttpStatus.conflict, tr.couldntDoThat);
+    s.flow.showGoogleClient(fromCode: true);
+    _signIns.remove(_youTubeSlot(r['id']));
+    s.flow.dispose();
+    return {'state': 'client'};
   }
 
   static String _newRun() {
@@ -146,7 +171,9 @@ extension _YouTubeApi on SetupServer {
       }
       final code = step.youtube.code;
       if (step.stage == SignInStage.youtubeCode && code != null) {
-        if (shown != null && shown != code.userCode) return {'state': 'expired', ..._codeJson(code), 'error': ?step.error};
+        if (shown != null && shown != code.userCode) {
+          return {'state': 'expired', ..._codeJson(code), 'ownClientOffered': s.flow.ownClientOffered, 'error': ?step.error};
+        }
         return null;
       }
       if (step.stage == SignInStage.youtubePicker || step.busy) return null;

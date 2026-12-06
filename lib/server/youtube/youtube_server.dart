@@ -15,6 +15,7 @@ import 'google_sign_in.dart';
 import 'youtube_api.dart';
 import 'youtube_catalog.dart';
 import 'youtube_client_config.dart';
+import '../../library/index_builder.dart';
 
 /// The next midnight in America/Los_Angeles after [now], when YouTube's
 /// daily limit resets (D11). US daylight time: from the second Sunday of
@@ -367,7 +368,8 @@ class YouTubeServer implements MediaServer {
       Set<String> channelRoots = const {},
       bool providerIds = false,
       void Function(String status)? onStatus,
-      void Function(List<ServerLibrary> libraries)? onLibraries}) async {
+      void Function(List<ServerLibrary> libraries)? onLibraries,
+      IndexFinish? finish}) async {
     await _loaded;
     final now = _profile.now();
     final picks = _profile.picksOf(key);
@@ -422,11 +424,16 @@ class YouTubeServer implements MediaServer {
       const PlaybackDecision.direct();
 
   @override
-  Future<Uri> transcodeUri(Uri template, {required String playSessionId, required Duration startAt, SubtitleTrack? burn}) =>
+  Future<Uri> transcodeUri(Uri template,
+          {required String playSessionId, required Duration startAt, SubtitleTrack? burn, AudioTrack? audio}) =>
       throw UnsupportedError('YouTube videos are never converted.');
 
   @override
   Future<List<SubtitleTrack>> subtitleTracks(String itemId) async => const [];
+
+  /// YouTube chooses the audio (audio-tracks, youtube-playback).
+  @override
+  Future<List<AudioTrack>> audioTracks(String itemId) async => const [];
 
   @override
   Uri? subtitleUri(String itemId, SubtitleTrack track, {Duration startAt = Duration.zero, String? format}) => null;

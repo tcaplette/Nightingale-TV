@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 import 'package:nightingale_tv/playback/playback_diagnostics.dart';
+import 'package:nightingale_tv/playback/audio_tracks.dart';
 import 'package:nightingale_tv/playback/subtitles.dart';
 import 'package:nightingale_tv/playback/caption_size.dart';
 import 'package:nightingale_tv/playback/tuner_player.dart';
@@ -33,6 +34,37 @@ class FakeClient extends JellyfinClient {
   /// Answers [playbackDecision] only once this completes (when set).
   Completer<void>? holdDecisions;
 
+  /// What [playbackDecision] throws instead of answering (a server that's
+  /// down), when set.
+  Object? decisionError;
+
+  /// What [transcodeUri] throws instead of answering (Plex asks its server
+  /// to start converting there), when set.
+  Object? transcodeError;
+
+  @override
+  Future<Uri> transcodeUri(Uri template,
+      {required String playSessionId, required Duration startAt, SubtitleTrack? burn, AudioTrack? audio}) {
+    if (transcodeError case final e?) return Future.error(e);
+    transcodeAudio.add(audio);
+    return super.transcodeUri(template, playSessionId: playSessionId, startAt: startAt, burn: burn, audio: audio);
+  }
+
+  /// The audio track each [transcodeUri] asked for.
+  final transcodeAudio = <AudioTrack?>[];
+
+  /// Each item's audio tracks in its decisions (none unless set), and
+  /// every request for them alone.
+  List<AudioTrack> Function(String itemId) audioFor = (_) => const [];
+  final audioRequests = <String>[];
+
+  @override
+  Future<List<AudioTrack>> audioTracks(String itemId) async {
+    audioRequests.add(itemId);
+    log.add('audio:$itemId');
+    return audioFor(itemId);
+  }
+
   /// Answers the playback reports only once this completes (when set): a
   /// slow link, where each request takes seconds.
   Completer<void>? holdReports;
@@ -46,13 +78,18 @@ class FakeClient extends JellyfinClient {
     decisions.add((id: itemId, maxBitrate: maxBitrate, force: forceTranscode, profile: profile));
     log.add('decide:$itemId');
     await holdDecisions?.future;
+    if (decisionError case final e?) throw e;
     final over = maxBitrate != null && (bitrates[itemId] ?? 25000000) > maxBitrate;
     final template = transcodeTemplate('/videos/$itemId/stream.ts?DeviceId=dev&ApiKey=t&MediaSourceId=$itemId');
     final source = bitrates[itemId] ?? 25000000;
-    if (forceTranscode || over) return PlaybackDecision.transcode(template, sourceBitrate: source, sourceCodec: 'hevc');
+    final audio = audioFor(itemId);
+    if (forceTranscode || over) {
+      return PlaybackDecision.transcode(template, sourceBitrate: source, sourceCodec: 'hevc', audioTracks: audio);
+    }
     final converted = converts[itemId];
-    if (converted == null) return const PlaybackDecision.direct();
-    return PlaybackDecision.transcode(template, directStream: converted, sourceBitrate: source, sourceCodec: 'hevc');
+    if (converted == null) return PlaybackDecision.direct(audioTracks: audio);
+    return PlaybackDecision.transcode(template,
+        directStream: converted, sourceBitrate: source, sourceCodec: 'hevc', audioTracks: audio);
   }
 
   /// Each item's subtitle tracks (none unless set), every request for
@@ -188,9 +225,12 @@ class FakePlayer implements TunerPlayer {
       Duration? end,
       bool exact = true,
       bool live = false,
-      SubtitleChoice? subtitles}) async {
+      SubtitleChoice? subtitles,
+      AudioRule audio = const AudioRule()}) async {
     opens.add((url: url, headers: headers, start: start, end: end, exact: exact));
     this.subtitles = subtitles;
+    openAudio.add(audio);
+    _playAudio(url, audio);
     openSubtitles.add(subtitles);
     if (live) liveOpens.add(url);
     log.add('open:${url.path}');
@@ -284,8 +324,13 @@ class FakePlayer implements TunerPlayer {
 
   @override
   Future<void> enqueue(Uri url,
-      {required Map<String, String> headers, Duration? start, Duration? end, SubtitleChoice? subtitles}) async {
+      {required Map<String, String> headers,
+      Duration? start,
+      Duration? end,
+      SubtitleChoice? subtitles,
+      AudioRule audio = const AudioRule()}) async {
     queuedSubtitles = subtitles;
+    queuedAudio = audio;
     final item = (url: url, headers: headers, start: start, end: end);
     enqueued.add(item);
     queued = item;
@@ -320,6 +365,7 @@ class FakePlayer implements TunerPlayer {
     final item = queued!;
     queued = null;
     subtitles = queuedSubtitles;
+    _playAudio(item.url, queuedAudio);
     _moved = true;
     position = item.start ?? Duration.zero;
     _advanced.add(null);
@@ -340,6 +386,44 @@ class FakePlayer implements TunerPlayer {
   Future<void> setSubtitles(SubtitleChoice? choice) async {
     if (choice != subtitles) subtitleChanges.add(choice);
     subtitles = choice;
+  }
+
+  // ---- Audio tracks (audio-tracks) ----------------------------------------------
+
+  /// The audio tracks the player lists for a URL (none unless set).
+  List<AudioTrack> Function(Uri url) audioFor = (_) => const [];
+
+  /// The rule each open started with, every [setAudio], the queued item's
+  /// rule, and the URL playing.
+  final openAudio = <AudioRule>[];
+  final audioChanges = <AudioRule>[];
+  AudioRule audioRule = const AudioRule();
+  AudioRule queuedAudio = const AudioRule();
+  Uri? _audioUrl;
+
+  @override
+  final ValueNotifier<List<AudioTrack>> audioTracks = ValueNotifier(const []);
+
+  /// The track playing now.
+  AudioTrack? get audioPlaying => audioTracks.value.where((t) => t.selected).firstOrNull;
+
+  void _playAudio(Uri url, AudioRule rule) {
+    _audioUrl = url;
+    audioRule = rule;
+    final tracks = audioFor(url);
+    final chosen = rule.choose(tracks);
+    audioTracks.value = [for (final t in tracks) t.copyWith(selected: identical(t, chosen))];
+  }
+
+  /// Lists [audioFor]'s tracks for what's playing again, as a stream that
+  /// gains tracks does (or the URL last opened when none is known).
+  void publishAudio() => _playAudio(_audioUrl ?? opens.lastOrNull?.url ?? Uri(), audioRule);
+
+  @override
+  Future<void> setAudio(AudioRule rule) async {
+    audioChanges.add(rule);
+    log.add('set-audio');
+    if (_audioUrl case final url?) _playAudio(url, rule);
   }
 
   /// Every [setVolumeLeveling], in order.
@@ -443,3 +527,11 @@ class FakePlayer implements TunerPlayer {
   @override
   Future<int?> averageBitrate() async => fileBitrate;
 }
+
+/// The Audio Test clip's tracks (make_media.sh), as a player lists them.
+final audioTestTracks = [
+  AudioTrack(position: 0, serverId: '1', language: 'eng', title: 'Main', channels: 2, isDefault: true),
+  AudioTrack(position: 1, serverId: '2', language: 'eng', title: "Director's commentary", channels: 2, isCommentary: true),
+  AudioTrack(position: 2, serverId: '3', language: 'spa', channels: 2),
+  AudioTrack(position: 3, serverId: '4', language: 'eng', title: 'Audio Description', channels: 2),
+];

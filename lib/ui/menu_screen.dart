@@ -35,6 +35,7 @@ import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
 import 'language_picker.dart';
+import 'lineup_settings.dart';
 import 'unlock_screen.dart' show UnlockMenuItem;
 import 'widgets/server_text.dart';
 import 'widgets/directional_icons.dart';
@@ -45,6 +46,9 @@ class MenuScreen extends StatefulWidget {
   @override
   State<MenuScreen> createState() => _MenuScreenState();
 }
+
+/// The menu's Clear watch history button.
+const clearWatchHistoryKey = ValueKey('menu-clear-watch-history');
 
 class _MenuScreenState extends State<MenuScreen> {
   /// A grown-up entered their PIN on a kid profile's menu.
@@ -306,6 +310,27 @@ class _MenuScreenState extends State<MenuScreen> {
             return;
           }
           if (context.mounted) back();
+        }),
+      ),
+      // How many channels, and music channels on or off (lineup-rewrite D6).
+      const SizedBox(height: 18),
+      ChannelLimitButton(locked: locked, guard: guard),
+      const SizedBox(height: 18),
+      MusicChannelsButton(locked: locked, guard: guard),
+      // What the app remembers this profile watched (lineup-rewrite D7).
+      const SizedBox(height: 18),
+      TvButton(
+        key: clearWatchHistoryKey,
+        label: tr.clearWatchHistory,
+        icon: locked ? Icons.lock : Icons.history,
+        expand: true,
+        onPressed: guard(() async {
+          final ok = await confirm(context,
+              title: tr.clearWatchHistoryQuestion,
+              message: tr.clearWatchHistoryMessage(profile?.name ?? ''),
+              action: tr.clear);
+          if (!ok || !context.mounted) return;
+          await app.clearWatchHistory();
         }),
       ),
       if (PlatformInfo.isDesktop) ...[

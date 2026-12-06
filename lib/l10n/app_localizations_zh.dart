@@ -3219,12 +3219,28 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String placedMovies(Object genreText) {
+    return '$genreText电影';
+  }
+
+  @override
+  String get placedMovies2 => '电影';
+
+  @override
   String get everyMovie2 => '所有电影';
 
   @override
   String everyShow(Object genreText) {
     return '所有$genreText节目';
   }
+
+  @override
+  String placedShows(Object genreText) {
+    return '$genreText节目';
+  }
+
+  @override
+  String get placedShows2 => '节目';
 
   @override
   String or(Object genresCount, Object last) {
@@ -6072,13 +6088,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get youTube => 'YouTube';
 
   @override
-  String get youTubeTerms => '登录即表示你同意 YouTube 服务条款和 Nightingale TV 隐私政策。';
+  String get youTubeTerms =>
+      '登录即表示你同意 YouTube 服务条款、Nightingale TV 服务条款和 Nightingale TV 隐私政策。';
 
   @override
   String get youTubeTermsOfService => 'YouTube 服务条款';
 
   @override
   String get privacyPolicy => '隐私政策';
+
+  @override
+  String get termsOfService => '服务条款';
 
   @override
   String youTubeEnterCode(String address) {
@@ -6137,6 +6157,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get useMyOwnClient => '使用我自己的客户端';
+
+  @override
+  String get youTubeOwnClientHint =>
+      '无法使用 Nightingale TV 的客户端登录？请使用你自己的 Google 客户端。';
+
+  @override
+  String get useMyOwnGoogleClient => '使用我自己的 Google 客户端';
 
   @override
   String get signInToYouTubeAgain => '请重新登录 YouTube';
@@ -6300,6 +6327,66 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get undoLineupCleanup => '撤销整理频道列表';
+
+  @override
+  String get undoLineupRebuild => '撤销重建频道列表';
+
+  @override
+  String get lineupRebuiltTitle => '你的频道已重建';
+
+  @override
+  String lineupRebuiltMessage(int count) {
+    return '现在每部剧集、电影和歌曲只在一个频道播放，频道之间不再重复。你的媒体库现在生成 $count 个频道。要恢复旧的频道列表，请在备份中恢复撤销点。';
+  }
+
+  @override
+  String channelsSetting(String value) {
+    return '频道数：$value';
+  }
+
+  @override
+  String channelsAutomaticUpTo(int capacity) {
+    return '自动（最多 $capacity 个）';
+  }
+
+  @override
+  String channelsFillUpTo(int capacity) {
+    return '你的媒体库最多可填满 $capacity 个不重复的频道。';
+  }
+
+  @override
+  String get channelsAutomaticHelp => '自动会创建媒体库能填满的所有频道，最多 60 个。';
+
+  @override
+  String get howManyChannels => '多少个频道？';
+
+  @override
+  String get musicChannels => '音乐频道';
+
+  @override
+  String musicChannelsValue(String value) {
+    return '音乐频道：$value';
+  }
+
+  @override
+  String get musicChannelsHelp => '根据你的音乐生成的电台和音乐视频频道。你自己创建的频道会保留。';
+
+  @override
+  String get lineupSettings => '频道列表';
+
+  @override
+  String get clearWatchHistory => '清除观看记录';
+
+  @override
+  String get clearWatchHistoryQuestion => '清除观看记录？';
+
+  @override
+  String clearWatchHistoryMessage(String name) {
+    return '将在家庭中的每台设备上清除本应用记住的 $name 的观看内容，最近看过的节目不再排到频道末尾。你的服务器和共享文件夹的记录会保留。';
+  }
+
+  @override
+  String get watchHistoryCleared => '已清除观看记录';
 
   @override
   String undoTitle(Object action, Object time) {
@@ -6805,6 +6892,29 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get accountServerIntro =>
       '让这台服务器的个人资料、频道和设置与家庭的电视保持一致。服务器的账户及其个人资料分配留在服务器上。';
+
+  @override
+  String get audioMono => '单声道';
+
+  @override
+  String get audioStereo => '立体声';
+
+  @override
+  String get audioCommentary => '评论音轨';
+
+  @override
+  String get audioDescriptionTrack => '口述影像';
+
+  @override
+  String get audioButton => '音轨';
+
+  @override
+  String audioValue(Object name) {
+    return '音轨：$name';
+  }
+
+  @override
+  String get audioOnlyOne => '只有一条音轨';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -10021,12 +10131,28 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
+  String placedMovies(Object genreText) {
+    return '$genreText電影';
+  }
+
+  @override
+  String get placedMovies2 => '電影';
+
+  @override
   String get everyMovie2 => '所有電影';
 
   @override
   String everyShow(Object genreText) {
     return '所有$genreText節目';
   }
+
+  @override
+  String placedShows(Object genreText) {
+    return '$genreText節目';
+  }
+
+  @override
+  String get placedShows2 => '節目';
 
   @override
   String or(Object genresCount, Object last) {
@@ -12873,13 +12999,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get youTube => 'YouTube';
 
   @override
-  String get youTubeTerms => '登入即表示你同意 YouTube 服務條款和 Nightingale TV 隱私權政策。';
+  String get youTubeTerms =>
+      '登入即表示你同意 YouTube 服務條款、Nightingale TV 服務條款和 Nightingale TV 隱私權政策。';
 
   @override
   String get youTubeTermsOfService => 'YouTube 服務條款';
 
   @override
   String get privacyPolicy => '隱私權政策';
+
+  @override
+  String get termsOfService => '服務條款';
 
   @override
   String youTubeEnterCode(String address) {
@@ -12938,6 +13068,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get useMyOwnClient => '使用我自己的用戶端';
+
+  @override
+  String get youTubeOwnClientHint =>
+      '無法使用 Nightingale TV 的用戶端登入？請使用你自己的 Google 用戶端。';
+
+  @override
+  String get useMyOwnGoogleClient => '使用我自己的 Google 用戶端';
 
   @override
   String get signInToYouTubeAgain => '請重新登入 YouTube';
@@ -13101,6 +13238,66 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get undoLineupCleanup => '撤銷整理頻道列表';
+
+  @override
+  String get undoLineupRebuild => '撤銷重建頻道列表';
+
+  @override
+  String get lineupRebuiltTitle => '你的頻道已重建';
+
+  @override
+  String lineupRebuiltMessage(int count) {
+    return '現在每部影集、電影和歌曲只在一個頻道播放，頻道之間不再重複。你的媒體庫現在產生 $count 個頻道。要恢復舊的頻道列表，請在備份中還原復原點。';
+  }
+
+  @override
+  String channelsSetting(String value) {
+    return '頻道數：$value';
+  }
+
+  @override
+  String channelsAutomaticUpTo(int capacity) {
+    return '自動（最多 $capacity 個）';
+  }
+
+  @override
+  String channelsFillUpTo(int capacity) {
+    return '你的媒體庫最多可填滿 $capacity 個不重複的頻道。';
+  }
+
+  @override
+  String get channelsAutomaticHelp => '自動會建立媒體庫能填滿的所有頻道，最多 60 個。';
+
+  @override
+  String get howManyChannels => '多少個頻道？';
+
+  @override
+  String get musicChannels => '音樂頻道';
+
+  @override
+  String musicChannelsValue(String value) {
+    return '音樂頻道：$value';
+  }
+
+  @override
+  String get musicChannelsHelp => '根據你的音樂產生的電台和音樂影片頻道。你自己建立的頻道會保留。';
+
+  @override
+  String get lineupSettings => '頻道列表';
+
+  @override
+  String get clearWatchHistory => '清除觀看紀錄';
+
+  @override
+  String get clearWatchHistoryQuestion => '清除觀看紀錄？';
+
+  @override
+  String clearWatchHistoryMessage(String name) {
+    return '將在家庭中的每台裝置上清除本應用程式記住的 $name 的觀看內容，最近看過的節目不再排到頻道末尾。你的伺服器和共用資料夾的紀錄會保留。';
+  }
+
+  @override
+  String get watchHistoryCleared => '已清除觀看紀錄';
 
   @override
   String undoTitle(Object action, Object time) {
@@ -13606,6 +13803,29 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get accountServerIntro =>
       '讓這台伺服器的設定檔、頻道和設定與家庭的電視保持一致。伺服器的帳戶及其設定檔指派留在伺服器上。';
+
+  @override
+  String get audioMono => '單聲道';
+
+  @override
+  String get audioStereo => '立體聲';
+
+  @override
+  String get audioCommentary => '評論音軌';
+
+  @override
+  String get audioDescriptionTrack => '口述影像';
+
+  @override
+  String get audioButton => '音軌';
+
+  @override
+  String audioValue(Object name) {
+    return '音軌：$name';
+  }
+
+  @override
+  String get audioOnlyOne => '只有一條音軌';
 }
 
 /// The translations for Chinese, as used in Hong Kong, using the Han script (`zh_Hant_HK`).
@@ -16824,12 +17044,28 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   }
 
   @override
+  String placedMovies(Object genreText) {
+    return '$genreText電影';
+  }
+
+  @override
+  String get placedMovies2 => '電影';
+
+  @override
   String get everyMovie2 => '所有電影';
 
   @override
   String everyShow(Object genreText) {
     return '所有$genreText節目';
   }
+
+  @override
+  String placedShows(Object genreText) {
+    return '$genreText節目';
+  }
+
+  @override
+  String get placedShows2 => '節目';
 
   @override
   String or(Object genresCount, Object last) {
@@ -19676,13 +19912,17 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   String get youTube => 'YouTube';
 
   @override
-  String get youTubeTerms => '登入即表示你同意 YouTube 服務條款和 Nightingale TV 私隱政策。';
+  String get youTubeTerms =>
+      '登入即表示你同意 YouTube 服務條款、Nightingale TV 服務條款和 Nightingale TV 私隱政策。';
 
   @override
   String get youTubeTermsOfService => 'YouTube 服務條款';
 
   @override
   String get privacyPolicy => '私隱政策';
+
+  @override
+  String get termsOfService => '服務條款';
 
   @override
   String youTubeEnterCode(String address) {
@@ -19741,6 +19981,13 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
 
   @override
   String get useMyOwnClient => '使用我自己的用戶端';
+
+  @override
+  String get youTubeOwnClientHint =>
+      '無法使用 Nightingale TV 的用戶端登入？請使用你自己的 Google 用戶端。';
+
+  @override
+  String get useMyOwnGoogleClient => '使用我自己的 Google 用戶端';
 
   @override
   String get signInToYouTubeAgain => '請重新登入 YouTube';
@@ -19904,6 +20151,66 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
 
   @override
   String get undoLineupCleanup => '撤銷整理頻道列表';
+
+  @override
+  String get undoLineupRebuild => '撤銷重建頻道列表';
+
+  @override
+  String get lineupRebuiltTitle => '你的頻道已重建';
+
+  @override
+  String lineupRebuiltMessage(int count) {
+    return '現在每部劇集、電影和歌曲只在一個頻道播放，頻道之間不再重複。你的媒體庫現在產生 $count 個頻道。要恢復舊的頻道列表，請在備份中還原復原點。';
+  }
+
+  @override
+  String channelsSetting(String value) {
+    return '頻道數：$value';
+  }
+
+  @override
+  String channelsAutomaticUpTo(int capacity) {
+    return '自動（最多 $capacity 個）';
+  }
+
+  @override
+  String channelsFillUpTo(int capacity) {
+    return '你的媒體庫最多可填滿 $capacity 個不重複的頻道。';
+  }
+
+  @override
+  String get channelsAutomaticHelp => '自動會建立媒體庫能填滿的所有頻道，最多 60 個。';
+
+  @override
+  String get howManyChannels => '多少個頻道？';
+
+  @override
+  String get musicChannels => '音樂頻道';
+
+  @override
+  String musicChannelsValue(String value) {
+    return '音樂頻道：$value';
+  }
+
+  @override
+  String get musicChannelsHelp => '根據你的音樂產生的電台和音樂影片頻道。你自己建立的頻道會保留。';
+
+  @override
+  String get lineupSettings => '頻道列表';
+
+  @override
+  String get clearWatchHistory => '清除觀看紀錄';
+
+  @override
+  String get clearWatchHistoryQuestion => '清除觀看紀錄？';
+
+  @override
+  String clearWatchHistoryMessage(String name) {
+    return '將在家庭中的每部裝置上清除本應用程式記住的 $name 的觀看內容，最近看過的節目不再排到頻道末尾。你的伺服器和共用資料夾的紀錄會保留。';
+  }
+
+  @override
+  String get watchHistoryCleared => '已清除觀看紀錄';
 
   @override
   String undoTitle(Object action, Object time) {
@@ -20409,4 +20716,27 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   @override
   String get accountServerIntro =>
       '讓這部伺服器的個人檔案、頻道和設定與家庭的電視保持一致。伺服器的帳戶及其個人檔案指派留在伺服器上。';
+
+  @override
+  String get audioMono => '單聲道';
+
+  @override
+  String get audioStereo => '立體聲';
+
+  @override
+  String get audioCommentary => '評論音軌';
+
+  @override
+  String get audioDescriptionTrack => '口述影像';
+
+  @override
+  String get audioButton => '音軌';
+
+  @override
+  String audioValue(Object name) {
+    return '音軌：$name';
+  }
+
+  @override
+  String get audioOnlyOne => '只有一條音軌';
 }

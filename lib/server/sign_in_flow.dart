@@ -94,6 +94,7 @@ class SignInStep {
     this.smb = const SmbStep(),
     this.youtube = const YouTubeStep(),
     this.colorKey,
+    this.ownClientFromCode = false,
   });
 
   final SignInStage stage;
@@ -131,6 +132,11 @@ class SignInStep {
   /// The colour step: the key of the server just added.
   final String? colorKey;
 
+  /// The own-client screen was opened from the code step's Use my own
+  /// Google client (youtube-unverified-signin D2): Back gets a new code
+  /// from Nightingale TV's client.
+  final bool ownClientFromCode;
+
   bool get isSmb => const {SignInStage.smbFind, SignInStage.smbShares, SignInStage.smbSignIn, SignInStage.smbFolders}.contains(stage);
 
   ServerKind get kind => isSmb
@@ -153,6 +159,7 @@ class SignInStep {
     SmbStep? smb,
     YouTubeStep? youtube,
     String? Function()? colorKey,
+    bool? ownClientFromCode,
   }) =>
       SignInStep(
         stage: stage ?? this.stage,
@@ -169,6 +176,7 @@ class SignInStep {
         smb: smb ?? this.smb,
         youtube: youtube ?? this.youtube,
         colorKey: colorKey == null ? this.colorKey : colorKey(),
+        ownClientFromCode: ownClientFromCode ?? this.ownClientFromCode,
       );
 }
 
@@ -993,9 +1001,25 @@ class SignInFlow {
     await _youTubeCode(use);
   }
 
-  /// Opens the own-client screen (Servers → YouTube → Google client): the
-  /// only way in, besides re-signing a server that uses its own client.
-  void showGoogleClient() => _set(step.copyWith(stage: SignInStage.youtubeClient, error: () => null));
+  /// Opens the own-client screen: from Servers → YouTube → Google client,
+  /// when re-signing a server that uses its own client, or [fromCode], from
+  /// the code step's Use my own Google client (youtube-unverified-signin
+  /// D2), which stops waiting for the code.
+  void showGoogleClient({bool fromCode = false}) {
+    if (fromCode) {
+      _youTubeRun++;
+      _google?.close();
+      _google = null;
+    }
+    _set(step.copyWith(
+        stage: SignInStage.youtubeClient, error: () => null, ownClientFromCode: fromCode, youtube: const YouTubeStep()));
+  }
+
+  /// The code step offers Use my own Google client: the code is Nightingale
+  /// TV's client's, and the build has more than the own client (server mode
+  /// never shows it).
+  bool get ownClientOffered =>
+      step.stage == SignInStage.youtubeCode && !GoogleClient.ownOnly && _youTubeClient != null && !_youTubeClient!.own;
 
   Future<void> _youTubeCode(GoogleClient client) => _run(() async {
         _google?.close();
@@ -1192,7 +1216,15 @@ class SignInFlow {
     if (step.isYouTube) {
       _youTubeRun++;
       unawaited(_dropYouTubeSignIn());
-      _set(step.copyWith(error: () => null, stage: SignInStage.server, youtube: const YouTubeStep()));
+      // Opened from the code step: back to a fresh code from Nightingale
+      // TV's client (youtube-unverified-signin D2).
+      if (step.stage == SignInStage.youtubeClient && step.ownClientFromCode) {
+        _set(step.copyWith(error: () => null, ownClientFromCode: false, youtube: const YouTubeStep()));
+        unawaited(startYouTube(client: GoogleClient.shared));
+        return;
+      }
+      _set(step.copyWith(
+          error: () => null, stage: SignInStage.server, youtube: const YouTubeStep(), ownClientFromCode: false));
       return;
     }
     if (step.stage == SignInStage.color) {

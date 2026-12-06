@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/l10n/tr.dart';
+import 'package:nightingale_tv/playback/audio_tracks.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/remote/key_dispatch.dart';
 import 'package:nightingale_tv/ui/format.dart';
@@ -18,9 +19,10 @@ import 'fake_playback.dart';
 import 'language_arb_support.dart';
 import 'portrait_harness.dart';
 
-/// The player options, Captions and Quality, and the quality picker on the
-/// landscape TV screen (player-options, with the subtitles, dpad-buttons,
-/// timeshift and youtube-playback deltas).
+/// The player options, Captions, Audio and Quality, and the quality and
+/// audio pickers on the landscape TV screen (player-options, with the
+/// subtitles, dpad-buttons, timeshift, youtube-playback and audio-tracks
+/// deltas).
 void main() {
   late PortraitHarness h;
 
@@ -32,6 +34,7 @@ void main() {
   final guide = find.byType(GuideView);
   final captionsButton = find.byKey(const ValueKey('option-captions'));
   final qualityButton = find.byKey(const ValueKey('option-quality'));
+  final audioButton = find.byKey(const ValueKey('option-audio'));
 
   /// The TV screen playing the first generated channel. [timeshift] off: no
   /// transport bar.
@@ -126,6 +129,14 @@ void main() {
 
   bool quickPickerOpen() => find.descendant(of: dialog, matching: find.text('4 Mbps · 720p')).evaluate().isNotEmpty;
   bool captionsPickerOpen() => find.descendant(of: dialog, matching: find.text('Captions')).evaluate().isNotEmpty;
+  bool audioPickerOpen() => find.descendant(of: dialog, matching: find.text('Audio')).evaluate().isNotEmpty;
+
+  /// The program on screen has [tracks] (the Audio Test clip's by default).
+  Future<void> withTracks(WidgetTester tester, [List<AudioTrack>? tracks]) async {
+    player().audioFor = (_) => tracks ?? audioTestTracks;
+    await tester.runAsync(() => tuner().retune());
+    await settle(tester);
+  }
 
   /// Pretends [ch] is on (a live or YouTube channel): the screen reads it
   /// from the tuner at its next build.
@@ -192,6 +203,8 @@ void main() {
       await key(tester, down);
       expect(optionLit(tester), PlayerOption.captions);
       await key(tester, right);
+      expect(optionLit(tester), PlayerOption.audio);
+      await key(tester, right);
       expect(optionLit(tester), PlayerOption.quality);
       await h.end(tester);
     });
@@ -221,6 +234,19 @@ void main() {
       await h.end(tester);
     });
 
+    testWidgets('the air mouse: a click on Audio opens the audio picker', (tester) async {
+      await start(tester, timeshift: false);
+      final m = await mouse(tester);
+      await m.moveTo(tester.getCenter(audioButton));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(optionLit(tester), PlayerOption.audio, reason: 'hover highlights');
+      expect(dialog, findsNothing, reason: 'hover never presses');
+      await tester.tap(audioButton, kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(audioPickerOpen(), isTrue);
+      await h.end(tester);
+    });
+
     testWidgets('touch: a tap shows the bar, and a tap on Captions opens the captions picker', (tester) async {
       await start(tester, platform: TargetPlatform.android);
       await tester.tapAt(const Offset(960, 400), kind: PointerDeviceKind.touch);
@@ -246,7 +272,7 @@ void main() {
   });
 
   group('the D-pad with the bar', () {
-    testWidgets('Left, Down, Right, Right, Right, OK: Restart, Live, Captions and Quality in turn, then the quality picker',
+    testWidgets('Left, Down, Right ×4, OK: Restart, Live, Captions, Audio and Quality in turn, then the quality picker',
         (tester) async {
       await start(tester);
       await key(tester, left);
@@ -258,6 +284,9 @@ void main() {
       await key(tester, right);
       expect(barLit(tester), TransportFocus.captions, reason: 'Right from Live');
       expect(optionLit(tester), PlayerOption.captions);
+      await key(tester, right);
+      expect(barLit(tester), TransportFocus.audio);
+      expect(optionLit(tester), PlayerOption.audio);
       await key(tester, right);
       expect(barLit(tester), TransportFocus.quality);
       await key(tester, right);
@@ -275,6 +304,15 @@ void main() {
       expect(barLit(tester), TransportFocus.seekBar);
       await keys(tester, [down, right, right, ok]);
       expect(captionsPickerOpen(), isTrue);
+      await h.end(tester);
+    });
+
+    testWidgets('Left, Down, Right, Right, Right, OK opens the audio picker', (tester) async {
+      await start(tester);
+      await keys(tester, [left, down, right, right, right]);
+      expect(barLit(tester), TransportFocus.audio);
+      await key(tester, ok);
+      expect(audioPickerOpen(), isTrue);
       await h.end(tester);
     });
 
@@ -301,11 +339,24 @@ void main() {
       await h.end(tester);
     });
 
-    testWidgets('Left and Right move between the two; Down does nothing; Up and Escape leave without the guide',
+    testWidgets('Right, Down, Right, OK: Captions then Audio highlighted, then the audio picker', (tester) async {
+      await start(tester, timeshift: false);
+      await keys(tester, [right, down]);
+      expect(optionLit(tester), PlayerOption.captions);
+      await key(tester, right);
+      expect(optionLit(tester), PlayerOption.audio);
+      await key(tester, ok);
+      expect(audioPickerOpen(), isTrue);
+      await h.end(tester);
+    });
+
+    testWidgets('Left and Right move between the three; Down does nothing; Up and Escape leave without the guide',
         (tester) async {
       await start(tester, timeshift: false);
       final was = tuner().channel!.id;
       await keys(tester, [right, down, right]);
+      expect(optionLit(tester), PlayerOption.audio);
+      await key(tester, right);
       expect(optionLit(tester), PlayerOption.quality);
       await key(tester, right);
       expect(optionLit(tester), PlayerOption.quality);
@@ -313,7 +364,11 @@ void main() {
       expect(optionLit(tester), PlayerOption.quality);
       expect(tuner().channel!.id, was, reason: 'Down on the options never surfs');
       await key(tester, left);
+      expect(optionLit(tester), PlayerOption.audio);
+      await key(tester, left);
       expect(optionLit(tester), PlayerOption.captions);
+      await key(tester, left);
+      expect(optionLit(tester), PlayerOption.captions, reason: 'stops at the end');
       await key(tester, up);
       expect(optionLit(tester), isNull);
       expect(options, findsOneWidget, reason: 'the controls stay');
@@ -328,7 +383,7 @@ void main() {
     testWidgets('Android Back on Quality removes the highlight with the controls up and no exit prompt',
         (tester) async {
       await start(tester, platform: TargetPlatform.android, timeshift: false);
-      await keys(tester, [right, down, right]);
+      await keys(tester, [right, down, right, right]);
       expect(optionLit(tester), PlayerOption.quality);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.browserBack, platform: 'windows');
       await tester.sendKeyUpEvent(LogicalKeyboardKey.browserBack, platform: 'windows');
@@ -394,7 +449,7 @@ void main() {
       expect(optionLit(tester), PlayerOption.captions);
       expect(rowLit(tester), isEmpty);
       await key(tester, right);
-      expect(optionLit(tester), PlayerOption.quality);
+      expect(optionLit(tester), PlayerOption.audio);
       await m.moveTo(tester.getCenter(find.text('Guide')));
       await tester.pump(const Duration(milliseconds: 300));
       expect(rowLit(tester), ['Guide']);
@@ -433,7 +488,7 @@ void main() {
   group('the quality picker', () {
     testWidgets('lists the presets in order, and opens on the cap in effect', (tester) async {
       await start(tester, playback: const PlaybackSettings(transcodeIfNeeded: true, maxKbps: 8000));
-      await keys(tester, [left, down, right, right, right]);
+      await keys(tester, [left, down, right, right, right, right]);
       expect(find.descendant(of: qualityButton, matching: find.text('8 Mbps')), findsOneWidget);
       await key(tester, ok);
       final labels = [for (final t in tester.widgetList<TvToggle>(find.descendant(of: dialog, matching: find.byType(TvToggle)))) t.label];
@@ -448,7 +503,7 @@ void main() {
     testWidgets('with converting off, Original is ticked; picking 4 Mbps saves it, turns converting on, says so and re-opens under the cap',
         (tester) async {
       await start(tester);
-      await keys(tester, [left, down, right, right, right, ok]);
+      await keys(tester, [left, down, right, right, right, right, ok]);
       final original = tester.widget<TvToggle>(find.widgetWithText(TvToggle, 'Original (no limit)'));
       expect((original.on, original.autofocus), (true, true));
       final opens = player().opens.length;
@@ -471,7 +526,7 @@ void main() {
 
     testWidgets('Back closes it with nothing saved or re-opened', (tester) async {
       await start(tester);
-      await keys(tester, [left, down, right, right, right, ok]);
+      await keys(tester, [left, down, right, right, right, right, ok]);
       expect(quickPickerOpen(), isTrue);
       final opens = player().opens.length;
       await key(tester, LogicalKeyboardKey.escape);
@@ -484,7 +539,7 @@ void main() {
 
     testWidgets('the cap already in effect closes it without re-opening', (tester) async {
       await start(tester, playback: const PlaybackSettings(transcodeIfNeeded: true, maxKbps: 8000));
-      await keys(tester, [left, down, right, right, right, ok]);
+      await keys(tester, [left, down, right, right, right, right, ok]);
       final opens = player().opens.length;
       await key(tester, ok);
       await settle(tester);
@@ -498,7 +553,7 @@ void main() {
     testWidgets('on Plex Relay it says quality is limited', (tester) async {
       await start(tester);
       h.app.session = h.app.session!.withServerUrl(h.app.session!.serverUrl, relay: true);
-      await keys(tester, [left, down, right, right, right, ok]);
+      await keys(tester, [left, down, right, right, right, right, ok]);
       expect(find.descendant(of: dialog, matching: find.text('Connected through Plex Relay; quality is limited.')), findsOneWidget);
       await h.end(tester);
     });
@@ -560,8 +615,129 @@ void main() {
     }
   });
 
+  group('the audio picker (audio-tracks)', () {
+    testWidgets('a movie with commentary: four tracks labelled, opened on the main track', (tester) async {
+      await start(tester, timeshift: false);
+      await withTracks(tester);
+      await keys(tester, [right, down, right]);
+      expect(find.bySemanticsLabel('Audio: English'), findsOneWidget);
+      await key(tester, ok);
+      expect(audioPickerOpen(), isTrue);
+      for (final label in [
+        'English · Main · Stereo',
+        "English · Director's commentary · Stereo",
+        'Spanish · Stereo',
+        'English · Audio Description · Stereo',
+      ]) {
+        expect(find.descendant(of: dialog, matching: find.text(label)), findsOneWidget, reason: label);
+      }
+      final main = tester.widget<TvToggle>(find.byKey(const ValueKey('audio-track-0')));
+      expect((main.on, main.autofocus), (true, true), reason: 'selected and focused');
+      expect(tester.widget<TvToggle>(find.byKey(const ValueKey('audio-track-1'))).on, isFalse);
+      await h.end(tester);
+    });
+
+    testWidgets('picking Spanish plays it, saves the language and closes; the button says so', (tester) async {
+      await start(tester, timeshift: false);
+      await withTracks(tester);
+      await keys(tester, [right, down, right, ok]);
+      await tester.tap(find.byKey(const ValueKey('audio-track-2')));
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(dialog, findsNothing);
+      expect(player().audioPlaying!.language, 'spa');
+      expect(h.app.settings.playback.audioLanguage, 'spa');
+      await key(tester, right);
+      expect(find.bySemanticsLabel('Audio: Spanish'), findsOneWidget);
+      await h.end(tester);
+    });
+
+    testWidgets('one track: shown selected, with a disabled "Only one audio track" row', (tester) async {
+      await start(tester, timeshift: false);
+      await withTracks(tester, [AudioTrack(position: 0, language: 'eng', channels: 6, isDefault: true)]);
+      await keys(tester, [right, down, right, ok]);
+      final only = tester.widget<TvToggle>(find.byKey(const ValueKey('audio-track-0')));
+      expect((only.label, only.on), ('English · 5.1', true));
+      expect(only.onPressed, isNull, reason: 'nothing else to choose');
+      final note = tester.widget<TvToggle>(find.widgetWithText(TvToggle, 'Only one audio track'));
+      expect(note.onPressed, isNull);
+      await h.end(tester);
+    });
+
+    testWidgets('a live channel lists the stream\'s own tracks, and picking Spanish plays Spanish', (tester) async {
+      await start(tester);
+      pretendOn(live);
+      player().audioFor = (_) => [
+            AudioTrack(position: 0, language: 'eng', isDefault: true),
+            AudioTrack(position: 1, language: 'spa'),
+          ];
+      player().publishAudio();
+      await settle(tester);
+      await keys(tester, [right, down, right, ok]);
+      expect(find.descendant(of: dialog, matching: find.text('Spanish')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('audio-track-1')));
+      await settle(tester);
+      expect(player().audioPlaying!.language, 'spa');
+      tuner().channel = null;
+      await h.end(tester);
+    });
+  });
+
+  group('the Audio key (audio-tracks)', () {
+    String? toast(WidgetTester tester) =>
+        find.byType(TvToast).evaluate().isEmpty ? null : tester.widget<TvToast>(find.byType(TvToast)).message;
+
+    /// Presses [k] as the remote or keyboard sends it, then waits (at most
+    /// 5 s) for the toast to say [says]: a pick saves the preference, which
+    /// takes real time.
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey k, String says) async {
+      if (k == LogicalKeyboardKey.mediaAudioTrack) {
+        // Flutter's key simulator has no physical key for it: delivered as
+        // the app delivers a remote's button (key_dispatch).
+        expect(dispatchKey(k, const PhysicalKeyboardKey(0x000c002b)), isTrue);
+      } else {
+        await tester.sendKeyEvent(k);
+      }
+      await tester.pump();
+      for (var i = 0; i < 50 && toast(tester) != says; i++) {
+        await settle(tester);
+      }
+      expect(toast(tester), says);
+    }
+
+    for (final (name, k) in [
+      ("the remote's Audio track key", LogicalKeyboardKey.mediaAudioTrack),
+      ('A on a keyboard', LogicalKeyboardKey.keyA),
+    ]) {
+      testWidgets('$name steps to the next track, says it, and wraps around', (tester) async {
+        await start(tester);
+        await withTracks(tester);
+        expect(player().audioPlaying!.title, 'Main');
+        await press(tester, k, "Audio: English · Director's commentary · Stereo");
+        expect(player().audioPlaying!.isCommentary, isTrue);
+        await press(tester, k, 'Audio: Spanish · Stereo');
+        expect(player().audioPlaying!.language, 'spa');
+        expect(h.app.settings.playback.audioLanguage, 'spa', reason: 'saved as a pick');
+        await press(tester, k, 'Audio: English · Audio Description · Stereo');
+        await press(tester, k, 'Audio: English · Main · Stereo');
+        expect(player().audioPlaying!.title, 'Main', reason: 'wrapped around');
+        await h.end(tester);
+      }, timeout: const Timeout(Duration(seconds: 60)));
+    }
+
+    testWidgets('one track: "Only one audio track", and nothing changes', (tester) async {
+      await start(tester);
+      await withTracks(tester, [AudioTrack(position: 0, language: 'eng', isDefault: true)]);
+      final changes = player().audioChanges.length;
+      await press(tester, LogicalKeyboardKey.mediaAudioTrack, 'Only one audio track');
+      expect(player().audioChanges, hasLength(changes));
+      await h.end(tester);
+    }, timeout: const Timeout(Duration(seconds: 60)));
+  });
+
   group('a YouTube channel', () {
-    testWidgets('Quality reads Auto, greyed; the D-pad skips it, and hover, click and touch do nothing', (tester) async {
+    testWidgets('Quality reads Auto and Audio is greyed; the D-pad skips them, and hover, click and touch do nothing',
+        (tester) async {
       await start(tester);
       pretendOn(youTube);
       await key(tester, right);
@@ -569,6 +745,7 @@ void main() {
       expect(options, findsOneWidget);
       expect(find.descendant(of: qualityButton, matching: find.text('Auto')), findsOneWidget);
       expect(tester.widget<Opacity>(find.descendant(of: qualityButton, matching: find.byType(Opacity))).opacity, lessThan(1));
+      expect(tester.widget<Opacity>(find.descendant(of: audioButton, matching: find.byType(Opacity))).opacity, lessThan(1));
       await key(tester, down);
       expect(optionLit(tester), PlayerOption.captions);
       await key(tester, right);
@@ -580,6 +757,12 @@ void main() {
       await tester.tap(qualityButton, kind: PointerDeviceKind.mouse);
       await tester.pump(const Duration(milliseconds: 400));
       expect(dialog, findsNothing, reason: 'nothing opens');
+      await m.moveTo(tester.getCenter(audioButton));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(optionLit(tester), PlayerOption.captions, reason: 'no highlight on Audio either');
+      await tester.tap(audioButton, kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(dialog, findsNothing, reason: 'YouTube chooses the audio: nothing opens');
       expect(guide, findsNothing, reason: 'the click is not a click on the picture');
       final opens = player().opens.length;
       await tester.runAsync(() => tuner().applyQuality(12345));

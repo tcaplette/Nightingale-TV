@@ -118,6 +118,10 @@ class _ChannelsPageState extends State<ChannelsPage> {
         ],
       ),
       const SizedBox(height: 12),
+      if (data['lineup'] case final Map<String, Object?> lineup) ...[
+        _LineupSettings(profileId: widget.profileId, lineup: lineup, onChanged: _load),
+        const SizedBox(height: 12),
+      ],
       _MainSettings(profileId: widget.profileId, data: data, onChanged: _load),
       const SizedBox(height: 12),
       TextField(
@@ -285,6 +289,107 @@ class _MainRetro extends StatelessWidget {
 }
 
 /// The main logo mode and the premiere slot.
+/// The Channels and Music channels settings (lineup-rewrite D6), and the
+/// one-time banner after the lineup rebuild (D10).
+class _LineupSettings extends StatelessWidget {
+  const _LineupSettings({required this.profileId, required this.lineup, required this.onChanged});
+
+  final String profileId;
+  final Map<String, Object?> lineup;
+  final Future<void> Function() onChanged;
+
+  /// The dropdown's Automatic (null isn't a choice there).
+  static const _automatic = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final limit = lineup['channelLimit'] as int?;
+    final capacity = lineup['capacity'] as int? ?? 1;
+    final minimum = lineup['minimum'] as int? ?? 1;
+    final music = lineup['musicChannels'] != false;
+    final theme = Theme.of(context);
+    Future<void> send(Future<Object?> Function() call) async {
+      final r = await attempt(context, call, profileId: profileId, onConflict: onChanged);
+      if (r != null) await onChanged();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (lineup['rebuilt'] == true)
+          Card(
+            key: const ValueKey('lineup-rebuilt-banner'),
+            color: theme.colorScheme.secondaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.info_outline),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tr.lineupRebuiltTitle, style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(tr.lineupRebuiltMessage(lineup['generated'] as int? ?? 0)),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('lineup-rebuilt-dismiss'),
+                    onPressed: () => send(() => context.api.post('profiles/$profileId/lineup/notice/dismiss')),
+                    child: Text(tr.close),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr.lineupSettings, style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(tr.channels5, style: theme.textTheme.labelLarge),
+                    DropdownButton<int>(
+                      key: const ValueKey('lineup-channel-limit'),
+                      value: limit ?? _automatic,
+                      items: [
+                        DropdownMenuItem(value: _automatic, child: Text(tr.channelsAutomaticUpTo(capacity))),
+                        for (var n = capacity; n >= minimum; n--) DropdownMenuItem(value: n, child: Text('$n')),
+                      ],
+                      onChanged: (n) => send(() =>
+                          context.api.put('profiles/$profileId/lineup', {'channelLimit': n == _automatic ? null : n})),
+                    ),
+                  ],
+                ),
+                Text('${tr.channelsFillUpTo(capacity)} ${tr.channelsAutomaticHelp}', style: theme.textTheme.bodySmall),
+                SwitchListTile(
+                  key: const ValueKey('lineup-music-channels'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr.musicChannels),
+                  subtitle: Text(tr.musicChannelsHelp),
+                  value: music,
+                  onChanged: (on) => send(() => context.api.put('profiles/$profileId/lineup', {'musicChannels': on})),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _MainSettings extends StatelessWidget {
   const _MainSettings({required this.profileId, required this.data, required this.onChanged});
 

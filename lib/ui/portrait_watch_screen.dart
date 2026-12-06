@@ -8,6 +8,7 @@ import '../channels/channel.dart';
 import '../channels/channel_groups.dart';
 import '../channels/schedule.dart';
 import '../theme/tv_theme.dart';
+import 'audio_picker.dart';
 import 'captions_picker.dart';
 import 'quality_picker.dart';
 import '../playback/tuner.dart';
@@ -39,6 +40,7 @@ class PortraitWatchScreen extends StatefulWidget {
     required this.onFullScreen,
     this.onSleep,
     this.onCaptions,
+    this.onAudio,
     this.onQuality,
     this.onTouch,
     this.numberEntry,
@@ -67,7 +69,11 @@ class PortraitWatchScreen extends StatefulWidget {
   /// Opens the captions picker (a Captions button beside Menu).
   final VoidCallback? onCaptions;
 
-  /// Opens the quality picker (a Quality button after Captions,
+  /// Opens the audio picker (an Audio button between Captions and Quality,
+  /// audio-tracks); inert on a YouTube channel.
+  final VoidCallback? onAudio;
+
+  /// Opens the quality picker (a Quality button after Audio,
   /// player-options); "Auto" and inert on a YouTube channel.
   final VoidCallback? onQuality;
 
@@ -412,6 +418,10 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
                                 onCaptions();
                               }),
                             ],
+                            if (widget.onAudio case final onAudio?) ...[
+                              const SizedBox(width: 12),
+                              _audioButton(tuner, onAudio),
+                            ],
                             if (widget.onQuality case final onQuality?) ...[
                               const SizedBox(width: 12),
                               _qualityButton(tuner, onQuality),
@@ -456,6 +466,18 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
 extension on PortraitWatchScreenState {
   /// Quality and the cap in effect; "Auto", greyed and inert, on a YouTube
   /// channel (player-options).
+  Widget _audioButton(Tuner tuner, VoidCallback onAudio) => _PlayerButton(
+        key: const ValueKey('portrait-audio'),
+        label: audioButtonLabel(tuner),
+        icon: Icons.audiotrack,
+        onPressed: audioAvailable(tuner)
+            ? () {
+                widget.onTouch?.call();
+                onAudio();
+              }
+            : null,
+      );
+
   Widget _qualityButton(Tuner tuner, VoidCallback onQuality) => _PlayerButton(
         key: const ValueKey('portrait-quality'),
         label: tr.playerQualityValue(qualityButtonValue(tuner)),
@@ -506,6 +528,10 @@ extension on PortraitWatchScreenState {
             if (widget.onCaptions case final onCaptions?) ...[
               const SizedBox(width: 12),
               _PlayerButton(label: captionsButtonLabel(tuner), icon: Icons.closed_caption, onPressed: () => touch(onCaptions)),
+            ],
+            if (widget.onAudio case final onAudio?) ...[
+              const SizedBox(width: 12),
+              _audioButton(tuner, onAudio),
             ],
             if (widget.onQuality case final onQuality?) ...[
               const SizedBox(width: 12),

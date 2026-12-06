@@ -35,6 +35,7 @@ import '../ondemand/on_demand_offer.dart';
 import '../ondemand/on_demand_schedule.dart';
 import '../ondemand/on_demand_history.dart';
 import 'portrait_watch_screen.dart';
+import 'audio_picker.dart';
 import 'captions_picker.dart';
 import 'quality_picker.dart';
 import '../sharing/party_reactions.dart';
@@ -70,6 +71,7 @@ import '../server/media_server.dart';
 import '../l10n/tr.dart';
 import 'unlock_screen.dart';
 import 'widgets/server_text.dart';
+import 'lineup_settings.dart' show LineupRewriteNotice;
 import 'logical_keys.dart';
 import 'widgets/directional_icons.dart';
 
@@ -657,7 +659,11 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
   void _powerOn() {
     PlaybackDiagnostics.mark('TV screen shown');
     // The Play version's trial notices, each once (play-unlock).
-    unawaited(UnlockNotices.maybeShow(context));
+    // Then the lineup rebuild's notice, once (lineup-rewrite D10).
+    unawaited(() async {
+      await UnlockNotices.maybeShow(context);
+      if (mounted) await LineupRewriteNotice.maybeShow(context);
+    }());
     final app = AppScope.read(context);
     final tuner = AppScope.tunerOf(context);
     _tuner = tuner..addListener(_tunerChanged);
@@ -730,6 +736,16 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
   Future<void> _openCaptions() async {
     _cancelExit();
     await showCaptionsPicker(context, AppScope.tunerOf(context));
+    if (mounted && !_focus.hasFocus && (!_guideOpen || ScreenLayout.of(context).isPortrait)) _focus.requestFocus();
+  }
+
+  /// The audio picker (the Audio player option). Nothing on a YouTube
+  /// channel, where YouTube chooses.
+  Future<void> _openAudio() async {
+    final tuner = AppScope.tunerOf(context);
+    if (!audioAvailable(tuner)) return;
+    _cancelExit();
+    await showAudioPicker(context, tuner);
     if (mounted && !_focus.hasFocus && (!_guideOpen || ScreenLayout.of(context).isPortrait)) _focus.requestFocus();
   }
 
@@ -1092,6 +1108,9 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
       _showBanner();
     } else if (key == LogicalKeyboardKey.keyC || key == LogicalKeyboardKey.closedCaptionToggle) {
       tuner.toggleCaptions().then(_showToast);
+    } else if (key == LogicalKeyboardKey.keyA || key == LogicalKeyboardKey.mediaAudioTrack) {
+      // The next audio track, saved as a pick (audio-tracks, "Audio key").
+      tuner.nextAudio().then(_showToast);
     } else if (key == LogicalKeyboardKey.keyM || key == LogicalKeyboardKey.contextMenu) {
       _openMenu();
     } else {
@@ -1191,15 +1210,30 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
   /// on, or a party): the player options are in its row.
   bool get _barShown => _bar && AppScope.tunerOf(context).canTimeshift;
 
-  /// The player option highlighted without the bar, Captions in place of a
-  /// Quality that can't be pressed (a YouTube channel).
+  /// The player options the D-pad stops on: Audio and Quality only where
+  /// they can be pressed (not on a YouTube channel).
+  List<PlayerOption> get _optionStops {
+    final tuner = AppScope.tunerOf(context);
+    return [
+      PlayerOption.captions,
+      if (audioAvailable(tuner)) PlayerOption.audio,
+      if (qualityAvailable(tuner)) PlayerOption.quality,
+    ];
+  }
+
+  /// The player option highlighted without the bar, Captions in place of
+  /// one that can't be pressed (a YouTube channel).
   PlayerOption? get _optionShown {
     final o = _optionFocus;
-    if (o == PlayerOption.quality && !qualityAvailable(AppScope.tunerOf(context))) return PlayerOption.captions;
+    if (o != null && !_optionStops.contains(o)) return PlayerOption.captions;
     return o;
   }
 
-  void _pressOption(PlayerOption o) => o == PlayerOption.captions ? _openCaptions() : _openQuality();
+  void _pressOption(PlayerOption o) => switch (o) {
+        PlayerOption.captions => _openCaptions(),
+        PlayerOption.audio => _openAudio(),
+        PlayerOption.quality => _openQuality(),
+      };
 
   /// The D-pad on the player options without the bar (player-options D3):
   /// Left/Right move between them (Quality skipped on a YouTube channel),
@@ -1209,12 +1243,12 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
     final at = _optionShown;
     if (at == null || !_buttons || _barShown) return false;
     _armBanner();
-    // Media: Captions then Quality stay left to right, as on the transport bar.
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      setState(() => _optionFocus = PlayerOption.captions);
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      setState(() => _optionFocus =
-          qualityAvailable(AppScope.tunerOf(context)) ? PlayerOption.quality : PlayerOption.captions);
+    // Media: Captions, Audio, Quality stay left to right, as on the
+    // transport bar; Left and Right stop at the ends.
+    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
+      final stops = _optionStops;
+      final i = stops.indexOf(at) + (key == LogicalKeyboardKey.arrowRight ? 1 : -1);
+      setState(() => _optionFocus = stops[i.clamp(0, stops.length - 1)]);
     } else if (isSelectKey(key)) {
       if (event is KeyDownEvent) _pressOption(at);
     } else if (key == LogicalKeyboardKey.arrowUp ||
@@ -1318,8 +1352,9 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
         });
       }
     } else if (left || right) {
-      // Restart, Live, Captions, Quality (player-options D3).
-      setState(() => _barFocus = _barFocus.step(forward: right, skipQuality: !qualityAvailable(tuner), skipLive: tuner.onDemand));
+      // Restart, Live, Captions, Audio, Quality (player-options D3).
+      setState(() => _barFocus = _barFocus.step(
+          forward: right, skipQuality: !qualityAvailable(tuner), skipAudio: !audioAvailable(tuner), skipLive: tuner.onDemand));
     } else if (up) {
       setState(() => _barFocus = TransportFocus.seekBar);
     } else if (select && down) {
@@ -1348,6 +1383,8 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
         unawaited(transport.goLive());
       case TransportFocus.captions:
         unawaited(_openCaptions());
+      case TransportFocus.audio:
+        unawaited(_openAudio());
       case TransportFocus.quality:
         unawaited(_openQuality());
     }
@@ -1384,6 +1421,9 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
       _surf(tuner.lastChannel);
     } else if (key == LogicalKeyboardKey.keyC || key == LogicalKeyboardKey.closedCaptionToggle) {
       tuner.toggleCaptions().then(_showToast);
+    } else if (key == LogicalKeyboardKey.keyA || key == LogicalKeyboardKey.mediaAudioTrack) {
+      // The next audio track, saved as a pick (audio-tracks, "Audio key").
+      tuner.nextAudio().then(_showToast);
     } else if (key == LogicalKeyboardKey.keyM || key == LogicalKeyboardKey.contextMenu) {
       _openMenu();
     } else if (key == LogicalKeyboardKey.escape) {
@@ -1459,6 +1499,7 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
               onTune: (ch) => unawaited(_tuneFromList(ch)),
               onMenu: _openMenu,
               onCaptions: _openCaptions,
+              onAudio: _openAudio,
               onQuality: _openQuality,
               onSleep: _sleep == null ? null : _openSleep,
               watchPrivately: _offerPrivate
@@ -1581,6 +1622,7 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
                                 _barFocus = f;
                               }),
                           onCaptions: () => unawaited(_openCaptions()),
+                          onAudio: () => unawaited(_openAudio()),
                           onQuality: () => unawaited(_openQuality())),
                     ),
                   ),
@@ -1602,6 +1644,10 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
                         onCaptions: () {
                           _showBanner();
                           unawaited(_openCaptions());
+                        },
+                        onAudio: () {
+                          _showBanner();
+                          unawaited(_openAudio());
                         },
                         onQuality: () {
                           _showBanner();

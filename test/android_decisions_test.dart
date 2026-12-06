@@ -32,8 +32,10 @@ void main() {
   late Tuner tuner;
   late DateTime now;
 
+  // Three channels of a day each (lineup-rewrite): All Shows (Echo), 2000s
+  // Comedy TV and 2000s Drama TV.
   final library = fakeLibrary(
-    shows: {'Alpha': 20, 'Beta': 20, 'Gamma': 20, 'Delta': 20},
+    shows: {'Alpha': 59, 'Beta': 59, 'Gamma': 59, 'Delta': 59, 'Echo': 66},
     genres: {
       'Alpha': ['Comedy'],
       'Beta': ['Comedy'],
@@ -468,8 +470,13 @@ void main() {
       await HdrMark.instance.mark();
       await tuneIntoPart(app.channels.first);
       hdrTypes = ['hdr10'];
-      await tuner.channelUp();
+      // The next decision is the next item asked for: a channel airing
+      // something else now (two channels can air one episode at once, and
+      // that reuses the decision already made).
+      final airing = tuner.segment!.item!.id;
+      await tuner.tune(app.channels.firstWhere((c) => app.scheduleFor(c)?.playbackAt(now).item?.id != airing));
       await settle();
+      expect(client.decisions, hasLength(greaterThan(1)));
       expect(ranges(client.decisions.last.profile), 'SDR|DOVIWithSDR|HDR10|HDR10Plus|DOVIWithHDR10|DOVIWithHDR10Plus');
     });
   });

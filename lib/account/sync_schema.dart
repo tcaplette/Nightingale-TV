@@ -16,13 +16,17 @@ abstract final class SyncSchema {
   static const serverSet = 'server_set';
   static const smbShare = 'smb_share';
   static const watch = 'watch';
+
+  /// The device-kept watch history (lineup-rewrite D8): one record per
+  /// watched program, the newest time winning.
+  static const seen = 'seen';
   static const smbPlay = 'smb_play';
   static const file = 'file';
 
   /// Every kind, in the order a full upload sends them: profiles first, so a
   /// device that receives a profile's channels already has the profile.
   static const kinds = [
-    profile, setting, pool, group, block, channel, liveSource, serverSet, smbShare, watch, smbPlay, file, //
+    profile, setting, pool, group, block, channel, liveSource, serverSet, smbShare, watch, seen, smbPlay, file, //
   ];
 
   // ---- Files ---------------------------------------------------------------
@@ -40,10 +44,12 @@ abstract final class SyncSchema {
   static const sessionFile = 'session.json';
   static const signInHintFile = 'sign_in_hint.json';
   static const smbHistoryFolder = 'smb_history';
+  static const watchHistoryFile = 'watch_history.json';
 
   /// Profile files a write of which is reported to Account.
   static const profileFiles = {
-    settingsFile, channelsFile, blocksFile, liveSourcesFile, smbSharesFile, serversFile, sessionFile, signInHintFile,
+    settingsFile, channelsFile, blocksFile, liveSourcesFile, smbSharesFile, serversFile, sessionFile, signInHintFile, //
+    watchHistoryFile,
   };
 
   /// Whether [name] (a profile file's name, as `AppStorage` writes it) syncs.
@@ -56,7 +62,7 @@ abstract final class SyncSchema {
   /// is watching, the parts that are records of their own, and the legacy
   /// mirrors rebuilt from the pools when the file is written (D5).
   static const settingsNotSynced = {
-    'installId', 'lastChannelId', 'guideTab', //
+    'installId', 'lastChannelId', 'guideTab', 'lineupRewriteNotice', 'lineupRewriteBanner', //
     'commercialPools', 'groups', 'onDemandHistory', //
     'commercialsEnabled', 'commercialLibraryIds', //
   };
@@ -93,6 +99,7 @@ abstract final class SyncSchema {
     },
     smbShare: {'folders', 'historyName', 'keepLocal', 'smb1'},
     watch: {'id', 'show', 'pos', 'len', 'at'},
+    seen: {'at', 'show'},
     serverSet: {'main', 'servers'},
     smbPlay: {'mine'},
     file: {'sha256', 'size'},

@@ -20,9 +20,10 @@ void main() {
   late AppState app;
   late Tuner tuner;
 
-  // Comedies, two TV-Y kids' shows (a Kids Zone channel), movies and songs.
+  // Comedies, two TV-Y kids' shows (a kids' channel), an untagged show (All
+  // Shows), movies and songs: each channel a day or more (lineup-rewrite).
   final library = fakeLibrary(
-    shows: const {'Alpha': 20, 'Beta': 20, 'Gamma': 20, 'Delta': 20},
+    shows: const {'Alpha': 59, 'Beta': 59, 'Gamma': 59, 'Delta': 59, 'Echo': 66},
     genres: const {
       'Alpha': ['Comedy'],
       'Beta': ['Comedy'],
@@ -90,7 +91,7 @@ void main() {
   testWidgets('the tabs: All, Favorites, Movies, Music, Kids', (tester) async {
     await show(tester);
     expect([for (final t in app.guideTabs()) t.name], ['All', 'Favorites', 'Movies', 'Music', 'Kids']);
-    expect(app.guideTabs().last.channels.map((c) => c.name), ['Kids Zone']);
+    expect(app.guideTabs().last.channels.map((c) => c.name), ['2000s Kids TV']);
     for (final name in ['ALL', 'FAVORITES', 'MOVIES', 'MUSIC', 'KIDS']) {
       expect(find.text(name), findsOneWidget);
     }
@@ -134,7 +135,7 @@ void main() {
     expect(grid(tester), everyElement(contains('Movie')));
     await tester.tap(find.text('KIDS'), kind: PointerDeviceKind.touch);
     await tester.pump();
-    expect(grid(tester), ['Kids Zone']);
+    expect(grid(tester), ['2000s Kids TV']);
   });
 
   testWidgets('the guide opens on the remembered tab', (tester) async {
@@ -166,7 +167,7 @@ void main() {
 
   testWidgets('a kid profile has no Kids tab', (tester) async {
     await show(tester, maxRatingRank: 2);
-    expect(app.channels.any((c) => c.name == 'Kids Zone'), isTrue);
+    expect(app.channels.any((c) => c.name == '2000s Kids TV'), isTrue);
     expect(app.guideTabs().map((t) => t.id), isNot(contains(GuideTabs.kids)));
     expect(find.text('KIDS'), findsNothing);
   });

@@ -231,7 +231,8 @@ class PlexClient implements MediaServer {
       Set<String> channelRoots = const {},
       bool providerIds = false,
       void Function(String status)? onStatus,
-      void Function(List<ServerLibrary> libraries)? onLibraries}) async {
+      void Function(List<ServerLibrary> libraries)? onLibraries,
+      IndexFinish? finish}) async {
     final libraries = await this.libraries();
     // Only a profile with several servers asks for them (multi-server D4).
     final guids = providerIds ? const {'includeGuids': 1} : null;
@@ -276,6 +277,16 @@ class PlexClient implements MediaServer {
       // where its videos aren't movies: it's only a source of pools.
       PlaybackDiagnostics.note('SCAN', '${lib.name}: ${DateTime.now().difference(scanStart).inMilliseconds} ms');
     }
+    // The roots go into the build's worker with the items, which applies
+    // them (and saves the part) before it hands the index back.
+    ScanRoots? roots;
+    if (channelRoots.isNotEmpty) {
+      onStatus?.call(tr.scanningChannelSources);
+      final rootsStart = DateTime.now();
+      roots = await fetchRoots(this, channelRoots);
+      PlaybackDiagnostics.note('SCAN', '${channelRoots.length} channel roots: '
+          '${DateTime.now().difference(rootsStart).inMilliseconds} ms');
+    }
     final index = await IndexBuilder.plex(
       shows: shows,
       episodes: episodes,
@@ -284,6 +295,10 @@ class PlexClient implements MediaServer {
       tracks: tracks,
       musicVideos: musicVideos,
       poolsByItem: poolsByItem,
+      roots: roots,
+      finish: finish,
+      // The items are only for the index: not kept here too.
+      handOver: true,
     );
     _scanned
       ..clear()
@@ -291,13 +306,7 @@ class PlexClient implements MediaServer {
         for (final e in [...index.episodes, ...index.movies, ...index.commercials, ...index.songs, ...index.musicVideos])
           e.id: ?e.streamPath,
       });
-    if (channelRoots.isEmpty) return index;
-    onStatus?.call(tr.scanningChannelSources);
-    final rootsStart = DateTime.now();
-    final roots = await fetchRoots(this, channelRoots);
-    PlaybackDiagnostics.note('SCAN', '${channelRoots.length} channel roots: '
-        '${DateTime.now().difference(rootsStart).inMilliseconds} ms');
-    return index.withRoots(roots.found, missing: roots.missing);
+    return index;
   }
 
   @override
@@ -616,14 +625,66 @@ class PlexClient implements MediaServer {
     if (code == null || code >= 2000) {
       throw ServerException(tr.theServerWouldNotConvert('${c['transcodeDecisionText'] ?? code}'));
     }
-    // The decision describes the conversion; the original is the item's.
+    // The decision describes the conversion; the original is the item's,
+    // with every audio stream (the decision lists only the one it uses).
     final source = _list(
             _list(await _container('/library/metadata/$itemId'), 'Metadata').firstOrNull ?? const {}, 'Media')
         .firstOrNull;
+    final sourcePart = _list(source ?? const {}, 'Part').firstOrNull;
     return PlaybackDecision.transcode(uri('$_universal/start.m3u8', query),
         directStream: !forceTranscode && video?['decision'] == 'copy',
         sourceBitrate: switch (source?['bitrate']) { final num kbps => kbps.toInt() * 1000, _ => null },
-        sourceCodec: source?['videoCodec'] as String?);
+        sourceCodec: source?['videoCodec'] as String?,
+        audioTracks: sourcePart == null ? const [] : _noteAudio(sourcePart));
+  }
+
+  /// [part]'s audio streams, noting the one the server has selected for
+  /// the user, to put back after a job selects another.
+  List<AudioTrack> _noteAudio(Map<String, Object?> part) {
+    final tracks = parseAudioTracks(part);
+    final partId = part['id'] == null ? null : '${part['id']}';
+    if (partId != null) {
+      final audio = [for (final s in _list(part, 'Stream')) if ((s['streamType'] as num?)?.toInt() == 2) s];
+      // None marked selected: Plex plays the default-flagged one, else the first.
+      final selected = audio.where((s) => s['selected'] == true).firstOrNull ??
+          audio.where((s) => s['default'] == true).firstOrNull ??
+          audio.firstOrNull;
+      if (selected?['id'] case final Object id) _selectedAudio[partId] = '$id';
+    }
+    return tracks;
+  }
+
+  /// [part]'s audio streams (`streamType` 2) in the file's order: the
+  /// stream id as the server's id, `languageCode`, `title`, `channels`,
+  /// `codec`, `default`, and Plex's audio description flag.
+  @visibleForTesting
+  static List<AudioTrack> parseAudioTracks(Map<String, Object?> part) {
+    final streams = [for (final s in _list(part, 'Stream')) if ((s['streamType'] as num?)?.toInt() == 2) s]
+      ..sort((a, b) => ((a['index'] as num?) ?? 0).compareTo((b['index'] as num?) ?? 0));
+    String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    return [
+      for (final (i, s) in streams.indexed)
+        AudioTrack(
+          position: i,
+          serverId: s['id'] == null ? null : '${s['id']}',
+          source: part['id'] == null ? null : '${part['id']}',
+          language: text(s['languageCode']) ?? text(s['languageTag']),
+          languageTag: text(s['languageTag']) ?? text(s['languageCode']),
+          title: text(s['title']),
+          channels: (s['channels'] as num?)?.toInt(),
+          codec: text(s['codec'])?.toLowerCase(),
+          isDefault: s['default'] == true,
+          isDescription: s['visualImpaired'] == true,
+        ),
+    ];
+  }
+
+  @override
+  Future<List<AudioTrack>> audioTracks(String itemId) async {
+    final c = await _container('/library/metadata/$itemId');
+    final part = _list(_list(_list(c, 'Metadata').firstOrNull ?? const {}, 'Media').firstOrNull ?? const {}, 'Part')
+        .firstOrNull;
+    return part == null ? const [] : _noteAudio(part);
   }
 
   /// Plex starts a transcode only for a session it has made a decision for,
@@ -633,9 +694,12 @@ class PlexClient implements MediaServer {
   /// stream named in the request), so the part selects [burn] for the job's
   /// decision, and the selection it had is put back right after; the job
   /// keeps the burn.
+  ///
+  /// [audio]: likewise, the part selects the audio stream for the job's
+  /// decision (audio-tracks D5), and the user's own selection is put back.
   @override
   Future<Uri> transcodeUri(Uri template,
-      {required String playSessionId, required Duration startAt, SubtitleTrack? burn}) async {
+      {required String playSessionId, required Duration startAt, SubtitleTrack? burn, AudioTrack? audio}) async {
     final query = {
       for (final e in template.queryParameters.entries)
         if (e.key != 'session' && e.key != 'offset' && e.key != 'subtitles') e.key: e.value,
@@ -646,14 +710,24 @@ class PlexClient implements MediaServer {
     Future<void> decide() =>
         _send('GET', '$_universal/decision', query: query, headers: {'X-Plex-Session-Identifier': playSessionId});
     final part = burn?.source;
-    if (burn == null || part == null) {
-      await decide();
-    } else {
-      await _selectSubtitle(part, burn.id);
-      try {
+    final audioPart = audio?.source;
+    final audioId = audio?.serverId;
+    final selectsAudio = audioPart != null && audioId != null && _selectedAudio[audioPart] != audioId;
+    if (selectsAudio) await _selectAudio(audioPart, audioId);
+    try {
+      if (burn == null || part == null) {
         await decide();
-      } finally {
-        await _selectSubtitle(part, _selectedSubtitle[part] ?? '0');
+      } else {
+        await _selectSubtitle(part, burn.id);
+        try {
+          await decide();
+        } finally {
+          await _selectSubtitle(part, _selectedSubtitle[part] ?? '0');
+        }
+      }
+    } finally {
+      if (selectsAudio) {
+        if (_selectedAudio[audioPart] case final before?) await _selectAudio(audioPart, before);
       }
     }
     return template.replace(queryParameters: {...query, 'X-Plex-Session-Identifier': playSessionId});
@@ -662,6 +736,13 @@ class PlexClient implements MediaServer {
   /// The subtitle stream each part had selected on the server when its
   /// tracks were listed ('0': none), to put back after a burn.
   final _selectedSubtitle = <String, String>{};
+
+  /// The audio stream each part had selected on the server when its tracks
+  /// were listed, to put back after a job's own.
+  final _selectedAudio = <String, String>{};
+
+  Future<void> _selectAudio(String part, String streamId) =>
+      _send('PUT', '/library/parts/$part', query: {'audioStreamID': streamId, 'allParts': 1});
 
   Future<void> _selectSubtitle(String part, String streamId) =>
       _send('PUT', '/library/parts/$part', query: {'subtitleStreamID': streamId, 'allParts': 1});

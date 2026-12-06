@@ -28,6 +28,8 @@ abstract final class YouTubeLinks {
   static const termsShort = YouTubeAddresses.termsShort;
   static const privacy = YouTubeAddresses.privacy;
   static const privacyShort = YouTubeAddresses.privacyShort;
+  static const appTerms = YouTubeAddresses.appTerms;
+  static const appTermsShort = YouTubeAddresses.appTermsShort;
   static const clientGuide = YouTubeAddresses.clientGuide;
   static const clientGuideShort = YouTubeAddresses.clientGuideShort;
   static const device = YouTubeAddresses.device;
@@ -60,7 +62,8 @@ class LinkQr extends StatelessWidget {
       ),
       const SizedBox(height: 10),
       Text(label, textAlign: TextAlign.center, style: g.body(22, weight: FontWeight.w600)),
-      Text(short, textAlign: TextAlign.center, style: g.body(20, color: g.textDim)),
+      // A long address shrinks to its column rather than overflowing it.
+      FittedBox(fit: BoxFit.scaleDown, child: Text(short, textAlign: TextAlign.center, style: g.body(20, color: g.textDim))),
       if (YouTubeLinks.canOpen) ...[
         const SizedBox(height: 8),
         TvButton(label: label, icon: Icons.open_in_new, onPressed: () => unawaited(PlatformInfo.openUrl(url))),
@@ -70,22 +73,35 @@ class LinkQr extends StatelessWidget {
 }
 
 /// The consent before the code (D3): signing in means agreeing to
-/// YouTube's Terms of Service and the app's privacy policy.
+/// YouTube's Terms of Service, the app's terms of service and its privacy
+/// policy (youtube-unverified-signin D5).
 class YouTubeConsent extends StatelessWidget {
   const YouTubeConsent({super.key});
+
+  /// The three QR codes' size: they share the TV consent column with the
+  /// title and the sentence (youtube-unverified-signin 3.1).
+  static const consentQrSize = 120.0;
 
   @override
   Widget build(BuildContext context) {
     final g = context.guide;
+    final links = [
+      LinkQr(url: YouTubeLinks.terms, label: tr.youTubeTermsOfService, short: YouTubeLinks.termsShort, size: consentQrSize),
+      LinkQr(url: YouTubeLinks.appTerms, label: tr.termsOfService, short: YouTubeLinks.appTermsShort, size: consentQrSize),
+      LinkQr(url: YouTubeLinks.privacy, label: tr.privacyPolicy, short: YouTubeLinks.privacyShort, size: consentQrSize),
+    ];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(tr.youTube, style: g.display(56, weight: FontWeight.w800)),
       const SizedBox(height: 16),
       Text(tr.youTubeTerms, style: g.body(26, color: g.textDim)),
       const SizedBox(height: 24),
-      Wrap(spacing: 32, runSpacing: 24, children: [
-        LinkQr(url: YouTubeLinks.terms, label: tr.youTubeTermsOfService, short: YouTubeLinks.termsShort, size: 140),
-        LinkQr(url: YouTubeLinks.privacy, label: tr.privacyPolicy, short: YouTubeLinks.privacyShort, size: 140),
-      ]),
+      // On a TV the three share one row; upright they wrap.
+      if (ScreenLayout.of(context).isPortrait)
+        Wrap(spacing: 32, runSpacing: 24, children: links)
+      else
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final (i, link) in links.indexed) ...[if (i > 0) const SizedBox(width: 24), Expanded(child: link)],
+        ]),
     ]);
   }
 }
@@ -93,11 +109,15 @@ class YouTubeConsent extends StatelessWidget {
 /// The code for google.com/device, on the Plex link-code layout, with a QR
 /// code of the address (D3).
 class YouTubeCodeStep extends StatelessWidget {
-  const YouTubeCodeStep({super.key, required this.code, required this.codeBox, required this.onCancel});
+  const YouTubeCodeStep({super.key, required this.code, required this.codeBox, required this.onCancel, this.onOwnClient});
 
   final DeviceCode? code;
   final Widget Function(String code) codeBox;
   final VoidCallback onCancel;
+
+  /// Use my own Google client (youtube-unverified-signin D2); null when the
+  /// code is already an own client's, or in server mode.
+  final VoidCallback? onOwnClient;
 
   @override
   Widget build(BuildContext context) {
@@ -128,6 +148,17 @@ class YouTubeCodeStep extends StatelessWidget {
         const SizedBox(height: 20),
       ],
       TvButton(label: tr.cancel, icon: Icons.close, expand: true, autofocus: true, onPressed: onCancel),
+      if (onOwnClient case final own?) ...[
+        const SizedBox(height: 24),
+        Text(tr.youTubeOwnClientHint, style: g.body(22, color: g.textDim)),
+        const SizedBox(height: 12),
+        TvButton(
+            key: const ValueKey('use-own-google-client'),
+            label: tr.useMyOwnGoogleClient,
+            icon: Icons.key,
+            expand: true,
+            onPressed: own),
+      ],
     ]);
   }
 }
@@ -135,7 +166,12 @@ class YouTubeCodeStep extends StatelessWidget {
 /// The own Google client form (D10): the fields, Open file, the steps with
 /// the guide's QR code, and the buttons.
 class GoogleClientForm extends StatefulWidget {
-  const GoogleClientForm({super.key, required this.onUse, this.onUseShared, this.sharedTooMany = false, this.busy = false});
+  const GoogleClientForm(
+      {super.key, required this.onUse, this.onUseShared, this.sharedTooMany = false, this.busy = false, this.onBack});
+
+  /// Back to the code step, when the form was opened from it
+  /// (youtube-unverified-signin D2).
+  final VoidCallback? onBack;
 
   /// Use this client.
   final ValueChanged<GoogleClient> onUse;
@@ -255,6 +291,10 @@ class _GoogleClientFormState extends State<GoogleClientForm> {
           const SizedBox(height: 8),
           Text(tr.youTubeSharedTooMany(AppState.youTubeSharedLimit), style: g.body(22, color: g.textDim)),
         ],
+      ],
+      if (widget.onBack case final back?) ...[
+        const SizedBox(height: 16),
+        TvButton(key: const ValueKey('own-client-back'), label: tr.back, icon: Icons.arrow_back, expand: true, onPressed: back),
       ],
     ]);
   }

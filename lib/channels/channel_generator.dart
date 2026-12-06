@@ -7,6 +7,7 @@ import '../library/library_index.dart';
 import '../playback/playback_diagnostics.dart';
 import '../profiles/profile.dart';
 import 'channel.dart';
+import 'lineup_allocator.dart';
 import 'program_block.dart';
 
 /// The merged genre of thrillers, mysteries and suspense (genres-and-decades).
@@ -180,57 +181,101 @@ const _genreStyle = <String, (String name, String icon)>{
   'News': ('News TV', 'newspaper'),
 };
 
+/// What a generated channel is, read from its id (lineup-rewrite 2.2): its
+/// name, icon, play order, and the filter of its theme (genres, decades and
+/// what it plays), which an exact source keeps for the summary line and for
+/// older app versions. Show channels ("auto:show:") are named after their
+/// show, so they have none; null for an id that isn't a generated theme.
+({String name, ChannelIcon icon, ChannelSource source, PlaybackOrder order})? generatedTheme(String id) {
+  if (!id.startsWith('auto:')) return null;
+  final rest = id.substring('auto:'.length);
+  ChannelSource movies({List<String> genres = const [], List<int> decades = const []}) =>
+      ChannelSource(genres: genres, decades: decades, includeEpisodes: false, includeMovies: true);
+  ChannelIcon genreIcon(String g, String fallback) => ChannelIcon.builtin(_genreStyle[g]?.$2 ?? fallback);
+  // "1980" or "1980:Action": a decade, then maybe a genre (which may hold ':').
+  (int, String?)? decadeAndGenre(String s) {
+    final at = s.indexOf(':');
+    final decade = int.tryParse(at < 0 ? s : s.substring(0, at));
+    if (decade == null) return null;
+    return (decade, at < 0 ? null : s.substring(at + 1));
+  }
+
+  switch (rest) {
+    case 'all-shows':
+      return (name: 'All Shows', icon: const ChannelIcon.builtin('tv'), source: const ChannelSource(), order: PlaybackOrder.random);
+    case 'movies':
+      return (name: 'Movie Channel', icon: const ChannelIcon.builtin('movie'), source: movies(), order: PlaybackOrder.random);
+  }
+  for (final videos in [true, false]) {
+    final kind = videos ? 'music-videos' : 'radio';
+    final icon = ChannelIcon.builtin(videos ? 'music_video' : 'radio');
+    ChannelSource source({List<String> genres = const [], List<int> decades = const []}) => ChannelSource(
+        genres: genres, decades: decades, includeEpisodes: false, includeSongs: !videos, includeMusicVideos: videos);
+    String named(String what) => videos ? '$what Music Videos' : '$what Radio';
+    if (rest == kind) {
+      return (name: videos ? 'Music Videos' : 'Music Radio', icon: icon, source: source(), order: PlaybackOrder.random);
+    }
+    if (rest.startsWith('$kind:genre:')) {
+      final g = rest.substring('$kind:genre:'.length);
+      return (name: named(g), icon: icon, source: source(genres: [g]), order: PlaybackOrder.random);
+    }
+    if (rest.startsWith('$kind:decade:')) {
+      final d = int.tryParse(rest.substring('$kind:decade:'.length));
+      if (d == null) return null;
+      return (name: named(decadeName(d)), icon: icon, source: source(decades: [d]), order: PlaybackOrder.random);
+    }
+  }
+  if (rest.startsWith('movies:decade:')) {
+    final (d, g) = decadeAndGenre(rest.substring('movies:decade:'.length)) ?? (null, null);
+    if (d == null) return null;
+    return g == null
+        ? (name: '${decadeName(d)} Movies', icon: const ChannelIcon.builtin('local_movies'), source: movies(decades: [d]), order: PlaybackOrder.random)
+        : (name: '${decadeName(d)} $g Movies', icon: genreIcon(g, 'local_movies'), source: movies(genres: [g], decades: [d]), order: PlaybackOrder.random);
+  }
+  if (rest.startsWith('movies:')) {
+    final g = rest.substring('movies:'.length);
+    return (name: '$g Movies', icon: genreIcon(g, 'local_movies'), source: movies(genres: [g]), order: PlaybackOrder.random);
+  }
+  if (rest.startsWith('genre:')) {
+    final g = rest.substring('genre:'.length);
+    final style = _genreStyle[g] ?? (g, 'live_tv');
+    return (name: style.$1, icon: ChannelIcon.builtin(style.$2), source: ChannelSource(genres: [g]), order: PlaybackOrder.cyclic);
+  }
+  if (rest.startsWith('decade:')) {
+    final (d, g) = decadeAndGenre(rest.substring('decade:'.length)) ?? (null, null);
+    if (d == null) return null;
+    return g == null
+        ? (name: '${decadeName(d)} TV', icon: const ChannelIcon.builtin('tv'), source: ChannelSource(decades: [d]), order: PlaybackOrder.cyclic)
+        : (name: '${decadeName(d)} $g TV', icon: genreIcon(g, 'live_tv'), source: ChannelSource(genres: [g], decades: [d]), order: PlaybackOrder.cyclic);
+  }
+  return null;
+}
+
+/// The rules of the generated lineup (lineup-rewrite D3), in hours.
 class GeneratorOptions {
   const GeneratorOptions({
-    this.minSeriesPerGenre = 2,
-    this.minEpisodesPerGenre = 30,
+    this.minChannelHours = 24,
+    this.minShowsPerGroup = 2,
     this.minEpisodesForShowChannel = 60,
     this.maxShowChannels = 6,
     this.showsPerShowChannel = 8,
-    this.minMoviesForMovieChannel = 5,
-    this.minMoviesPerMovieGenre = 12,
-    this.minSeriesPerCombo = 3,
-    this.minEpisodesPerCombo = 60,
-    this.minMoviesPerCombo = 25,
-    this.maxCombosPerSide = 4,
-    this.overlapThreshold = 0.85,
-    this.minMusicVideos = 40,
-    this.minSongs = 150,
   });
 
-  final int minSeriesPerGenre;
-  final int minEpisodesPerGenre;
+  /// What every generated channel and Evening block holds at least: the
+  /// runtimes of its titles added up, so it doesn't repeat within a day.
+  final int minChannelHours;
+
+  /// What a show genre, decade or decade + genre channel holds at least.
+  final int minShowsPerGroup;
+
+  /// What a show needs for a channel of its own, which must also hold
+  /// [minChannelHours].
   final int minEpisodesForShowChannel;
   final int maxShowChannels;
 
   /// One show channel for every this many named shows (cable-lineup D2),
   /// up to [maxShowChannels].
   final int showsPerShowChannel;
-  final int minMoviesForMovieChannel;
-
-  /// What a movie genre or decade channel, or a genre channel's Evening,
-  /// needs at least.
-  final int minMoviesPerMovieGenre;
-
-  /// What a decade + genre channel needs at least: shows and their
-  /// episodes on the show side, movies on the movie side.
-  final int minSeriesPerCombo;
-  final int minEpisodesPerCombo;
-  final int minMoviesPerCombo;
-
-  /// At most this many decade + genre channels for shows, and as many for
-  /// movies.
-  final int maxCombosPerSide;
-
-  /// Skip a genre channel whose shows overlap an earlier one this much
-  /// (Jaccard index). Small libraries tag the same shows with many genres.
-  final double overlapThreshold;
-
-  /// What each genre or decade music channel needs at least, so a tagged
-  /// library doesn't spawn dozens of near-empty channels. "Music Videos" and
-  /// "Music Radio" need only one.
-  final int minMusicVideos;
-  final int minSongs;
 
   /// How many show channels [library] has room for: one per
   /// [showsPerShowChannel] named shows, at most [maxShowChannels].
@@ -239,9 +284,18 @@ class GeneratorOptions {
 }
 
 /// Builds the default lineup from the library, the way a cable company
-/// would: a mix channel, genre channels, show marathons, movie channels.
+/// would: mix channels, genre, decade and decade + genre channels, show
+/// marathons, movie and music channels, with every title in one home
+/// ([LineupAllocator], lineup-rewrite D2).
 class ChannelGenerator {
-  ChannelGenerator(this.library, {this.options = const GeneratorOptions(), DateTime? anchor, this.planOf})
+  ChannelGenerator(this.library,
+      {this.options = const GeneratorOptions(),
+      DateTime? anchor,
+      this.planOf,
+      this.channelLimit,
+      this.musicChannels = true,
+      this.frozen = const {},
+      this.noEvening = const {}})
       : anchor = anchor ?? _defaultAnchor();
 
   final LibraryIndex library;
@@ -252,8 +306,23 @@ class ChannelGenerator {
   /// lineup; slots are runtimes without it.
   final BreakPlan Function(Channel channel)? planOf;
 
+  /// The Channels setting (null: Automatic) and the Music channels
+  /// setting (lineup-rewrite D6).
+  final int? channelLimit;
+  final bool musicChannels;
+
+  /// Movies the user's edited Evening blocks play (D5): placed nowhere.
+  final Set<String> frozen;
+
+  /// Genre channels whose Evening block can't be made.
+  final Set<String> noEvening;
+
   /// The generated Daytime and Evening blocks of the last [generate].
   List<ProgramBlock> blocks = const [];
+
+  /// How many generated channels the library could fill, from the last
+  /// [generate].
+  int capacity = 0;
 
   /// The time a new lineup is anchored by. Tests whose screens are drawn
   /// at a fixed time set it, so the lineup doesn't depend on the day the
@@ -268,256 +337,65 @@ class ChannelGenerator {
   }
 
   List<Channel> generate() {
-    final channels = <Channel>[];
+    final allocation = LineupAllocator(library,
+            options: options, limit: channelLimit, music: musicChannels, frozen: frozen, noEvening: noEvening)
+        .allocate();
+    capacity = allocation.capacity;
     var number = 1;
-
-    void add(String id, String name, ChannelIcon icon, ChannelSource source, PlaybackOrder order) {
-      final playlist = buildPlaylist(library, source, order, seed: stableHash(id));
-      if (playlist.isEmpty) return;
-      channels.add(Channel(
-        id: id,
-        number: number++,
-        name: name,
-        icon: icon,
-        source: source,
-        order: order,
-        playlist: playlist,
-        anchor: anchor,
-        // Automatic breaks pad slots for shows; a padded 3-minute song isn't radio.
-        commercialPlan: source.isMusic ? BreakPlan.off : null,
-      ));
-    }
-
-    // Marathon channels for the biggest shows, one per 8 named shows. Those
-    // shows air only there, leaving the genre channels and All Shows to the
-    // others.
-    int episodesOf(String show) => library.episodesBySeries[show]?.length ?? 0;
-    final bigShows = (library.series.where((s) => !s.isUnknown && episodesOf(s.key) >= options.minEpisodesForShowChannel).toList()
-          ..sort((a, b) => episodesOf(b.key).compareTo(episodesOf(a.key))))
-        .take(options.showChannelCap(library))
-        .toList();
-    final marathon = {for (final s in bigShows) s.key};
-
-    if (library.series.length > 1) {
-      add('auto:all-shows', 'All Shows', const ChannelIcon.builtin('tv'),
-          ChannelSource(excluded: _sorted(marathon)), PlaybackOrder.random);
-    }
-
-    // Show genre, decade and decade + genre channels (genre-decade-channels
-    // D5), from the shows without a marathon channel: each holds every one
-    // of its shows, episodes going by their own decade.
-    final shown = [for (final s in library.series) if (!marathon.contains(s.key)) s];
-    final showEpisodes = <String, Set<String>>{};
-    final showsOfGenre = <String, Set<String>>{};
-    final showsOfDecade = <int, Set<String>>{};
-    final episodesOfDecade = <int, Set<String>>{};
-    final episodesOfPair = <(int, String), Set<String>>{};
-    final showsOfPair = <(int, String), Set<String>>{};
-    for (final s in shown) {
-      final eps = library.episodesBySeries[s.key] ?? const [];
-      if (eps.isEmpty) continue;
-      showEpisodes[s.key] = {for (final e in eps) e.id};
-      final genres = titleGenres(s.genres);
-      for (final g in genres) {
-        showsOfGenre.putIfAbsent(g, () => {}).add(s.key);
-      }
-      for (final e in eps) {
-        final d = decadeOf(e.year ?? s.year);
-        if (d == null) continue;
-        episodesOfDecade.putIfAbsent(d, () => {}).add(e.id);
-        showsOfDecade.putIfAbsent(d, () => {}).add(s.key);
-        for (final g in genres) {
-          episodesOfPair.putIfAbsent((d, g), () => {}).add(e.id);
-          showsOfPair.putIfAbsent((d, g), () => {}).add(s.key);
-        }
-      }
-    }
-    Set<String> episodesOfShows(Set<String> shows) => {for (final k in shows) ...?showEpisodes[k]};
-    final allEpisodes = episodesOfShows(showEpisodes.keys.toSet());
-    final showGenreSets = {
-      for (final MapEntry(key: g, value: shows) in showsOfGenre.entries)
-        if (shows.length >= options.minSeriesPerGenre &&
-            // A genre covering every show is just "All Shows" again.
-            shows.length < showEpisodes.length)
-          g: episodesOfShows(shows),
-    };
-    final showGenres = _choose(
-        {
-          for (final e in showGenreSets.entries)
-            if (e.value.length >= options.minEpisodesPerGenre) e.key: e.value
-        },
-        _bySize,
-        const [],
-        options.overlapThreshold);
-    final showDecades = _choose(
-        {
-          for (final e in episodesOfDecade.entries)
-            if (showsOfDecade[e.key]!.length >= options.minSeriesPerGenre &&
-                e.value.length >= options.minEpisodesPerGenre)
-              e.key: e.value
-        },
-        (a, b) => a.key.compareTo(b.key),
-        [if (library.series.length > 1) allEpisodes, ...showGenres.values],
-        options.overlapThreshold);
-    final showPairs = _pairs(
-        {
-          for (final e in episodesOfPair.entries)
-            if (showGenres.containsKey(e.key.$2) &&
-                showDecades.containsKey(e.key.$1) &&
-                showsOfPair[e.key]!.length >= options.minSeriesPerCombo &&
-                e.value.length >= options.minEpisodesPerCombo)
-              e.key: e.value
-        },
-        showGenres,
-        showDecades,
-        options);
-    final skipMarathon = _sorted(marathon);
-    for (final g in showGenres.keys) {
-      final style = _genreStyle[g] ?? (g, 'live_tv');
-      add('auto:genre:$g', style.$1, ChannelIcon.builtin(style.$2),
-          ChannelSource(genres: [g], excluded: skipMarathon), PlaybackOrder.cyclic);
-    }
-    for (final d in showDecades.keys) {
-      add('auto:decade:$d', '${decadeName(d)} TV', const ChannelIcon.builtin('tv'),
-          ChannelSource(decades: [d], excluded: skipMarathon), PlaybackOrder.cyclic);
-    }
-    for (final (d, g) in showPairs.keys) {
-      add('auto:decade:$d:$g', '${decadeName(d)} $g TV', ChannelIcon.builtin(_genreStyle[g]?.$2 ?? 'live_tv'),
-          ChannelSource(genres: [g], decades: [d], excluded: skipMarathon), PlaybackOrder.cyclic);
-    }
-
-    for (final s in bigShows) {
-      add(
-        'auto:show:${s.key}',
-        s.name,
-        s.hasLogo
-            ? ChannelIcon(kind: ChannelIconKind.jellyfin, value: s.id)
-            : const ChannelIcon.builtin('live_tv'),
-        ChannelSource(seriesKeys: [s.key]),
-        PlaybackOrder.cyclic,
-      );
-    }
-
-    // Movie Channel, then movie genre, decade and decade + genre channels,
-    // each holding every movie it matches; the show genre channels'
-    // evenings play their genre's movies too (cable-dayparts).
-    if (library.movies.length >= options.minMoviesForMovieChannel) {
-      add('auto:movies', 'Movie Channel', const ChannelIcon.builtin('movie'),
-          const ChannelSource(includeEpisodes: false, includeMovies: true), PlaybackOrder.random);
-      final moviesOfGenre = <String, Set<String>>{};
-      final moviesOfDecade = <int, Set<String>>{};
-      final moviesOfPair = <(int, String), Set<String>>{};
-      for (final m in library.movies) {
-        final genres = titleGenres(m.genres);
-        for (final g in genres) {
-          moviesOfGenre.putIfAbsent(g, () => {}).add(m.id);
-        }
-        final d = decadeOf(m.year);
-        if (d == null) continue;
-        moviesOfDecade.putIfAbsent(d, () => {}).add(m.id);
-        for (final g in genres) {
-          moviesOfPair.putIfAbsent((d, g), () => {}).add(m.id);
-        }
-      }
-      final everyMovie = {for (final m in library.movies) m.id};
-      final movieGenres = _choose(
-          {
-            for (final e in moviesOfGenre.entries)
-              if (e.value.length >= options.minMoviesPerMovieGenre && e.value.length < everyMovie.length)
-                e.key: e.value
-          },
-          _bySize,
-          const [],
-          options.overlapThreshold);
-      final movieDecades = _choose(
-          {
-            for (final e in moviesOfDecade.entries)
-              if (e.value.length >= options.minMoviesPerMovieGenre) e.key: e.value
-          },
-          (a, b) => a.key.compareTo(b.key),
-          [everyMovie, ...movieGenres.values],
-          options.overlapThreshold);
-      final moviePairs = _pairs(
-          {
-            for (final e in moviesOfPair.entries)
-              if (movieGenres.containsKey(e.key.$2) &&
-                  movieDecades.containsKey(e.key.$1) &&
-                  e.value.length >= options.minMoviesPerCombo)
-                e.key: e.value
-          },
-          movieGenres,
-          movieDecades,
-          options);
-      ChannelSource movies({List<String> genres = const [], List<int> decades = const []}) =>
-          ChannelSource(genres: genres, decades: decades, includeEpisodes: false, includeMovies: true);
-      for (final g in movieGenres.keys) {
-        add('auto:movies:$g', '$g Movies', ChannelIcon.builtin(_genreStyle[g]?.$2 ?? 'local_movies'),
-            movies(genres: [g]), PlaybackOrder.random);
-      }
-      for (final d in movieDecades.keys) {
-        add('auto:movies:decade:$d', '${decadeName(d)} Movies', const ChannelIcon.builtin('local_movies'),
-            movies(decades: [d]), PlaybackOrder.random);
-      }
-      for (final (d, g) in moviePairs.keys) {
-        add('auto:movies:decade:$d:$g', '${decadeName(d)} $g Movies',
-            ChannelIcon.builtin(_genreStyle[g]?.$2 ?? 'local_movies'), movies(genres: [g], decades: [d]),
-            PlaybackOrder.random);
-      }
-    }
-
-    // Music channels: all, then the biggest genres and decades.
-    void music(List<MediaEntry> items, {required bool videos}) {
-      final min = videos ? options.minMusicVideos : options.minSongs;
-      if (items.isEmpty) return;
-      final kind = videos ? 'music-videos' : 'radio';
-      final icon = ChannelIcon.builtin(videos ? 'music_video' : 'radio');
-      String named(String what) => videos ? '$what Music Videos' : '$what Radio';
-      ChannelSource source({List<String> genres = const [], List<int> decades = const []}) => ChannelSource(
-          genres: genres,
-          decades: decades,
-          includeEpisodes: false,
-          includeSongs: !videos,
-          includeMusicVideos: videos);
-      final used = <Set<String>>[
-        {for (final m in items) m.id}
-      ];
-      add('auto:$kind', videos ? 'Music Videos' : 'Music Radio', icon, source(), PlaybackOrder.random);
-      final byGenre = <String, Set<String>>{};
-      final byDecade = <int, Set<String>>{};
-      for (final m in items) {
-        for (final g in m.genres.map(normalizeMusicGenre)) {
-          byGenre.putIfAbsent(g, () => {}).add(m.id);
-        }
-        if (decadeOf(m.year) case final d?) byDecade.putIfAbsent(d, () => {}).add(m.id);
-      }
-      void pick<K>(Map<K, Set<String>> groups, int max, void Function(K key) addChannel) {
-        final big = groups.entries.where((e) => e.value.length >= min).toList()
-          ..sort((a, b) => b.value.length.compareTo(a.value.length));
-        var added = 0;
-        for (final e in big) {
-          if (added == max) break;
-          if (used.any((u) => _jaccard(u, e.value) >= options.overlapThreshold)) continue;
-          used.add(e.value);
-          addChannel(e.key);
-          added++;
-        }
-      }
-
-      pick(byGenre, videos ? 3 : 4,
-          (g) => add('auto:$kind:genre:$g', named(g), icon, source(genres: [g]), PlaybackOrder.random));
-      pick(byDecade, 3,
-          (d) => add('auto:$kind:decade:$d', named(decadeName(d)), icon, source(decades: [d]), PlaybackOrder.random));
-    }
-
-    final before = channels.length;
-    music(library.musicVideos, videos: true);
-    music(library.songs, videos: false);
-    PlaybackDiagnostics.note('MUSIC', '${library.musicVideos.length} music videos, ${library.songs.length} songs: '
-        '${[for (final c in channels.skip(before)) '${c.name} (${c.playlist.length})'].join(', ')}');
+    final channels = [
+      for (final a in allocation.channels) channelFor(library, a, number: number++, anchor: anchor),
+    ];
     nameApart(library, channels);
-    PlaybackDiagnostics.note('LINEUP', 'generated: ${[for (final c in channels) '${c.number} ${c.name} (${c.playlist.length})'].join(', ')}');
-    blocks = dayparts(library, channels, anchor: anchor, planOf: planOf, options: options);
+    PlaybackDiagnostics.note('LINEUP', 'generated (capacity ${allocation.capacity}): '
+        '${[for (final c in channels) '${c.number} ${c.name} (${c.playlist.length})'].join(', ')}');
+    blocks = dayparts(library, channels, evenings: allocation.evenings, anchor: anchor, planOf: planOf);
+    for (final c in channels) {
+      final daytime = blocks.where((b) => b.id == daypartId(c.id, Daypart.daytime)).firstOrNull;
+      c.playlist = withoutDaytime(library, c.playlist, daytime);
+    }
     return channels;
+  }
+
+  /// [playlist] (a channel's regular loop) without the shows of its
+  /// [daytime] lineup, which air there instead (cable-dayparts, lineup-
+  /// rewrite D5), so neither repeats the other within a day; unchanged
+  /// without a Daytime that's on, or when nothing else would be left.
+  static List<String> withoutDaytime(LibraryIndex library, List<String> playlist, ProgramBlock? daytime) {
+    if (daytime == null || !daytime.enabled || !daytime.hasLineup) return playlist;
+    final shows = {for (final s in daytime.lineup) s.seriesKey};
+    final kept = [for (final id in playlist) if (!shows.contains(library[id]?.seriesKey)) id];
+    return kept.isEmpty ? playlist : kept;
+  }
+
+  /// The exact source (lineup-rewrite D1) of allocated channel [a]: its
+  /// members, with its theme's genres, decades and kinds kept for the
+  /// summary line and older app versions.
+  static ChannelSource sourceFor(AllocatedChannel a) {
+    final theme = generatedTheme(a.id)?.source ?? const ChannelSource();
+    return theme.copyWith(seriesKeys: a.shows, items: a.items, exact: true);
+  }
+
+  /// A new generated channel numbered [number] for allocated channel [a].
+  static Channel channelFor(LibraryIndex library, AllocatedChannel a, {required int number, required DateTime anchor}) {
+    final source = sourceFor(a);
+    final theme = generatedTheme(a.id);
+    final show = theme == null ? library.seriesByKey[a.shows.firstOrNull] : null;
+    final order = theme?.order ?? PlaybackOrder.cyclic;
+    return Channel(
+      id: a.id,
+      number: number,
+      name: theme?.name ?? show?.name ?? a.id,
+      icon: theme?.icon ??
+          (show != null && show.hasLogo
+              ? ChannelIcon(kind: ChannelIconKind.jellyfin, value: show.id)
+              : const ChannelIcon.builtin('live_tv')),
+      source: source,
+      order: order,
+      playlist: buildPlaylist(library, source, order, seed: stableHash(a.id)),
+      anchor: anchor,
+      // Automatic breaks pad slots for shows; a padded 3-minute song isn't radio.
+      commercialPlan: source.isMusic ? BreakPlan.off : null,
+    );
   }
 
   static const daytimeStart = 6 * 60, eveningStart = 18 * 60, eveningEnd = 0;
@@ -531,22 +409,28 @@ class ChannelGenerator {
 
   /// The Daytime and Evening blocks (cable-dayparts) of [channels]'
   /// generated genre channels, airing from [anchor]. A channel's Evening
-  /// plays every movie of its genre (genre-decade-channels D7); one whose
-  /// genre has fewer than [GeneratorOptions.minMoviesPerMovieGenre] gets
-  /// none.
+  /// plays the movies placed in it ([evenings], by channel id, from
+  /// [LineupAllocator]); one with none placed gets no Evening.
   ///
   /// Daytime is a lineup of two-episode stacks of the channel's shows, the
   /// most episodes first, as many as fit 12 hours by their average slot
-  /// under [planOf]'s plan (at least one).
+  /// under [planOf]'s plan. Its shows leave the regular loop, so neither
+  /// repeats the other within a day (lineup-rewrite D5): a show joins only
+  /// while the shows left for the loop hold a day, and only with at least
+  /// as many episodes as the lineup airs of it in a day. A channel with no
+  /// show that can join gets no Daytime.
   static List<ProgramBlock> dayparts(LibraryIndex library, List<Channel> channels,
-      {required DateTime anchor, BreakPlan Function(Channel channel)? planOf, GeneratorOptions options = const GeneratorOptions()}) {
+      {required DateTime anchor,
+      BreakPlan Function(Channel channel)? planOf,
+      Map<String, List<String>> evenings = const {}}) {
     final day = DateTime(anchor.year, anchor.month, anchor.day);
     const everyDay = {1, 2, 3, 4, 5, 6, 7};
     final blocks = <ProgramBlock>[];
     for (final c in channels) {
       if (!isGenreChannel(c)) continue;
       final plan = planOf?.call(c) ?? BreakPlan.off;
-      final shows = {for (final id in c.playlist) ?library[id]?.seriesKey};
+      // Its members: the regular loop leaves the Daytime shows out.
+      final shows = c.source.exact ? c.source.seriesKeys.toSet() : {for (final id in c.playlist) ?library[id]?.seriesKey};
       int episodesOf(String show) => library.episodesBySeries[show]?.length ?? 0;
       final biggest = [for (final k in shows) if (episodesOf(k) > 0) k]
         ..sort((a, b) {
@@ -559,14 +443,28 @@ class ChannelGenerator {
         return Duration(microseconds: total ~/ eps.length);
       }
 
+      Duration length(String show) => library.episodesBySeries[show]!.fold(Duration.zero, (t, e) => t + e.runtime);
       final lineup = <String>[];
       var used = Duration.zero;
-      const daytime = Duration(hours: 12);
+      const daytime = Duration(hours: 12), wholeDay = Duration(hours: 24);
+      var left = biggest.fold(Duration.zero, (t, k) => t + length(k));
       for (final show in biggest) {
         final stack = averageSlot(show) * 2;
-        if (lineup.isNotEmpty && used + stack > daytime) break;
+        if (used + stack > daytime) break;
+        if (left - length(show) < wholeDay) continue;
         lineup.add(show);
         used += stack;
+        left -= length(show);
+      }
+      // Each pass airs two episodes of each show, as many passes as fit 12
+      // hours: a show with fewer episodes than that would repeat in a day.
+      for (;;) {
+        final passes = used == Duration.zero ? 0 : (daytime.inMicroseconds / used.inMicroseconds).ceil();
+        final short = lineup.where((k) => episodesOf(k) < 2 * passes).toList();
+        if (short.isEmpty) break;
+        final drop = short.reduce((a, b) => episodesOf(a) <= episodesOf(b) ? a : b);
+        lineup.remove(drop);
+        used -= averageSlot(drop) * 2;
       }
       if (lineup.isNotEmpty) {
         blocks.add(ProgramBlock(
@@ -588,10 +486,12 @@ class ChannelGenerator {
         ));
       }
 
+      final movies = evenings[c.id];
+      if (movies == null || movies.isEmpty) continue;
       final id = daypartId(c.id, Daypart.evening);
-      final source = ChannelSource(genres: c.source.genres, includeEpisodes: false, includeMovies: true);
+      final source = ChannelSource(
+          genres: c.source.genres, includeEpisodes: false, includeMovies: true, items: movies, exact: true);
       final playlist = buildPlaylist(library, source, PlaybackOrder.random, seed: stableHash(id));
-      if (playlist.length < options.minMoviesPerMovieGenre) continue;
       blocks.add(ProgramBlock(
         id: id,
         title: 'Movie Night',
@@ -607,55 +507,6 @@ class ChannelGenerator {
       ));
     }
     return blocks;
-  }
-
-  /// Biggest first, ties by key.
-  static int _bySize(MapEntry<String, Set<String>> a, MapEntry<String, Set<String>> b) {
-    final bySize = b.value.length.compareTo(a.value.length);
-    return bySize != 0 ? bySize : a.key.compareTo(b.key);
-  }
-
-  /// The [groups] (each a channel's titles) that get a channel, taken in
-  /// [order]: a group overlapping [earlier] channels' titles or an already
-  /// taken group by [threshold] or more (Jaccard) is skipped. Keeps
-  /// [order].
-  static Map<K, Set<String>> _choose<K>(Map<K, Set<String>> groups,
-      int Function(MapEntry<K, Set<String>> a, MapEntry<K, Set<String>> b) order, List<Set<String>> earlier,
-      double threshold) {
-    final used = [...earlier];
-    final taken = <K, Set<String>>{};
-    for (final e in groups.entries.toList()..sort(order)) {
-      if (used.any((u) => _jaccard(u, e.value) >= threshold)) continue;
-      used.add(e.value);
-      taken[e.key] = e.value;
-    }
-    return taken;
-  }
-
-  /// The decade + genre [pairs] that get a channel: biggest first, at most
-  /// [GeneratorOptions.maxCombosPerSide], skipping a pair that overlaps its
-  /// genre's channel ([genres]) or its decade's ([decades]) by the overlap
-  /// threshold.
-  static Map<(int, String), Set<String>> _pairs(Map<(int, String), Set<String>> pairs,
-      Map<String, Set<String>> genres, Map<int, Set<String>> decades, GeneratorOptions options) {
-    final sorted = pairs.entries.toList()
-      ..sort((a, b) {
-        final bySize = b.value.length.compareTo(a.value.length);
-        if (bySize != 0) return bySize;
-        final byDecade = a.key.$1.compareTo(b.key.$1);
-        return byDecade != 0 ? byDecade : a.key.$2.compareTo(b.key.$2);
-      });
-    final taken = <(int, String), Set<String>>{};
-    for (final e in sorted) {
-      if (taken.length == options.maxCombosPerSide) break;
-      final (d, g) = e.key;
-      if (_jaccard(genres[g]!, e.value) >= options.overlapThreshold ||
-          _jaccard(decades[d]!, e.value) >= options.overlapThreshold) {
-        continue;
-      }
-      taken[e.key] = e.value;
-    }
-    return taken;
   }
 
   /// Gives generated [channels] that share a name their own (lineup-dedup
@@ -695,62 +546,8 @@ class ChannelGenerator {
         _ => 'Shows',
       };
 
-  static double _jaccard(Set<String> a, Set<String> b) =>
-      a.intersection(b).length / a.union(b).length;
-
-  static List<String> _sorted(Iterable<String> ids) => [...ids]..sort();
-
-  /// Whether [c] is a generated show or movie genre, decade or decade +
-  /// genre channel: the kinds with minimums of their own.
-  static bool isGroupChannel(Channel c) =>
-      c.auto &&
-      !c.isLive &&
-      (c.id.startsWith('auto:genre:') || c.id.startsWith('auto:decade:') || c.id.startsWith('auto:movies:'));
-
   /// Whether [c] is a decade + genre channel.
   static bool isPairChannel(Channel c) => c.source.decades.isNotEmpty && c.source.genres.isNotEmpty;
-
-  /// Fits [channels]' generated channels to the library again, as a
-  /// refresh does (genre-decade-channels D4, D8): a show with a marathon
-  /// channel of its own airs only there, so All Shows and the show genre,
-  /// decade and decade + genre channels skip it ([ChannelSource.excluded]);
-  /// every other title airs on every channel it matches.
-  ///
-  /// Returns the ids of the genre, decade and decade + genre channels left
-  /// under [GeneratorOptions]' minimums, as [generate] applies them: they
-  /// retire, or aren't added.
-  static Set<String> spreadTitles(LibraryIndex library, List<Channel> channels,
-      {GeneratorOptions options = const GeneratorOptions()}) {
-    int episodesOf(String show) => library.episodesBySeries[show]?.length ?? 0;
-    final marathon = _sorted({
-      for (final c in channels)
-        if (c.auto && c.id.startsWith('auto:show:'))
-          for (final k in c.source.seriesKeys)
-            if (library.seriesByKey[k] case final s? when !s.isUnknown && episodesOf(k) >= options.minEpisodesForShowChannel)
-              k,
-    });
-    final thin = <String>{};
-    for (final c in channels) {
-      if (!c.auto || c.isLive) continue;
-      if (c.id == 'auto:all-shows') c.source = c.source.copyWith(excluded: marathon);
-      if (!isGroupChannel(c)) continue;
-      final pair = isPairChannel(c);
-      if (c.id.startsWith('auto:movies:')) {
-        c.source = c.source.copyWith(excluded: const []);
-        final movies = _select(library, c.source).movies.length;
-        if (movies < (pair ? options.minMoviesPerCombo : options.minMoviesPerMovieGenre)) thin.add(c.id);
-      } else {
-        c.source = c.source.copyWith(excluded: marathon);
-        final shows = _select(library, c.source).shows;
-        final episodes = shows.values.fold(0, (n, eps) => n + eps.length);
-        if (shows.length < (pair ? options.minSeriesPerCombo : options.minSeriesPerGenre) ||
-            episodes < (pair ? options.minEpisodesPerCombo : options.minEpisodesPerGenre)) {
-          thin.add(c.id);
-        }
-      }
-    }
-    return thin;
-  }
 }
 
 /// A music channel's playlist holds at most this many items: a fixed
@@ -771,9 +568,13 @@ List<String> buildPlaylist(LibraryIndex library, ChannelSource source, PlaybackO
   if (source.isMusic) {
     final genres = source.genres.toSet();
     final decades = source.decades.toSet();
+    // An exact source (lineup-rewrite D1) plays its placed items only.
+    final placed = source.exact ? source.items.toSet() : null;
     bool wanted(MediaEntry m) =>
-        (genres.isEmpty || m.genres.map(normalizeMusicGenre).any(genres.contains)) &&
-        (decades.isEmpty || decades.contains(decadeOf(m.year)));
+        placed != null
+            ? placed.contains(m.id)
+            : (genres.isEmpty || m.genres.map(normalizeMusicGenre).any(genres.contains)) &&
+                (decades.isEmpty || decades.contains(decadeOf(m.year)));
     final items = musicSample([
       if (source.includeMusicVideos) ...library.musicVideos.where(wanted),
       if (source.includeSongs) ...library.songs.where(wanted),
@@ -825,6 +626,20 @@ List<String> _ordered(Map<String, List<MediaEntry>> shows, List<MediaEntry> movi
 /// The episodes (by show, in airing order) and movies a show-and-movie
 /// [source] plays, unordered.
 ({Map<String, List<MediaEntry>> shows, List<MediaEntry> movies}) _select(LibraryIndex library, ChannelSource source) {
+  // An exact source (lineup-rewrite D1): its whole shows and its placed
+  // movies, whatever their genres, decades or the include flags say.
+  if (source.exact) {
+    final keys = source.seriesKeys.toSet();
+    final items = source.items.toSet();
+    return (
+      shows: {
+        for (final s in library.series)
+          if (keys.contains(s.key) && (library.episodesBySeries[s.key]?.isNotEmpty ?? false))
+            s.key: library.episodesBySeries[s.key]!,
+      },
+      movies: [for (final m in library.movies) if (items.contains(m.id)) m],
+    );
+  }
   final genres = source.genres.toSet();
   final excluded = source.excluded.toSet();
   bool genreMatch(Iterable<String> itemGenres) => genres.isEmpty || titleGenres(itemGenres).any(genres.contains);

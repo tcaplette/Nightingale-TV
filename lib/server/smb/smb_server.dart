@@ -14,6 +14,7 @@ import '../../data/app_storage.dart';
 import '../../l10n/tr.dart';
 import '../../library/index_builder.dart';
 import '../../library/library_index.dart';
+import '../../playback/audio_tracks.dart';
 import '../../playback/playback_diagnostics.dart';
 import '../live_tv.dart';
 import '../media_server.dart';
@@ -106,6 +107,10 @@ abstract interface class SmbProfileContext {
 
   /// Something shown about the share changed.
   void changed();
+
+  /// The rule the profile's audio tracks are chosen by (audio-tracks D5):
+  /// a conversion converts the track it chooses.
+  AudioRule get audioRule;
 
   /// [work] is what a closed share still writes; the profile's close waits
   /// for it.
@@ -348,7 +353,8 @@ class SmbServer implements MediaServer {
       Set<String> channelRoots = const {},
       bool providerIds = false,
       void Function(String status)? onStatus,
-      void Function(List<ServerLibrary> libraries)? onLibraries}) async {
+      void Function(List<ServerLibrary> libraries)? onLibraries,
+      IndexFinish? finish}) async {
     await _ready;
     onLibraries?.call(await libraries());
     if (!_rebuildOnly) {
@@ -363,7 +369,7 @@ class SmbServer implements MediaServer {
       onStatus?.call(tr.smbReadingFiles(session.serverName));
       await _probeFirst();
     }
-    return _index(pools, channelRoots);
+    return _index(pools, channelRoots, finish);
   }
 
   /// The next [fetchLibraryIndex] builds from the saved scan, without
@@ -393,7 +399,12 @@ class SmbServer implements MediaServer {
     _probes.removeWhere((id, _) => !known.contains(id));
     _cantPlay.removeWhere((id, _) => !known.contains(id));
     // Files of every show and folder in turn, so channels fill evenly.
-    final waiting = [for (final i in fresh.items) if (!(_probes[i.id]?.matches(i.size, i.modified) ?? false)) i];
+    // A probe made before audio details were read, of a file with several
+    // audio tracks, is read again (audio-tracks D6).
+    final waiting = [
+      for (final i in fresh.items)
+        if (SmbProbe.wanted(_probes[i.id], size: i.size, modified: i.modified)) i
+    ];
     final turn = <String, int>{};
     int place(SmbItem i) => turn.update(i.showId ?? i.folder, (n) => n + 1, ifAbsent: () => 0);
     final order = [for (final i in waiting) (place(i), i)]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -667,9 +678,12 @@ class SmbServer implements MediaServer {
 
   // ---- The index -------------------------------------------------------------------------
 
-  Future<LibraryIndex> _index(List<CommercialPool> pools, Set<String> channelRoots) async {
+  Future<LibraryIndex> _index(List<CommercialPool> pools, Set<String> channelRoots, IndexFinish? finish) async {
     final items = SmbIndexItems(_scan, _probes,
-        serverId: serverId, unplayable: _cantPlay.keys.toSet(), plays: (i) => history.playsOf(_historyKey(i)));
+        serverId: serverId,
+        unplayable: _cantPlay.keys.toSet(),
+        plays: (i) => history.playsOf(_historyKey(i)),
+        watched: (i) => history.watchedOf(_historyKey(i)));
     final poolsByItem = <String, List<String>>{};
     final commercials = <Map<String, Object?>>[];
     for (final pool in pools) {
@@ -683,7 +697,10 @@ class SmbServer implements MediaServer {
         }
       }
     }
-    final index = await IndexBuilder.jellyfin(
+    // The roots go into the build's worker with the items, which applies
+    // them (and saves the part) before it hands the index back.
+    final roots = channelRoots.isEmpty ? null : await fetchRoots(this, channelRoots);
+    return IndexBuilder.jellyfin(
       seriesItems: items.series,
       episodeItems: items.episodes,
       movieItems: items.movies,
@@ -691,10 +708,9 @@ class SmbServer implements MediaServer {
       songItems: items.songs,
       musicVideoItems: items.musicVideos,
       poolsByItem: poolsByItem,
+      roots: roots,
+      finish: finish,
     );
-    if (channelRoots.isEmpty) return index;
-    final roots = await fetchRoots(this, channelRoots);
-    return index.withRoots(roots.found, missing: roots.missing);
   }
 
   String _historyKey(SmbItem i) => SmbHistory.keyOf(i, showName: _scan.showById[i.showId]?.name);
@@ -795,7 +811,12 @@ class SmbServer implements MediaServer {
 
   /// What the conversion of [item] is, by [p] and the device.
   ConversionSpec _spec(SmbProbe p, SmbItem item,
-      {required bool transcode, Map<String, Object?>? profile, int? maxBitrate, Duration startAt = Duration.zero, bool local = true}) {
+      {required bool transcode,
+      Map<String, Object?>? profile,
+      int? maxBitrate,
+      Duration startAt = Duration.zero,
+      bool local = true,
+      int audio = 0}) {
     final video = p.video;
     final rate = maxBitrate ?? (p.bitrate > 0 ? min(p.bitrate, 20000000) : 8000000);
     var w = video?.width ?? 0, h = video?.height ?? 0;
@@ -809,17 +830,29 @@ class SmbServer implements MediaServer {
     }
     return ConversionSpec(
       copyVideo: !transcode,
-      copyAudio: profile != null && DeviceFit.keepsAudio(p, profile),
+      copyAudio: profile != null && DeviceFit.keepsAudio(p, profile, audio: audio),
       videoBitrate: rate,
-      channels: profile == null ? 2 : min(DeviceFit.channels(profile), max(2, p.audio.firstOrNull?.channels ?? 2)),
+      channels: _channelsFor(p, profile, audio),
       width: transcode && w > 0 ? w : null,
       height: transcode && h > 0 ? h : null,
       tonemap: hdr,
       deinterlace: transcode && video?.interlaced == true,
       startAt: startAt,
       hasAudio: p.audio.isNotEmpty,
+      audio: audio < p.audio.length ? audio : 0,
     );
   }
+
+  /// A converted sound's channels: the [audio]th track's, at most what the
+  /// device takes, at least stereo.
+  static int _channelsFor(SmbProbe p, Map<String, Object?>? profile, int audio) {
+    final track = audio < p.audio.length ? p.audio[audio] : p.audio.firstOrNull;
+    return profile == null ? 2 : min(DeviceFit.channels(profile), max(2, track?.channels ?? 2));
+  }
+
+  /// The track the profile's rule chooses of [p]'s (its position; 0 with
+  /// none).
+  int _chosenAudio(SmbProbe p) => _profile.audioRule.choose(p.audioTracks)?.position ?? 0;
 
   @override
   Future<PlaybackDecision> playbackDecision(String itemId,
@@ -834,13 +867,16 @@ class SmbServer implements MediaServer {
     final video = p.video;
     final sourceBitrate = p.bitrate > 0 ? p.bitrate : null;
     final overCap = maxBitrate != null && sourceBitrate != null && sourceBitrate > maxBitrate;
+    final tracks = p.audioTracks;
+    // Whether the device plays the sound is decided by the track heard.
+    final audio = _chosenAudio(p);
     // Linux plays everything as it is (smb-conversion); only a failed open
     // converts there.
-    if (profile == null && !forceTranscode) return const PlaybackDecision.direct();
-    final method = forceTranscode ? FitMethod.transcode : DeviceFit.decide(p, item.container, profile!);
+    if (profile == null && !forceTranscode) return PlaybackDecision.direct(audioTracks: tracks);
+    final method = forceTranscode ? FitMethod.transcode : DeviceFit.decide(p, item.container, profile!, audio: audio);
     // A cap can only save the network when another TV does the work.
     final helper = await _profile.helperFor(serverId);
-    if (method == FitMethod.direct && !(overCap && helper != null)) return const PlaybackDecision.direct();
+    if (method == FitMethod.direct && !(overCap && helper != null)) return PlaybackDecision.direct(audioTracks: tracks);
     final programs = await FfmpegPrograms.find();
     var onHelper = false;
     if (method == FitMethod.transcode || method == FitMethod.direct) {
@@ -855,19 +891,43 @@ class SmbServer implements MediaServer {
         transcode: transcode,
         profile: profile,
         maxBitrate: overCap || onHelper ? maxBitrate : null,
-        local: !onHelper);
+        local: !onHelper,
+        audio: audio);
     if (onHelper) spec = spec.copyWith(helper: () => helper);
     final template = _gateway.uri(target, 'c', itemId, spec.toQuery());
     return PlaybackDecision.transcode(template,
-        directStream: !transcode, sourceBitrate: sourceBitrate, sourceCodec: video?.codec);
+        directStream: !transcode, sourceBitrate: sourceBitrate, sourceCodec: video?.codec, audioTracks: tracks);
   }
 
+  /// [audio]: the track converted, by its place among the file's audio
+  /// tracks; whether its sound is kept as it is, and its channels, follow
+  /// that track (audio-tracks D5). The paired TV's request carries it.
   @override
   Future<Uri> transcodeUri(Uri template,
-      {required String playSessionId, required Duration startAt, SubtitleTrack? burn}) async {
-    final spec = ConversionSpec.fromQuery(template.queryParameters)
+      {required String playSessionId, required Duration startAt, SubtitleTrack? burn, AudioTrack? audio}) async {
+    var spec = ConversionSpec.fromQuery(template.queryParameters)
         .copyWith(startAt: startAt, job: playSessionId, burn: () => burn?.position);
+    if (audio != null && audio.position != spec.audio) {
+      final item = template.pathSegments.isEmpty ? null : _scan.byId[template.pathSegments.last];
+      final p = item == null ? null : _probeOf(item);
+      if (p != null && audio.position < p.audio.length) {
+        final profile = deviceProfileNow;
+        spec = spec.copyWith(
+            audio: audio.position,
+            copyAudio: profile != null && DeviceFit.keepsAudio(p, profile, audio: audio.position),
+            channels: _channelsFor(p, profile, audio.position));
+      }
+    }
     return template.replace(queryParameters: spec.toQuery());
+  }
+
+  /// The file's audio tracks, from its probe (read now if it isn't yet).
+  @override
+  Future<List<AudioTrack>> audioTracks(String itemId) async {
+    await _ready;
+    final item = _scan.byId[itemId];
+    if (item == null) return const [];
+    return (await _probeNow(item))?.audioTracks ?? const [];
   }
 
   @override

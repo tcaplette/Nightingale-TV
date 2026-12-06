@@ -7,6 +7,7 @@ import '../../platform/platform_info.dart';
 import '../../playback/tuner.dart';
 import '../../sharing/party_transport.dart';
 import '../../sharing/watch_party.dart';
+import '../audio_picker.dart';
 import '../captions_picker.dart';
 import '../format.dart';
 import '../quality_picker.dart';
@@ -50,23 +51,40 @@ enum TransportFocus {
   forward30,
   live,
   captions,
+  audio,
   quality;
 
   /// Where Left and Right stop on the bar's row (player-options D3).
-  static const dpadStops = [restart, live, captions, quality];
+  static const dpadStops = [restart, live, captions, audio, quality];
 
   /// The D-pad stop Left ([forward] false) or Right moves to from here,
-  /// stopping at the ends; [skipQuality] when Quality can't be pressed.
-  /// [skipLive]: on demand, where there's no live point.
-  TransportFocus step({required bool forward, bool skipQuality = false, bool skipLive = false}) {
-    final stops = [for (final s in dpadStops) if (!(skipQuality && s == quality) && !(skipLive && s == live)) s];
+  /// stopping at the ends; [skipQuality] and [skipAudio] when they can't be
+  /// pressed (a YouTube channel). [skipLive]: on demand, where there's no
+  /// live point.
+  TransportFocus step({required bool forward, bool skipQuality = false, bool skipAudio = false, bool skipLive = false}) {
+    final stops = [
+      for (final s in dpadStops)
+        if (!(skipQuality && s == quality) && !(skipAudio && s == audio) && !(skipLive && s == live)) s
+    ];
     if (forward) return stops.firstWhere((s) => s.index > index, orElse: () => stops.last);
     return stops.lastWhere((s) => s.index < index, orElse: () => stops.first);
   }
 }
 
-/// One of the player options (player-options): Captions, then Quality.
-enum PlayerOption { captions, quality }
+/// One of the player options (player-options): Captions, Audio, then
+/// Quality.
+enum PlayerOption {
+  captions,
+  audio,
+  quality;
+
+  /// The bar's highlight for it.
+  TransportFocus get onBar => switch (this) {
+        captions => TransportFocus.captions,
+        audio => TransportFocus.audio,
+        quality => TransportFocus.quality,
+      };
+}
 
 /// What one press of a skip key moves by (timeshift D4): back 10 s or forward
 /// 30 s, or 60 s either way once the key has been held for over 2 s.
@@ -92,6 +110,7 @@ class TransportBar extends StatefulWidget {
       this.party,
       this.onHover,
       this.onCaptions,
+      this.onAudio,
       this.onQuality});
 
   final Tuner tuner;
@@ -110,7 +129,7 @@ class TransportBar extends StatefulWidget {
 
   /// The player options at the row's right end (player-options); not shown
   /// without them.
-  final VoidCallback? onCaptions, onQuality;
+  final VoidCallback? onCaptions, onAudio, onQuality;
 
   @override
   State<TransportBar> createState() => _TransportBarState();
@@ -287,20 +306,19 @@ class _TransportBarState extends State<TransportBar> {
                 LayoutId(id: _RowPart.transport, child: buttons),
                 LayoutId(
                   id: _RowPart.options,
-                  child: widget.onCaptions == null || widget.onQuality == null
+                  child: widget.onCaptions == null || widget.onAudio == null || widget.onQuality == null
                         ? const SizedBox.shrink()
                         : PlayerOptions(
                             tuner: tuner,
                             focused: switch (widget.focused) {
                               TransportFocus.captions => PlayerOption.captions,
+                              TransportFocus.audio => PlayerOption.audio,
                               TransportFocus.quality => PlayerOption.quality,
                               _ => null,
                             },
-                            onHover: widget.onHover == null
-                                ? null
-                                : (o) => widget.onHover!(
-                                    o == PlayerOption.captions ? TransportFocus.captions : TransportFocus.quality),
+                            onHover: widget.onHover == null ? null : (o) => widget.onHover!(o.onBar),
                             onCaptions: () => _used(widget.onCaptions!),
+                            onAudio: () => _used(widget.onAudio!),
                             onQuality: () => _used(widget.onQuality!),
                           ),
                 ),
@@ -518,23 +536,30 @@ class _TransportButtonState extends State<_TransportButton> {
 }
 
 /// The player options (player-options D1): Captions, a closed-caption icon
-/// filled while on and crossed out while off, then Quality, its icon and the
+/// filled while on and crossed out while off; Audio, an audio track icon
+/// (greyed and inert on a YouTube channel); then Quality, its icon and the
 /// cap in effect ("Auto", greyed and inert, on a YouTube channel). In the
 /// transport bar's row, or above the channel banner without the bar.
 /// [focused] is drawn; with [onHover] the owner keeps the highlight.
 class PlayerOptions extends StatelessWidget {
   const PlayerOptions(
-      {super.key, required this.tuner, this.focused, this.onHover, required this.onCaptions, required this.onQuality});
+      {super.key,
+      required this.tuner,
+      this.focused,
+      this.onHover,
+      required this.onCaptions,
+      required this.onAudio,
+      required this.onQuality});
 
   final Tuner tuner;
   final PlayerOption? focused;
   final ValueChanged<PlayerOption>? onHover;
-  final VoidCallback onCaptions, onQuality;
+  final VoidCallback onCaptions, onAudio, onQuality;
 
   @override
   Widget build(BuildContext context) {
     final word = qualityButtonValue(tuner);
-    // Captions then Quality, left to right as on the bar, wherever it shows.
+    // Captions, Audio, Quality, left to right as on the bar, wherever it shows.
     return _leftToRight(context, Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -545,6 +570,16 @@ class PlayerOptions extends StatelessWidget {
           focused: focused == PlayerOption.captions,
           onHover: onHover == null ? null : () => onHover!(PlayerOption.captions),
           onPressed: onCaptions,
+        ),
+        _TransportButton(
+          key: const ValueKey('option-audio'),
+          label: audioButtonLabel(tuner),
+          icon: Icons.audiotrack,
+          iconSize: 40,
+          enabled: audioAvailable(tuner),
+          focused: focused == PlayerOption.audio,
+          onHover: onHover == null ? null : () => onHover!(PlayerOption.audio),
+          onPressed: onAudio,
         ),
         _TransportButton(
           key: const ValueKey('option-quality'),

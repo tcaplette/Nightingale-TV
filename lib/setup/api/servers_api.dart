@@ -19,8 +19,13 @@ extension _ServersApi on SetupServer {
       ];
 
   Map<String, Object?> _serversJson(AppState app) {
+    // A profile not signed in yet has no servers: its main server is only
+    // a placeholder until the first sign-in (Add a server signs it in).
+    final signedIn = app.phase != AppPhase.signedOut && app.session != null;
+    if (!signedIn) return {'signedIn': false, 'servers': const <Object?>[], 'order': const <String>[]};
     final counts = app.serverCounts();
     return {
+      'signedIn': true,
       'servers': [
         for (final s in app.servers.ordered)
           {
@@ -28,6 +33,7 @@ extension _ServersApi on SetupServer {
             'main': s.isMain,
             'name': s.name,
             'kind': s.kind.name,
+            'kindLabel': s.kind.label,
             'url': s.serverUrl,
             'user': s.userName,
             'state': s.state.name,
@@ -36,7 +42,11 @@ extension _ServersApi on SetupServer {
             'episodes': counts[s.key]?.episodes ?? 0,
             'movies': counts[s.key]?.movies ?? 0,
             'songs': counts[s.key]?.songs ?? 0,
-            if (s.kind == ServerKind.youtube) 'youtubeChannels': app.youTubeChannels.where((c) => c.youtube!.serverKey == s.key).length,
+            if (s.kind == ServerKind.youtube) ...{
+              'youtubeChannels': app.youTubeChannels.where((c) => c.youtube!.serverKey == s.key).length,
+              // As the TV's Servers screen says it: the user's own client or Nightingale TV's.
+              'googleClient': s.session?.clientId != null ? 'own' : 'shared',
+            },
           }
       ],
       'order': app.servers.order,

@@ -3367,12 +3367,28 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String placedMovies(Object genreText) {
+    return '$genreText-Filme';
+  }
+
+  @override
+  String get placedMovies2 => 'Filme';
+
+  @override
   String get everyMovie2 => 'jeden Film';
 
   @override
   String everyShow(Object genreText) {
     return 'jede $genreText-Serie';
   }
+
+  @override
+  String placedShows(Object genreText) {
+    return '$genreText-Serien';
+  }
+
+  @override
+  String get placedShows2 => 'Serien';
 
   @override
   String or(Object genresCount, Object last) {
@@ -6394,13 +6410,16 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get youTubeTerms =>
-      'Mit der Anmeldung stimmst du den Nutzungsbedingungen von YouTube und der Datenschutzerklärung von Nightingale TV zu.';
+      'Mit der Anmeldung stimmst du den Nutzungsbedingungen von YouTube, den Nutzungsbedingungen von Nightingale TV und der Datenschutzerklärung von Nightingale TV zu.';
 
   @override
   String get youTubeTermsOfService => 'YouTube-Nutzungsbedingungen';
 
   @override
   String get privacyPolicy => 'Datenschutzerklärung';
+
+  @override
+  String get termsOfService => 'Nutzungsbedingungen';
 
   @override
   String youTubeEnterCode(String address) {
@@ -6465,6 +6484,13 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get useMyOwnClient => 'Eigenen Client verwenden';
+
+  @override
+  String get youTubeOwnClientHint =>
+      'Anmeldung mit dem Client von Nightingale TV klappt nicht? Verwende deinen eigenen Google-Client.';
+
+  @override
+  String get useMyOwnGoogleClient => 'Eigenen Google-Client verwenden';
 
   @override
   String get signInToYouTubeAgain => 'Erneut bei YouTube anmelden';
@@ -6642,6 +6668,81 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get undoLineupCleanup => 'Aufräumen der Senderliste rückgängig machen';
+
+  @override
+  String get undoLineupRebuild => 'Neuaufbau der Senderliste rückgängig machen';
+
+  @override
+  String get lineupRebuiltTitle => 'Deine Sender wurden neu aufgebaut';
+
+  @override
+  String lineupRebuiltMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Sender',
+      one: '1 Sender',
+    );
+    return 'Jede Serie, jeder Film und jeder Song läuft jetzt auf einem Sender, damit sich deine Sender nicht mehr wiederholen. Deine Mediathek ergibt jetzt $_temp0. Um zur alten Senderliste zurückzukehren, stelle den Wiederherstellungspunkt unter Backups wieder her.';
+  }
+
+  @override
+  String channelsSetting(String value) {
+    return 'Sender: $value';
+  }
+
+  @override
+  String channelsAutomaticUpTo(int capacity) {
+    return 'Automatisch (bis zu $capacity)';
+  }
+
+  @override
+  String channelsFillUpTo(int capacity) {
+    String _temp0 = intl.Intl.pluralLogic(
+      capacity,
+      locale: localeName,
+      other:
+          'Deine Mediathek füllt bis zu $capacity Sender ohne Wiederholungen.',
+      one: 'Deine Mediathek füllt 1 Sender ohne Wiederholungen.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get channelsAutomaticHelp =>
+      'Automatisch erstellt jeden Sender, den deine Mediathek füllt, bis zu 60.';
+
+  @override
+  String get howManyChannels => 'Wie viele Sender?';
+
+  @override
+  String get musicChannels => 'Musiksender';
+
+  @override
+  String musicChannelsValue(String value) {
+    return 'Musiksender: $value';
+  }
+
+  @override
+  String get musicChannelsHelp =>
+      'Radio- und Musikvideosender aus deiner Musik. Selbst erstellte Sender bleiben.';
+
+  @override
+  String get lineupSettings => 'Senderliste';
+
+  @override
+  String get clearWatchHistory => 'Wiedergabeverlauf löschen';
+
+  @override
+  String get clearWatchHistoryQuestion => 'Wiedergabeverlauf löschen?';
+
+  @override
+  String clearWatchHistoryMessage(String name) {
+    return 'Was diese App über das von $name Gesehene weiß, wird auf jedem Gerät im Haushalt gelöscht, sodass kürzlich gesehene Sendungen nicht mehr ans Ende der Sender rücken. Was deine Server und Freigaben speichern, bleibt.';
+  }
+
+  @override
+  String get watchHistoryCleared => 'Wiedergabeverlauf gelöscht';
 
   @override
   String undoTitle(Object action, Object time) {
@@ -7192,4 +7293,27 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get accountServerIntro =>
       'Halte Profile, Sender und Einstellungen dieses Servers mit den Fernsehern des Haushalts auf demselben Stand. Die Konten des Servers und ihre Profile bleiben auf dem Server.';
+
+  @override
+  String get audioMono => 'Mono';
+
+  @override
+  String get audioStereo => 'Stereo';
+
+  @override
+  String get audioCommentary => 'Kommentar';
+
+  @override
+  String get audioDescriptionTrack => 'Audiodeskription';
+
+  @override
+  String get audioButton => 'Audio';
+
+  @override
+  String audioValue(Object name) {
+    return 'Audio: $name';
+  }
+
+  @override
+  String get audioOnlyOne => 'Nur eine Tonspur';
 }

@@ -111,3 +111,47 @@ class FakeStreamServer {
 
   Future<void> close() => _server.close(force: true);
 }
+
+/// The audio-tracks test clips (design D10), short: "Audio Test" with English
+/// main (default), English commentary, Spanish and English audio
+/// description tracks; "Commentary First" with English commentary
+/// (default) then English main.
+Future<({File audioTest, File commentaryFirst})> audioTestVideos() async {
+  final dir = Directory('${Directory.systemTemp.path}/nightingale_tv_audio_media_v1');
+  await dir.create(recursive: true);
+  final audioTest = File('${dir.path}/audio-test.mkv');
+  final commentaryFirst = File('${dir.path}/commentary-first.mkv');
+  Future<void> make(File out, List<({String lang, String? title, String disposition, int hz})> tracks) async {
+    if (out.existsSync()) return;
+    final part = '${out.path}.part.mkv';
+    final r = await Process.run('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24:duration=30',
+      for (final t in tracks) ...['-f', 'lavfi', '-i', 'sine=frequency=${t.hz}:sample_rate=48000:duration=30'],
+      '-map', '0:v',
+      for (var i = 0; i < tracks.length; i++) ...['-map', '${i + 1}:a'],
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '48', '-c:a', 'aac', '-b:a', '64k', '-ac', '2',
+      for (final (i, t) in tracks.indexed) ...[
+        '-metadata:s:a:$i', 'language=${t.lang}',
+        if (t.title != null) ...['-metadata:s:a:$i', 'title=${t.title}'],
+        '-disposition:a:$i', t.disposition,
+      ],
+      '-default_mode', 'passthrough',
+      part,
+    ]);
+    if (r.exitCode != 0) throw StateError('ffmpeg failed: ${r.stderr}');
+    await File(part).rename(out.path);
+  }
+
+  await make(audioTest, [
+    (lang: 'eng', title: 'Main', disposition: 'default', hz: 440),
+    (lang: 'eng', title: "Director's commentary", disposition: 'comment', hz: 550),
+    (lang: 'spa', title: null, disposition: '0', hz: 660),
+    (lang: 'eng', title: 'Audio Description', disposition: 'visual_impaired', hz: 770),
+  ]);
+  await make(commentaryFirst, [
+    (lang: 'eng', title: 'Commentary', disposition: 'default+comment', hz: 550),
+    (lang: 'eng', title: 'Main', disposition: '0', hz: 440),
+  ]);
+  return (audioTest: audioTest, commentaryFirst: commentaryFirst);
+}

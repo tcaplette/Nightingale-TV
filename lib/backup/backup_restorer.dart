@@ -20,6 +20,7 @@ import '../server/smb/secret_store.dart';
 import '../server/youtube/google_sign_in.dart';
 import '../server/youtube/youtube_client_config.dart';
 import '../l10n/tr.dart';
+import '../library/watch_history.dart';
 import '../reporting/error_reports.dart';
 
 /// What a restore will do, for its confirmation.
@@ -305,6 +306,8 @@ class BackupRestorer {
         // Checked against ProfileBackup.smbHistoryName: no path leaves the folder.
         await out.writeJson('smb_history/${e.key}', e.value);
       }
+      // What the profile watched (lineup-rewrite D7).
+      if (part.watchHistory case final history?) await out.writeJson(WatchHistory.fileName, history);
       final secrets = File('${here.path}/smb_secrets.json');
       if (await secrets.exists()) await secrets.copy('${dir.path}/smb_secrets.json');
       if (kept.contains(id)) {

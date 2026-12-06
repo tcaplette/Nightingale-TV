@@ -9,6 +9,9 @@ extension _ChannelsApi on SetupServer {
         ApiRoute('GET', 'profiles/{id}/channels', Access.profile, _channels),
         ApiRoute('POST', 'profiles/{id}/channels', Access.profileSettings, _addChannel),
         ApiRoute('POST', 'profiles/{id}/channels/reset', Access.profileSettings, _resetChannels),
+        ApiRoute('GET', 'profiles/{id}/lineup', Access.profile, _lineup),
+        ApiRoute('PUT', 'profiles/{id}/lineup', Access.profileSettings, _setLineup),
+        ApiRoute('POST', 'profiles/{id}/lineup/notice/dismiss', Access.profile, _dismissLineupNotice),
         ApiRoute('GET', 'profiles/{id}/channels/{cid}', Access.profile, _channel),
         ApiRoute('PUT', 'profiles/{id}/channels/{cid}', Access.profileSettings, _editChannel),
         ApiRoute('PATCH', 'profiles/{id}/channels/{cid}', Access.profileSettings, _editChannel),
@@ -99,8 +102,47 @@ extension _ChannelsApi on SetupServer {
       'retro': app.settings.retro.toJson(),
       'plan': app.settings.commercialPlan.toJson(),
       'premieres': app.settings.premieres.toJson(),
+      'lineup': _lineupJson(app),
       'channels': [for (final c in app.allChannels) _channelJson(app, c, now)],
     };
+  }
+
+  // ---- Channels and Music channels (lineup-rewrite D6) ------------------------
+
+  /// The Channels and Music channels settings, what the library fills, and
+  /// whether the rebuild's banner is still to be shown on this device.
+  Map<String, Object?> _lineupJson(AppState app) => {
+        'channelLimit': app.settings.generatedChannelLimit,
+        'musicChannels': app.settings.musicChannels,
+        'capacity': app.maxChannelLimit,
+        'minimum': app.minChannelLimit,
+        'generated': app.generatedChannelCount,
+        'rebuilt': app.settings.lineupRewriteBanner,
+      };
+
+  Future<Object?> _lineup(ApiRequest r) async => _lineupJson(await _app(r['id']));
+
+  /// `{"channelLimit": 25}` (null: Automatic) and `{"musicChannels": false}`;
+  /// either alone changes only that. A number the library can't fill is
+  /// refused.
+  Future<Object?> _setLineup(ApiRequest r) async {
+    final app = await _app(r['id'], library: true);
+    final body = await r.body();
+    if (body.containsKey('channelLimit')) {
+      final limit = body.integer('channelLimit');
+      if (limit != null && (limit < app.minChannelLimit || limit > app.maxChannelLimit)) {
+        throw ApiError(HttpStatus.badRequest, tr.channelsFillUpTo(app.maxChannelLimit));
+      }
+      await app.setChannelLimit(limit);
+    }
+    if (body.boolean('musicChannels') case final on?) await app.setMusicChannels(on);
+    return _lineupJson(app);
+  }
+
+  Future<Object?> _dismissLineupNotice(ApiRequest r) async {
+    final app = await _app(r['id']);
+    await app.dismissLineupRewriteNotice(web: true);
+    return _lineupJson(app);
   }
 
   Future<Object?> _channel(ApiRequest r) async {

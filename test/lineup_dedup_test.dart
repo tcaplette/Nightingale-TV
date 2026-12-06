@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/channels/channel_generator.dart';
+import 'package:nightingale_tv/channels/lineup_allocator.dart';
 import 'package:nightingale_tv/channels/program_block.dart';
 import 'package:nightingale_tv/channels/show_key_remap.dart';
 import 'package:nightingale_tv/commercials/break_plan.dart';
@@ -16,72 +17,97 @@ import 'package:nightingale_tv/live/live_source.dart';
 import 'fixtures.dart';
 import 'lineup_fixture.dart';
 
-/// What breaks the lineup rules (lineup-dedup D8, genre-decade-channels
-/// D4, D5): a show with its own channel anywhere else; a generated genre,
-/// decade or decade + genre channel (or a genre channel's generated Evening
-/// in [blocks]) not holding exactly the titles it matches; a show channel
-/// holding movies or a movie channel episodes; an empty generated channel;
-/// a channel under its minimum; two generated channels with one name.
+/// What breaks the lineup rules (lineup-rewrite, generated-lineup): a
+/// title airing on two generated channels, their loops and generated blocks
+/// counted, or in a generated channel and an Evening block the user edited;
+/// a show split across channels; a title with no home; a channel playing
+/// the other side's titles outside a genre channel's Evening; a generated
+/// source that isn't exact (D1); an empty channel; a channel or Evening
+/// under a day, other than its side's only channel; a show group under 2
+/// shows; two generated channels with one name.
 List<String> lineupProblems(LibraryIndex library, List<Channel> channels, [List<ProgramBlock> blocks = const []]) {
-  const options = GeneratorOptions();
   final problems = <String>[];
   final names = <String, String>{};
-  final ownChannel = {
+  final generated = [
     for (final c in channels)
-      if (c.auto && c.id.startsWith('auto:show:')) ...c.source.seriesKeys,
-  };
-  bool matches(ChannelSource source, MediaEntry e) {
-    final tags = e.kind == MediaKind.movie ? e.genres : library.seriesByKey[e.seriesKey]?.genres ?? const <String>[];
-    return (source.genres.isEmpty || titleGenres(tags).any(source.genres.contains)) &&
-        (source.decades.isEmpty || source.decades.contains(itemDecade(library, e)));
-  }
-
-  Set<String> expected(ChannelSource source, {required bool movies}) => {
-        if (movies)
-          for (final m in library.movies)
-            if (matches(source, m)) m.id,
-        if (!movies)
-          for (final e in library.episodes)
-            if (!ownChannel.contains(e.seriesKey) && matches(source, e)) e.id,
+      if (c.auto && !c.isLive && !c.blockOnly && c.youtube == null && !c.isSharedCopy && c.id.startsWith('auto:')) c,
+  ];
+  String sideOf(String id) => id.startsWith('auto:movies')
+      ? 'movies'
+      : id.startsWith('auto:music-videos')
+          ? 'videos'
+          : id.startsWith('auto:radio')
+              ? 'songs'
+              : 'shows';
+  String sideOfItem(MediaEntry e) => switch (e.kind) {
+        MediaKind.movie => 'movies',
+        MediaKind.musicVideo => 'videos',
+        MediaKind.song => 'songs',
+        _ => 'shows',
       };
-  void same(String what, Iterable<String> got, Set<String> want) {
-    final have = got.toSet();
-    final missing = want.difference(have), extra = have.difference(want);
-    if (missing.isNotEmpty) problems.add('$what lacks ${missing.take(3).join(', ')} (${missing.length})');
-    if (extra.isNotEmpty) problems.add('$what has ${extra.take(3).join(', ')} (${extra.length})');
+  final homeOf = <String, String>{};
+  void air(String id, String home) {
+    final e = library[id];
+    if (e == null) return;
+    final key = e.kind == MediaKind.episode ? 'show:${e.seriesKey}' : id;
+    final other = homeOf[key];
+    if (other != null && other != home) problems.add('$key airs on $other and $home');
+    homeOf[key] = home;
   }
 
-  for (final c in channels.where((c) => c.auto && !c.isLive)) {
+  int minutes(Iterable<String> ids) => ids.fold(0, (n, id) => n + (library[id]?.runtime.inSeconds ?? 0)) ~/ 60;
+  int showMinutes(Iterable<String> keys) =>
+      keys.fold(0, (n, k) => n + (library.episodesBySeries[k] ?? const <MediaEntry>[]).fold(0, (m, e) => m + e.runtime.inSeconds)) ~/
+      60;
+  final evenings = [for (final b in blocks) if (b.generated == Daypart.evening) b];
+  for (final b in blocks) {
+    if (b.generated == null && b.id.startsWith('lineup:evening:')) {
+      for (final id in b.playlist) {
+        air(id, 'edited ${b.id}');
+      }
+    }
+  }
+  for (final c in generated) {
     if (names[c.name.toLowerCase()] case final other?) problems.add('"${c.name}" is ${c.id} and $other');
     names[c.name.toLowerCase()] = c.id;
     if (c.playlist.isEmpty) problems.add('${c.name} (${c.id}) is empty');
-    final items = [for (final id in c.playlist) ?library[id]];
-    final shows = {for (final e in items) ?e.seriesKey};
-    if (c.id == 'auto:all-shows') {
-      same(c.name, c.playlist, expected(const ChannelSource(), movies: false));
-      continue;
+    if (!c.source.exact) problems.add('${c.id} is not exact');
+    final side = sideOf(c.id);
+    final members = [for (final k in c.source.seriesKeys) ...?library.episodesBySeries[k]?.map((e) => e.id), ...c.source.items];
+    for (final id in {...c.playlist, ...members}) {
+      air(id, c.id);
+      if (library[id] case final e? when sideOfItem(e) != side) problems.add('${c.id} plays ${e.id}');
     }
-    if (!ChannelGenerator.isGroupChannel(c)) continue;
-    final pair = ChannelGenerator.isPairChannel(c);
-    if (c.id.startsWith('auto:movies:')) {
-      if (items.any((e) => e.kind != MediaKind.movie)) problems.add('${c.name} plays episodes');
-      same(c.name, c.playlist, expected(c.source, movies: true));
-      if (items.length < (pair ? options.minMoviesPerCombo : options.minMoviesPerMovieGenre)) {
-        problems.add('${c.name} has ${items.length} movies');
-      }
-    } else {
-      if (items.any((e) => e.kind == MediaKind.movie)) problems.add('${c.name} plays movies');
-      same(c.name, c.playlist, expected(c.source, movies: false));
-      if (shows.length < (pair ? options.minSeriesPerCombo : options.minSeriesPerGenre) ||
-          items.length < (pair ? options.minEpisodesPerCombo : options.minEpisodesPerGenre)) {
-        problems.add('${c.name} has ${shows.length} shows, ${items.length} episodes');
+    for (final b in blocks.where((b) => b.channelId == c.id && b.generated != null)) {
+      for (final id in b.playlist) {
+        air(id, c.id);
+        final want = b.generated == Daypart.evening ? 'movies' : 'shows';
+        if (library[id] case final e? when sideOfItem(e) != want) problems.add('${b.id} plays ${e.id}');
       }
     }
-    for (final b in blocks) {
-      if (b.channelId != c.id || b.generated != Daypart.evening) continue;
-      same('${c.name} Evening', b.playlist, expected(ChannelSource(genres: c.source.genres), movies: true));
+    final ofSide = generated.where((o) => sideOf(o.id) == side).length +
+        (side == 'movies' ? evenings.where((b) => generated.any((o) => o.id == b.channelId)).length : 0);
+    final length = showMinutes(c.source.seriesKeys) + minutes(c.source.items);
+    if (ofSide > 1 && length < 24 * 60) problems.add('${c.id} holds ${length ~/ 60} hours');
+    if (c.id.startsWith('auto:genre:') || c.id.startsWith('auto:decade:')) {
+      final named = c.source.seriesKeys.where((k) => !(library.seriesByKey[k]?.isUnknown ?? true)).length;
+      if (named < 2) problems.add('${c.id} holds $named shows');
     }
   }
+  for (final b in evenings) {
+    if (!b.source.exact) problems.add('${b.id} is not exact');
+    if (minutes(b.source.items) < 24 * 60) problems.add('${b.id} holds ${minutes(b.source.items) ~/ 60} hours');
+  }
+  bool hasSide(String side) => generated.any((c) => sideOf(c.id) == side);
+  final titles = [
+    for (final s in library.series)
+      if (library.episodesBySeries[s.key]?.isNotEmpty ?? false) 'show:${s.key}',
+    for (final m in library.movies) m.id,
+    if (hasSide('songs')) for (final m in library.songs) m.id,
+    if (hasSide('videos')) for (final m in library.musicVideos) m.id,
+  ];
+  final homeless = [for (final t in titles) if (!homeOf.containsKey(t)) t];
+  if (homeless.isNotEmpty) problems.add('no home: ${homeless.take(3).join(', ')} (${homeless.length})');
   return problems;
 }
 
@@ -103,18 +129,21 @@ void main() {
         final channels = ChannelGenerator(library, anchor: DateTime(2026)).generate();
         expect(lineupProblems(library, channels), isEmpty);
         expect(channels.map((c) => c.number), [for (var i = 1; i <= channels.length; i++) i]);
-        expect(channels.where((c) => c.source.seriesKeys.contains(SeriesEntry.unknownKey)), isEmpty);
-        // Unnamed episodes still air on All Shows.
-        final all = channels.firstWhere((c) => c.id == 'auto:all-shows').playlist.toSet();
-        expect(library.episodesBySeries[SeriesEntry.unknownKey]!.every((e) => all.contains(e.id)), isTrue);
+        expect(channels.where((c) => c.id.startsWith('auto:show:') && c.source.seriesKeys.contains(SeriesEntry.unknownKey)), isEmpty);
+        // Unnamed episodes air whole on one generated channel.
+        final unnamed = {for (final e in library.episodesBySeries[SeriesEntry.unknownKey]!) e.id};
+        final airing = [for (final c in channels) if (c.playlist.any(unnamed.contains)) c];
+        expect(airing, hasLength(1));
+        expect(airing.single.playlist.toSet().containsAll(unnamed), isTrue);
       });
     }
 
     test('a show named like another channel adds its kind', () {
       final library = FixtureLibrary(items: [
         FixtureItem('x', 'Comedy Movies', year: 2000, genres: ['Drama'], episodes: seasons(1, 3, 25)),
-        FixtureItem('y', 'Other', year: 2001, genres: ['Drama'], episodes: seasons(1, 1, 10)),
-      ], movies: {'Comedy': 14, 'Action': 13}).index(ServerShape.jellyfin);
+        // Two show channels of a day each, and a day of comedy movies.
+        FixtureItem('y', 'Other', year: 2001, genres: ['Drama'], episodes: seasons(1, 4, 20)),
+      ], movies: {'Comedy': 40}).index(ServerShape.jellyfin);
       final names = ChannelGenerator(library,
               anchor: DateTime(2026), options: const GeneratorOptions(showsPerShowChannel: 1))
           .generate()
@@ -124,24 +153,30 @@ void main() {
     });
   });
 
-  test('spreadTitles finds a genre channel left thin', () {
-    final standard = FixtureLibrary.standard();
-    final before = standard.index(ServerShape.jellyfin);
-    final channels = ChannelGenerator(before, anchor: DateTime(2026)).generate();
-    final genre = [for (final c in channels) if (c.id.startsWith('auto:genre:')) c];
-    expect(genre, hasLength(greaterThanOrEqualTo(2)));
-    // The first genre channel's shows but one leave the library.
-    final first = buildPlaylist(before, genre.first.source, genre.first.order, seed: 1);
-    final shows = {for (final id in first) before[id]!.seriesId};
-    final left = shows.skip(1).toSet();
-    final after = standard.copyWith(items: [for (final s in standard.items) if (!left.contains(s.id)) s]).index(ServerShape.jellyfin);
-    final thin = ChannelGenerator.spreadTitles(after, channels);
-    expect(thin, contains(genre.first.id));
-    for (final c in channels) {
-      c.playlist = buildPlaylist(after, c.source, c.order, seed: 1);
+  test('a show group left thin by a refresh retires, and its shows move, each to one channel', () {
+    // Laugh Track and Drama Central; then all but one comedy show leave.
+    final before = ScenarioLibrary();
+    final after = ScenarioLibrary();
+    for (final lib in [before, after]) {
+      lib.show('Comedy 0', year: null, genres: const ['Comedy']);
+      for (var i = 0; i < 3; i++) {
+        lib.show('Drama $i', year: null, genres: const ['Drama']);
+      }
     }
-    expect(lineupProblems(after, [for (final c in channels) if (!thin.contains(c.id) && c.playlist.isNotEmpty) c]),
-        isEmpty);
+    for (var i = 1; i < 3; i++) {
+      before.show('Comedy $i', year: null, genres: const ['Comedy']);
+    }
+    final first = ChannelGenerator(before.build(), anchor: DateTime(2026)).generate();
+    expect(first.map((c) => c.id), containsAll(['auto:genre:Comedy', 'auto:genre:Drama']));
+    final library = after.build();
+    final allocation = LineupAllocator(library, current: {
+      for (final c in first) c.id: (shows: c.source.seriesKeys, items: c.source.items),
+    }).allocate();
+    final channels = [
+      for (final (i, a) in allocation.channels.indexed) ChannelGenerator.channelFor(library, a, number: i + 1, anchor: DateTime(2026)),
+    ];
+    expect(channels.map((c) => c.id), isNot(contains('auto:genre:Comedy')));
+    expect(lineupProblems(library, channels), isEmpty);
   });
 
   group('saved show keys follow merged shows', () {
@@ -266,15 +301,18 @@ void main() {
       }
     });
 
-    test('a show that falls below the threshold loses its channel and airs on a genre channel', () async {
+    test('a show that falls below the threshold loses its channel and airs on one other channel', () async {
       final library = FixtureLibrary.standard();
       app = await signedInApp(dir, library.index(ServerShape.jellyfin));
       const id = 'auto:show:show d|2004';
       expect(app.channelById(id), isNotNull);
       await refresh(withItem(library, 'd2', (s) => s.withEpisodes(seasons(1, 2, 20))));
       expect(app.channelById(id), isNull);
-      final genre = [for (final c in app.allChannels) if (c.id.startsWith('auto:genre:')) ...c.playlist];
-      expect(genre.any((e) => app.library[e]?.seriesKey == 'show d|2004'), isTrue);
+      final airing = [
+        for (final c in app.allChannels)
+          if (c.auto && c.playlist.any((e) => app.library[e]?.seriesKey == 'show d|2004')) c.id,
+      ];
+      expect(airing, hasLength(1));
       expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
     });
 
@@ -282,7 +320,7 @@ void main() {
       // 16 named shows: room for two show channels.
       final library = FixtureLibrary(items: [
         for (var i = 1; i <= 2; i++)
-          FixtureItem('s$i', 'Big $i', year: 2000 + i, genres: ['Drama'], episodes: seasons(1, 3, 20 + i)),
+          FixtureItem('s$i', 'Big $i', year: 2000 + i, genres: ['Drama'], episodes: seasons(1, 3, 25 + i)),
         FixtureItem('s7', 'Big 7', year: 2010, genres: ['Drama'], episodes: seasons(1, 2, 20)),
         for (var i = 1; i <= 13; i++)
           FixtureItem('q$i', 'Small $i', year: 1980 + i, genres: ['History'], episodes: seasons(1, 1, 4)),
@@ -410,7 +448,7 @@ void main() {
       final storage = await savedProfile();
       final backups = <String>[];
       final app = await launch(storage, backups);
-      expect(backups, ['before-lineup-cleanup']);
+      expect(backups, ['before-lineup-rewrite']);
       expect(app.settings.lineupVersion, AppSettings.currentLineupVersion);
       expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
       final generated = [for (final c in app.allChannels) if (c.auto && !c.isLive) c.number];
@@ -431,7 +469,7 @@ void main() {
       await app.close();
 
       final again = await launch(storage, backups);
-      expect(backups, ['before-lineup-cleanup'], reason: 'a second launch does nothing');
+      expect(backups, ['before-lineup-rewrite'], reason: 'a second launch does nothing');
       expect(await File('${dir.path}/channels.json').readAsString(), saved);
       await again.close();
     });
@@ -449,7 +487,7 @@ void main() {
 
       final backups = <String>[];
       final next = await launch(storage, backups);
-      expect(backups, ['before-lineup-cleanup']);
+      expect(backups, ['before-lineup-rewrite']);
       expect(next.settings.lineupVersion, AppSettings.currentLineupVersion);
       expect(next.allChannels.where((c) => c.auto && !c.isLive).first.number, 1);
       await next.close();

@@ -6,11 +6,12 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:media_kit/media_kit.dart';
+import 'package:media_kit/media_kit.dart' hide AudioTrack;
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../server/languages.dart';
 import 'exo_tuner_player.dart';
+import 'audio_tracks.dart';
 import 'playback_diagnostics.dart';
 import 'caption_size.dart';
 import 'caption_style.dart';
@@ -69,13 +70,15 @@ abstract class TunerPlayer implements PlayerReadings {
   /// [live]: an endless live stream (live-playback D9): no start or end,
   /// played from the live point, interlaced video deinterlaced on desktop.
   /// [subtitles]: what it shows as subtitles (see [setSubtitles]).
+  /// [audio]: the rule its audio track is chosen by (see [setAudio]).
   Future<void> open(Uri url,
       {required Map<String, String> headers,
       Duration? start,
       Duration? end,
       bool exact = true,
       bool live = false,
-      SubtitleChoice? subtitles});
+      SubtitleChoice? subtitles,
+      AudioRule audio = const AudioRule()});
   Future<void> stop();
 
   /// Holds the picture and silences the sound (timeshift); [resume] goes on
@@ -91,6 +94,15 @@ abstract class TunerPlayer implements PlayerReadings {
   /// inside it, a text track loaded beside it, a live stream's own
   /// captions, or none (null). Setting the choice it has changes nothing.
   Future<void> setSubtitles(SubtitleChoice? choice);
+
+  /// The rule the item playing chooses its audio track by (audio-tracks
+  /// D3), applied at once: the player switches tracks in place, with no
+  /// break in the picture.
+  Future<void> setAudio(AudioRule rule);
+
+  /// The audio tracks of the item playing, in the file's order, the one
+  /// playing [AudioTrack.selected]; empty until the player lists them.
+  ValueListenable<List<AudioTrack>> get audioTracks;
   Future<void> dispose();
 
   /// The video, fitted in the space by [fit] with black around it; with the
@@ -127,11 +139,16 @@ abstract class TunerPlayer implements PlayerReadings {
   // ---- The next segment (segment-handover spec) -------------------------------
 
   /// Queues the segment after the one playing: [url] from exactly [start],
-  /// stopping at [end], showing [subtitles]. The player buffers it while
+  /// stopping at [end], showing [subtitles], its audio chosen by [audio]
+  /// before it's heard. The player buffers it while
   /// the item playing plays on, and moves on to it at that item's end. It
   /// replaces anything queued before; [open] and [stop] drop it.
   Future<void> enqueue(Uri url,
-      {required Map<String, String> headers, Duration? start, Duration? end, SubtitleChoice? subtitles});
+      {required Map<String, String> headers,
+      Duration? start,
+      Duration? end,
+      SubtitleChoice? subtitles,
+      AudioRule audio = const AudioRule()});
 
   /// Moves on to the queued item now (the schedule's hand-over came first).
   /// True when the player is on it, moved now or by itself since it was
@@ -280,6 +297,9 @@ class MediaKitTunerPlayer implements TunerPlayer {
       // default): the choice goes back on once its tracks are listed.
       s.tracks.listen((_) {
         unawaited(_applySubtitles(deck));
+        // Its audio track goes on as soon as it's listed: before a paused
+        // spare deck is heard, and within moments of an open.
+        unawaited(_applyAudio(deck));
         if (onAir()) _tracks.add(null);
       }),
       s.completed.listen((done) {
@@ -293,7 +313,9 @@ class MediaKitTunerPlayer implements TunerPlayer {
         _completed.add(done);
       }),
       s.error.listen((message) {
-        if (_filterFailure.hasMatch(message) && deck.af.isNotEmpty) {
+        // The refusal itself, and its echo when the track is selected again
+        // while mpv still holds the refused chain.
+        if (_filterFailure.hasMatch(message) && (deck.af.isNotEmpty || _levelingRefused)) {
           unawaited(_refuseLeveling(deck, message));
           return;
         }
@@ -336,6 +358,7 @@ class MediaKitTunerPlayer implements TunerPlayer {
     unawaited(old.player.pause());
     _stopOffAir?.cancel();
     _stopOffAir = Timer(const Duration(milliseconds: 300), () => unawaited(old.player.stop()));
+    audioTracks.value = next.audioList;
     _advanced.add(null);
   }
 
@@ -370,13 +393,15 @@ class MediaKitTunerPlayer implements TunerPlayer {
       Duration? end,
       bool exact = true,
       bool live = false,
-      SubtitleChoice? subtitles}) async {
+      SubtitleChoice? subtitles,
+      AudioRule audio = const AudioRule()}) async {
     await _dropQueue();
     _moved = false;
     _lastTick = null;
     await _onAir.setExact(exact);
     final fields = await _onAir.setLive(live, headers);
-    _onAir.newFile(subtitles);
+    _onAir.newFile(subtitles, audio);
+    audioTracks.value = const [];
     await _onAir.player.open(Media(url.toString(), httpHeaders: fields, start: live ? null : start, end: live ? null : end));
   }
 
@@ -410,7 +435,11 @@ class MediaKitTunerPlayer implements TunerPlayer {
 
   @override
   Future<void> enqueue(Uri url,
-      {required Map<String, String> headers, Duration? start, Duration? end, SubtitleChoice? subtitles}) async {
+      {required Map<String, String> headers,
+      Duration? start,
+      Duration? end,
+      SubtitleChoice? subtitles,
+      AudioRule audio = const AudioRule()}) async {
     _stopOffAir?.cancel();
     _stopOffAir = null;
     var spare = _spare;
@@ -421,7 +450,7 @@ class MediaKitTunerPlayer implements TunerPlayer {
     _queued = true;
     _moved = false;
     await spare.setExact(true);
-    spare.newFile(subtitles);
+    spare.newFile(subtitles, audio);
     // Paused: it loads and shows its first picture, under the deck on air.
     await spare.player.open(Media(url.toString(), httpHeaders: headers, start: start, end: end), play: false);
   }
@@ -509,7 +538,9 @@ class MediaKitTunerPlayer implements TunerPlayer {
       for (var i = 0; i < 40; i++) {
         if (await failed.property('aid') == 'no') {
           await failed.setOption('aid', 'no');
-          await failed.setOption('aid', 'auto');
+          failed.aid = null;
+          await _applyAudio(failed);
+          if (await failed.property('aid') == 'no') await failed.setOption('aid', 'auto');
           return;
         }
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -527,6 +558,43 @@ class MediaKitTunerPlayer implements TunerPlayer {
   Future<void> setSubtitles(SubtitleChoice? choice) async {
     _onAir.subtitles = choice;
     await _applySubtitles(_onAir);
+  }
+
+  @override
+  final ValueNotifier<List<AudioTrack>> audioTracks = ValueNotifier(const []);
+
+  @override
+  Future<void> setAudio(AudioRule rule) async {
+    _onAir.audio = rule;
+    await _applyAudio(_onAir);
+  }
+
+  /// Puts [deck]'s rule on its tracks, one change at a time.
+  Future<void> _applyAudio(_Deck deck) {
+    final work = deck.audioWork.then((_) => _applyAudioNow(deck)).catchError((Object e) {
+      _log.add('warn audio: ${deck.audio} not applied: $e');
+    });
+    deck.audioWork = work;
+    return work;
+  }
+
+  Future<void> _applyAudioNow(_Deck deck) async {
+    final listed = await deck.audioTrackList();
+    if (listed.isEmpty) {
+      deck.audioList = const [];
+      if (identical(deck, _onAir)) audioTracks.value = const [];
+      return;
+    }
+    final tracks = [for (final t in listed) t.track];
+    final chosen = deck.audio.choose(tracks);
+    final id = listed.where((t) => identical(t.track, chosen)).firstOrNull?.id;
+    if (id != null && deck.aid != id && await deck.property('aid') != '$id') {
+      await deck.setOption('aid', '$id');
+      _log.add('info audio${identical(deck, _onAir) ? '' : ' next'}: aid=$id $chosen (${deck.audio})');
+    }
+    if (id != null) deck.aid = id;
+    deck.audioList = [for (final t in tracks) t.copyWith(selected: identical(t, chosen))];
+    if (identical(deck, _onAir)) audioTracks.value = deck.audioList;
   }
 
   /// Gets the text of a side-loaded track (tests replace it).
@@ -632,6 +700,7 @@ class MediaKitTunerPlayer implements TunerPlayer {
     for (final c in [_playing, _buffering, _position, _tracks, _completed, _error, _log, _advanced]) {
       await c.close();
     }
+    audioTracks.dispose();
   }
 
   @override
@@ -824,11 +893,51 @@ class _Deck {
   String? sideLoadedId;
   Future<void> subtitleWork = Future.value();
 
-  /// A new file opens, showing [choice].
-  void newFile(SubtitleChoice? choice) {
+  /// The rule its audio track is chosen by, the mpv `aid` it set last,
+  /// and the tracks as listed then.
+  AudioRule audio = const AudioRule();
+  int? aid;
+  List<AudioTrack> audioList = const [];
+  Future<void> audioWork = Future.value();
+
+  /// A new file opens, showing [choice], its audio chosen by [rule].
+  void newFile(SubtitleChoice? choice, [AudioRule rule = const AudioRule()]) {
     subtitles = choice;
     sideLoaded = null;
     sideLoadedId = null;
+    audio = rule;
+    aid = null;
+    audioList = const [];
+  }
+
+  /// The audio tracks mpv lists for the file, in its order, with their mpv
+  /// ids (audio-tracks D2).
+  Future<List<({int id, AudioTrack track})>> audioTrackList() async {
+    final raw = await property('track-list');
+    if (raw.isEmpty) return const [];
+    final Object? list;
+    try {
+      list = jsonDecode(raw);
+    } on FormatException {
+      return const [];
+    }
+    if (list is! List) return const [];
+    final audio = [for (final t in list.whereType<Map<String, Object?>>()) if (t['type'] == 'audio' && t['id'] is num) t];
+    return [
+      for (final (i, t) in audio.indexed)
+        (
+          id: (t['id'] as num).toInt(),
+          track: AudioTrack(
+            position: i,
+            language: t['lang'] as String?,
+            title: switch ((t['title'] as String?)?.trim()) { final s? when s.isNotEmpty => s, _ => null },
+            channels: (t['demux-channel-count'] as num?)?.toInt(),
+            codec: t['codec'] as String?,
+            isDefault: t['default'] == true,
+            isDescription: t['visual-impaired'] == true,
+          ),
+        ),
+    ];
   }
 
   /// The subtitle tracks mpv lists for the file (only those of a track type

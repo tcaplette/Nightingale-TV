@@ -12,7 +12,17 @@ extension _ProfilesApi on SetupServer {
             revision: Revision.household),
         ApiRoute('PUT', 'profiles/{id}', Access.profileSettings, _editProfile, revision: Revision.household),
         ApiRoute('DELETE', 'profiles/{id}', Access.admin, _deleteProfile, revision: Revision.household),
+        ApiRoute('POST', 'profiles/{id}/watch-history/clear', Access.profileSettings, _clearWatchHistory),
       ];
+
+  /// Clear watch history (lineup-rewrite D7): what the app keeps of what
+  /// the profile watched goes, on every synced device; server and share
+  /// dates stay.
+  Future<Object?> _clearWatchHistory(ApiRequest r) async {
+    final app = await _app(r['id']);
+    await app.clearWatchHistory();
+    return {'cleared': true};
+  }
 
   static String get adminOnlyText => tr.onlyAnAdminCan;
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../channels/channel.dart';
 import '../../channels/channel_generator.dart' show decadeName;
+import '../../channels/source_summary.dart';
 import '../../l10n/generated_names.dart';
 import '../../commercials/commercial_pool.dart';
 import '../app.dart';
@@ -97,6 +98,10 @@ class _SourceEditorState extends State<SourceEditor> {
       includeEpisodes: keys.isNotEmpty || _everyShow,
       includeMovies: withMovies,
       roots: roots ?? _s.roots,
+      // A generated Evening block's exact source (lineup-rewrite D1) becomes
+      // the user's own filter at the first change.
+      items: const [],
+      exact: false,
     ));
   }
 
@@ -201,6 +206,11 @@ class _SourceEditorState extends State<SourceEditor> {
     final decades = {...((widget.catalog['videoDecades'] as List?) ?? const []).cast<int>(), ..._s.decades}.toList()
       ..sort();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      // A generated Evening block (lineup-rewrite D1): what its theme plays.
+      if (_s.exact) ...[
+        Text(describeExact(_s), key: const ValueKey('source-exact-summary'), style: theme.textTheme.titleSmall),
+        const SizedBox(height: 12),
+      ],
       Text(tr.collectionsAndFolders, style: theme.textTheme.labelLarge),
       const SizedBox(height: 6),
       DragTarget<PoolRoot>(

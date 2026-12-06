@@ -68,11 +68,17 @@ class _ServersPageState extends State<ServersPage> {
     }
     final servers = (d['servers'] as List).cast<Map<String, Object?>>();
     final order = [for (final s in servers) s['key'] as String];
+    // A profile with no server yet: its first one is its sign-in.
+    final signedIn = d['signedIn'] != false;
     return PageBody(title: tr.servers2(name), children: [
       Section(children: [
         Text(tr.programsFromEvery),
         const SizedBox(height: 8),
         Text(tr.serverKindsHelp, key: const ValueKey('server-kinds-help')),
+        if (!signedIn) ...[
+          const SizedBox(height: 8),
+          Text(tr.notSignedIn, key: const ValueKey('servers-not-signed-in')),
+        ],
         const SizedBox(height: 12),
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -80,7 +86,11 @@ class _ServersPageState extends State<ServersPage> {
             icon: const Icon(Icons.add),
             label: Text(tr.addAServer),
             onPressed: () async {
-              await signInDialog(context, widget.profileId, name, path: _base, title: tr.addAServerTo(name));
+              if (signedIn) {
+                await signInDialog(context, widget.profileId, name, path: _base, title: tr.addAServerTo(name));
+              } else {
+                await signInDialog(context, widget.profileId, name, title: tr.addAServerTo(name));
+              }
               await _load();
             },
           ),
@@ -168,14 +178,18 @@ class _ServerCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final kind = '${server['kind']}';
     return Section(title: '${server['name']}', children: [
-      Text('${kind[0].toUpperCase()}${kind.substring(1)}${main ? ' · Main server' : ''} · ${server['stateLabel']}',
+      Text([server['kindLabel'] ?? kind, if (main) tr.mainServer, server['stateLabel']].joinShown(' · '),
           style: TextStyle(color: state == 'ok' ? null : scheme.error, fontWeight: FontWeight.w600)),
       Text([
         if (server['url'] != null) server['url'],
         if (server['user'] != null) tr.signedInAs('${server['user']}'),
       ].joinShown(' · ')),
       if (kind == 'youtube')
-        Text(tr.youTubeChannelCount((server['youtubeChannels'] as num? ?? 0).toInt()))
+        Text([
+          tr.youTubeChannelCount((server['youtubeChannels'] as num? ?? 0).toInt()),
+          if (server['googleClient'] case final client?)
+            tr.labelValue(tr.googleClient, client == 'own' ? tr.googleClientOwn : tr.googleClientShared),
+        ].joinShown(' · '), key: const ValueKey('youtube-summary'))
       else
         Text([
               tr.countEpisodes((server['episodes'] as num).toInt()),

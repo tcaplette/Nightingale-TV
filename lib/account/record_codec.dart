@@ -100,6 +100,37 @@ abstract final class RecordCodec {
     };
   }
 
+  /// `watch_history.json` (lineup-rewrite D8): one record per watched
+  /// program, `<pid>/<item id>` → `{at, show}`.
+  static Map<String, Object?> seen(String pid, Object? json) {
+    final seen = json is Map ? json['seen'] : null;
+    if (seen is! Map) return const {};
+    return {
+      for (final MapEntry(:key, :value) in seen.entries)
+        if (value is Map && value['at'] is String) recordId(SyncSchema.seen, '$pid/$key'): {...value},
+    };
+  }
+
+  /// `watch_history.json` with [changes] (record id → data, null to delete):
+  /// a program keeps the newer of the two times; a delete (pruned on the
+  /// other device) removes it.
+  static Map<String, Object?> applySeen(Object? local, Map<String, Object?> changes) {
+    final seen = {...((local is Map ? local['seen'] : null) as Map? ?? const {}).cast<String, Object?>()};
+    for (final e in changes.entries) {
+      final key = splitRecordId(e.key).key;
+      final id = key.substring(key.indexOf('/') + 1);
+      final incoming = e.value;
+      if (incoming is! Map) {
+        seen.remove(id);
+        continue;
+      }
+      final mine = seen[id];
+      final newer = mine is! Map || '${incoming['at']}'.compareTo('${mine['at']}') > 0;
+      if (newer) seen[id] = {...incoming};
+    }
+    return {'seen': seen};
+  }
+
   /// A share's history file (`smb_history/<name>`): this device's own
   /// viewings, only when the history stays on the device (a read-only share,
   /// or Keep history on this device): history on a writable share is shared

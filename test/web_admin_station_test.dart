@@ -407,6 +407,40 @@ void main() {
       expect(app.channelById(ch.id)!.name, 'Mine');
     });
 
+    test('Channels and Music channels (lineup-rewrite 5.3): capacity read, both saved, a number past it refused',
+        () async {
+      final app = await signIn();
+      final path = '/api/v1/profiles/$id/lineup';
+      var lineup = (await get(path))! as Map;
+      expect(lineup, {
+        'channelLimit': null,
+        'musicChannels': true,
+        'capacity': 2,
+        'minimum': 2,
+        'generated': 2,
+        'rebuilt': false,
+      });
+      expect(((await get('/api/v1/profiles/$id/channels'))! as Map)['lineup'], lineup);
+      final tooMany = await edit('PUT', path, {'channelLimit': 3});
+      expect(tooMany.status, 400);
+      expect((tooMany.json! as Map)['error'], 'Your library fills up to 2 channels without repeats.');
+      expect((await edit('PUT', path, {'channelLimit': 2})).status, 200);
+      expect(app.settings.generatedChannelLimit, 2);
+      expect((await edit('PUT', path, {'musicChannels': false})).status, 200);
+      expect(app.settings.musicChannels, isFalse);
+      expect(app.settings.generatedChannelLimit, 2, reason: 'one field alone changes only that');
+      lineup = (await edit('PUT', path, {'channelLimit': null})).json! as Map;
+      expect(lineup['channelLimit'], isNull);
+      expect(app.settings.generatedChannelLimit, isNull);
+      // The rebuild's banner, dismissed for this device.
+      app.settings.lineupRewriteBanner = true;
+      expect(((await get(path))! as Map)['rebuilt'], isTrue);
+      final dismissed = await admin.post('$path/notice/dismiss');
+      expect(dismissed.status, 200);
+      expect((dismissed.json! as Map)['rebuilt'], isFalse);
+      expect(app.settings.lineupRewriteBanner, isFalse);
+    });
+
     test('main logo mode and premieres', () async {
       final app = await signIn();
       expect((await edit('PUT', '/api/v1/profiles/$id/logo', {'logoMode': 'off'})).status, 200);

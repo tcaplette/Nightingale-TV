@@ -23,6 +23,12 @@ const _sameAsEnglish = <String>{
   'ACCENT ({label})',
   'ACCOUNT',
   'AUDIO',
+  // The Audio button and track layouts (audio-tracks): the same word in
+  // German, French, Spanish, Portuguese and Italian.
+  'Audio',
+  'Audio: {name}',
+  'Mono',
+  'Stereo',
   'Accent ({label})',
   'Action',
   'Action TV',

@@ -248,11 +248,13 @@ void main() {
     const tags = {'Sci-Fi': 'Science Fiction', 'Thriller & Mystery': 'Thriller'};
 
     test('a library with every major genre gets 12 show and 12 movie genre channels', () {
+      // Per genre: 5 shows with 200 episodes between them, 40 movies; no
+      // years, so no decade channel competes.
       final library = lib([
-        for (final (i, g) in majors.indexed)
-          for (var n = 1; n <= 3; n++) Show('$g $n', [tags[g] ?? g], year: 1950 + i * 5, episodes: 14),
+        for (final g in majors)
+          for (var n = 1; n <= 5; n++) Show('$g $n', [tags[g] ?? g], episodes: 40),
       ], [
-        for (final (i, g) in majors.indexed) ...films('m-$g', 15, [tags[g] ?? g], [1950 + i * 5]),
+        for (final g in majors) ...films('m-$g', 40, [tags[g] ?? g], [null]),
       ]);
       final channels = generate(library);
       final showGenres = [for (final c in channels) if (c.id.startsWith('auto:genre:')) c.source.genres.single];
@@ -283,30 +285,36 @@ void main() {
     });
 
     test('Action and Adventure with the same shows make one channel', () {
+      // 60 hours of shows that are both: split, neither side holds 2 shows.
       final library = lib([
-        const Show('A1', ['Action & Adventure'], episodes: 30),
-        const Show('A2', ['Action', 'Adventure'], episodes: 30),
-        const Show('C1', ['Comedy'], episodes: 20),
-        const Show('C2', ['Comedy'], episodes: 20),
+        const Show('A1', ['Action & Adventure'], episodes: 82),
+        const Show('A2', ['Action', 'Adventure'], episodes: 82),
+        const Show('C1', ['Comedy'], episodes: 40),
+        const Show('C2', ['Comedy'], episodes: 40),
       ]);
-      final genre = [for (final c in generate(library)) if (c.id.startsWith('auto:genre:')) c.source.genres.single];
+      final channels = generate(library);
+      final genre = [for (final c in channels) if (c.id.startsWith('auto:genre:')) c.source.genres.single];
       expect(genre.where((g) => g == 'Action' || g == 'Adventure'), hasLength(1));
       expect(genre, contains('Comedy'));
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
     test('a genre outside the 12: Crime gets a show and a movie channel', () {
+      // A day of each: 3 crime shows, 17 crime movies (28 hours), and
+      // enough else that All Shows and the movie side fold nothing in.
       final library = lib([
-        const Show('Cr1', ['Crime'], episodes: 20),
-        const Show('Cr2', ['Crime'], episodes: 15),
-        const Show('Cr3', ['Crime'], episodes: 15),
-        const Show('Co1', ['Comedy'], episodes: 20),
+        const Show('Cr1', ['Crime'], episodes: 30),
+        const Show('Cr2', ['Crime'], episodes: 25),
+        const Show('Cr3', ['Crime'], episodes: 25),
+        const Show('Co1', ['Comedy'], episodes: 70),
       ], [
-        ...films('crime', 14, ['Crime'], [1990, 2000, 2010]),
-        ...films('other', 10, ['Comedy'], [1990, 2000, 2010]),
+        ...films('crime', 17, ['Crime'], [1990, 2000, 2010]),
+        ...films('other', 15, ['Comedy'], [1990, 2000, 2010]),
       ]);
       final channels = generate(library);
       expect(named(channels, 'Crime & Justice'), isNotNull);
-      expect(named(channels, 'Crime Movies')!.playlist, hasLength(14));
+      expect(named(channels, 'Crime Movies')!.playlist, hasLength(17));
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
     test('8 westerns: no Western Movies; they air on Movie Channel', () {
@@ -322,12 +330,13 @@ void main() {
 
   group('generated decade channels', () {
     test('a 90s-heavy library gets 90s Movies and 90s TV', () {
+      // 40 movies and 5 shows from the 1990s with no genre tags.
       final library = lib([
-        for (var i = 1; i <= 5; i++) Show('S90 $i', [i.isEven ? 'Comedy' : 'Drama'], year: 1990 + i, episodes: 40),
-        for (var i = 1; i <= 3; i++) Show('S00 $i', ['Comedy'], year: 2000 + i, episodes: 20),
+        for (var i = 1; i <= 5; i++) Show('S90 $i', const [], year: 1990 + i, episodes: 40),
+        for (var i = 1; i <= 3; i++) Show('S00 $i', ['Comedy'], year: 2000 + i, episodes: 40),
       ], [
-        ...films('m90c', 20, ['Comedy'], [1991, 1995, 1998]),
-        ...films('m90d', 20, ['Drama'], [1992, 1996]),
+        ...films('m90c', 20, const [], [1991, 1995, 1998]),
+        ...films('m90d', 20, const [], [1992, 1996]),
         ...films('m10', 20, ['Drama'], [2012]),
       ]);
       final channels = generate(library);
@@ -340,34 +349,41 @@ void main() {
       expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('a show across decades: its 80s episodes on 80s TV, its 90s ones on 90s TV', () {
+    test('a show across decades airs whole on the decade of most of its episodes', () {
       final library = lib([
         Show('Long', const ['Comedy'], year: 1987, episodes: 180, years: [
           for (var i = 0; i < 180; i++) i < 30 ? 1987 + i % 3 : 1990 + i % 7,
         ]),
         const Show('Other 80s', ['Drama'], year: 1985, episodes: 30),
-        const Show('Other 90s', ['Drama'], year: 1995, episodes: 30),
+        const Show('Other 90s', [], year: 1995, episodes: 30),
         const Show('Other 2010s', ['Drama'], year: 2015, episodes: 60),
       ]);
       final channels = generate(library);
-      final eighties = named(channels, '80s TV')!.playlist.where((id) => id.startsWith('Long-')).toSet();
-      final nineties = named(channels, '90s TV')!.playlist.where((id) => id.startsWith('Long-')).toSet();
-      expect(eighties, hasLength(30));
-      expect(nineties, hasLength(150));
-      expect(eighties.intersection(nineties), isEmpty);
+      final long = {for (final e in library.episodesBySeries['Long']!) e.id};
+      expect(named(channels, '90s TV')!.playlist.toSet().containsAll(long), isTrue, reason: 'all 180 episodes');
+      for (final c in channels.where((c) => c.name != '90s TV')) {
+        expect(c.playlist.where(long.contains), isEmpty, reason: c.name);
+      }
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('decade channels come after the genre channels, oldest first', () {
+    test('decade channels come after the genre channels, oldest first, then decade + genre channels', () {
       final library = lib([
-        for (var i = 1; i <= 3; i++) Show('S70 $i', ['Comedy'], year: 1975, episodes: 20),
-        for (var i = 1; i <= 3; i++) Show('S90 $i', ['Drama'], year: 1995, episodes: 20),
-        for (var i = 1; i <= 3; i++) Show('S10 $i', ['Comedy', 'Drama'], year: 2015, episodes: 20),
+        for (var i = 1; i <= 2; i++) Show('C $i', ['Comedy'], episodes: 40),
+        for (var i = 1; i <= 2; i++) Show('D $i', ['Drama'], episodes: 40),
+        for (var i = 1; i <= 2; i++) Show('S70 $i', const [], year: 1975, episodes: 40),
+        for (var i = 1; i <= 2; i++) Show('S90 $i', const [], year: 1995, episodes: 40),
+        for (var i = 1; i <= 2; i++) Show('S10 $i', const [], year: 2015, episodes: 40),
+        for (var i = 1; i <= 2; i++) Show('C80 $i', ['Comedy'], year: 1985, episodes: 40),
       ]);
-      final names = generate(library).map((c) => c.name).toList();
+      final channels = generate(library);
+      final names = channels.map((c) => c.name).toList();
       expect(names.indexOf('70s TV'), greaterThan(names.indexOf('Laugh Track')));
       expect(names.indexOf('70s TV'), greaterThan(names.indexOf('Drama Central')));
       expect(names.indexOf('70s TV'), lessThan(names.indexOf('90s TV')));
       expect(names.indexOf('90s TV'), lessThan(names.indexOf('2010s TV')));
+      expect(names.indexOf('80s Comedy TV'), greaterThan(names.indexOf('2010s TV')));
+      expect(lineupProblems(library, channels), isEmpty);
     });
   });
 
@@ -388,19 +404,23 @@ void main() {
       expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('almost all of a genre in one decade: no 80s Horror Movies', () {
+    test('almost all of a genre in one decade: 80s Horror Movies, and no Horror Movies', () {
+      // 95% of the horror is from the 80s; the rest is under a day. Movies
+      // with no genre or year give Movie Channel a day of its own.
       final library = lib([], [
         ...films('h80', 38, ['Horror'], [1984]),
         ...films('h90', 2, ['Horror'], [1994]),
         ...films('d80', 60, ['Drama'], [1983]),
         ...films('c00', 60, ['Comedy'], [2005]),
+        ...films('plain', 15, const [], [null]),
       ]);
       final channels = generate(library);
-      expect(named(channels, 'Horror Movies'), isNotNull);
-      expect(named(channels, '80s Horror Movies'), isNull);
+      expect(named(channels, '80s Horror Movies')!.playlist.toSet(), {for (var i = 1; i <= 38; i++) 'h80-$i'});
+      expect(named(channels, 'Horror Movies'), isNull);
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('nine qualifying pairs: the four biggest get channels', () {
+    test('nine qualifying pairs: all nine get channels, the biggest first', () {
       // Three genres in three decades; each pair has 25 + its rank movies.
       final movies = <MediaEntry>[];
       var extra = 0;
@@ -414,8 +434,10 @@ void main() {
         for (final c in generate(library))
           if (c.id.startsWith('auto:movies:decade:') && c.source.genres.isNotEmpty) c.name,
       ];
-      // The biggest pairs: Drama in the 2000s, 90s and 80s, then Comedy in the 2000s.
-      expect(pairs, ['2000s Drama Movies', '90s Drama Movies', '80s Drama Movies', '2000s Comedy Movies']);
+      expect(pairs, [
+        for (final g in ['Drama', 'Comedy', 'Action'])
+          for (final d in ['2000s', '90s', '80s']) '$d $g Movies',
+      ]);
     });
 
     test('show decade + genre channels: 90s Comedy TV', () {
@@ -434,24 +456,28 @@ void main() {
   });
 
   group('evenings', () {
-    test('a movie tagged Comedy and Horror is in both evenings', () {
+    test('a movie tagged Comedy and Horror is in one Evening or one movie channel', () {
       final library = lib([
-        for (var i = 1; i <= 2; i++) Show('C$i', ['Comedy'], episodes: 20),
-        for (var i = 1; i <= 2; i++) Show('H$i', ['Horror'], episodes: 20),
+        for (var i = 1; i <= 2; i++) Show('C$i', ['Comedy'], episodes: 40),
+        for (var i = 1; i <= 2; i++) Show('H$i', ['Horror'], episodes: 40),
       ], [
-        ...films('both', 1, ['Comedy', 'Horror'], [1990]),
-        ...films('com', 12, ['Comedy'], [1990]),
-        ...films('hor', 12, ['Horror'], [1990]),
+        ...films('both', 3, ['Comedy', 'Horror'], [null]),
+        ...films('com', 80, ['Comedy'], [null]),
+        ...films('hor', 80, ['Horror'], [null]),
       ]);
       final generator = ChannelGenerator(library, anchor: DateTime(2026));
-      generator.generate();
-      final evenings = {
-        for (final b in generator.blocks)
-          if (b.generated == Daypart.evening) b.channelId: b.playlist.toSet(),
-      };
-      expect(evenings['auto:genre:Comedy'], contains('both-1'));
-      expect(evenings['auto:genre:Horror'], contains('both-1'));
-      expect(evenings['auto:genre:Comedy'], hasLength(13));
+      final channels = generator.generate();
+      expect(generator.blocks.where((b) => b.generated == Daypart.evening), hasLength(2));
+      for (final m in ['both-1', 'both-2', 'both-3']) {
+        final homes = [
+          for (final c in channels)
+            if (c.playlist.contains(m)) c.id,
+          for (final b in generator.blocks)
+            if (b.playlist.contains(m)) b.id,
+        ];
+        expect(homes, hasLength(1), reason: m);
+      }
+      expect(lineupProblems(library, channels, generator.blocks), isEmpty);
     });
 
     test('Documentary with 3 movies gets no evening', () {
@@ -490,15 +516,21 @@ void main() {
         'one under its minimum retires, a healthy one stays', () async {
       final start = withMovies({'Comedy': 9, 'Drama': 9, 'Horror': 20});
       app = await signedInApp(dir, start.index(ServerShape.jellyfin));
-      expect(app.channelById('auto:movies:decade:1990')!.playlist, hasLength(27));
+      expect(app.channelById('auto:movies:decade:1990'), isNotNull);
       expect(app.channelById('auto:movies:Horror'), isNotNull);
       int highest() => app.allChannels.where((c) => c.auto && !c.isLive).fold(0, (n, c) => c.number > n ? c.number : n);
       final top = highest();
+      final homes = {for (final c in app.allChannels) for (final id in c.playlist) id: c.id};
 
-      await refresh(withMovies({'Comedy': 9, 'Drama': 9, 'Horror': 20, 'Western': 14}));
+      // 16 westerns (25 hours) arrive: Western Movies, after the highest
+      // number; every movie already on a channel stays on it.
+      await refresh(withMovies({'Comedy': 9, 'Drama': 9, 'Horror': 20, 'Western': 16}));
       expect(app.channelById('auto:movies:Western')!.number, top + 1);
+      for (final MapEntry(key: id, value: home) in homes.entries) {
+        expect(app.channelById(home)!.playlist, contains(id), reason: 'homes stay put');
+      }
 
-      // 90s Movies falls to 9 movies.
+      // 90s Movies is left with 9 horror movies, under a day.
       await refresh(withMovies({'Horror': 20}));
       expect(app.channelById('auto:movies:decade:1990'), isNull);
       expect(app.channelById('auto:movies:Western'), isNull);
@@ -511,28 +543,33 @@ void main() {
     setUp(() async => dir = await Directory.systemTemp.createTemp('nightingale_tv_major_genres'));
     tearDown(() async => dir.delete(recursive: true));
 
+    // A day of mysteries and of action movies and drama movies, which the
+    // rebuild keeps; the comedies and dramas are under a day of their own.
     final library = lib([
-      const Show('M1', ['Mystery'], year: 1992),
-      const Show('M2', ['Thriller'], year: 2003),
-      const Show('M3', ['Mystery', 'Suspense'], year: 2001),
+      const Show('M1', ['Mystery'], episodes: 40),
+      const Show('M2', ['Thriller'], episodes: 40),
+      const Show('M3', ['Mystery', 'Suspense'], episodes: 40),
       const Show('C1', ['Comedy'], year: 1985),
       const Show('C2', ['Comedy'], year: 1995),
       const Show('D1', ['Drama'], year: 1988),
       const Show('D2', ['Drama'], year: 2005),
     ], [
-      ...films('act', 12, ['Action'], [1993]),
-      ...films('dra', 12, ['Drama'], [2014]),
+      ...films('act', 15, ['Action'], [null]),
+      ...films('dra', 15, ['Drama'], [null]),
     ]);
 
     /// A lineup from before the major genres (lineup version 2): Mystery TV
     /// as channel 6, a favorite carrying the user's block; Thrill TV as 9,
     /// in a group; Action & Adventure Movies as 10; the highest generated
-    /// channel 14.
+    /// channel 14. Laugh Track (3) and Drama Central (14) are from before
+    /// the 24-hour minimum.
     Future<AppStorage> savedProfile() async {
       final app = await signedInApp(dir, library, editChannels: (channels) {
         Map<String, Object?> byId(String id) => channels.firstWhere((c) => c['id'] == id);
-        final all = byId('auto:all-shows'), comedy = byId('auto:genre:Comedy'), drama = byId('auto:genre:Drama');
-        final movies = byId('auto:movies');
+        final all = byId('auto:all-shows'), mystery = byId('auto:genre:Thriller & Mystery');
+        final movies = byId('auto:movies:Action');
+        final comedy = {...mystery, 'id': 'auto:genre:Comedy', 'name': 'Laugh Track', 'source': const ChannelSource(genres: ['Comedy']).toJson()};
+        final drama = {...mystery, 'id': 'auto:genre:Drama', 'name': 'Drama Central', 'source': const ChannelSource(genres: ['Drama']).toJson()};
         Map<String, Object?> old(Map<String, Object?> from, String id, int number, String name, String icon, ChannelSource source,
                 {bool favorite = false}) =>
             {
@@ -554,7 +591,7 @@ void main() {
             old(comedy, 'auto:genre:Thriller', 9, 'Thrill TV', 'visibility', const ChannelSource(genres: ['Thriller'])),
             old(movies, 'auto:movies:Action & Adventure', 10, 'Action & Adventure Movies', 'bolt',
                 const ChannelSource(genres: ['Action & Adventure'], includeEpisodes: false, includeMovies: true)),
-            {...movies, 'number': 11},
+            {...movies, 'id': 'auto:movies', 'name': 'Movie Channel', 'number': 11},
             {...drama, 'number': 14},
           ]);
       });
@@ -589,40 +626,40 @@ void main() {
       return app;
     }
 
-    test('old genre channels become the major genres, keeping numbers, favorites, groups and blocks', () async {
+    test('old genre channels become the major genres, keeping favorites, groups and blocks, then the rebuild', () async {
       final storage = await savedProfile();
       final backups = <String>[];
       final app = await launch(storage, backups);
-      expect(backups, ['before-lineup-cleanup']);
+      expect(backups, ['before-lineup-rewrite']);
       expect(app.settings.lineupVersion, AppSettings.currentLineupVersion);
 
       final mystery = app.channelById('auto:genre:Thriller & Mystery')!;
-      expect((mystery.number, mystery.name, mystery.favorite, mystery.icon.value), (6, 'Mystery & Thrills', true, 'search'));
+      expect((mystery.name, mystery.favorite, mystery.icon.value), ('Mystery & Thrills', true, 'search'));
       expect(app.channelById('auto:genre:Mystery'), isNull);
       expect(app.channelById('auto:genre:Thriller'), isNull);
-      expect(app.allChannels.where((c) => c.number == 9), isEmpty);
-      expect(showsOf(app.library, mystery.playlist), {'M1', 'M2', 'M3'});
+      expect(mystery.source.seriesKeys.toSet(), {'M1', 'M2', 'M3'}, reason: 'its members, Daytime shows included');
       expect(app.settings.groups.single.channelIds, [mystery.id]);
       expect(app.blocks.firstWhere((b) => b.id == 'user-block').channelId, mystery.id);
       expect(app.blocks.where((b) => b.generated != null && b.channelId == mystery.id), isNotEmpty);
       expect(app.currentChannelId('auto:genre:Thriller'), mystery.id);
 
       final action = app.channelById('auto:movies:Action')!;
-      expect((action.number, action.name), (10, 'Action Movies'));
+      expect(action.name, 'Action Movies');
       expect(app.channelById('auto:movies:Action & Adventure'), isNull);
+      // Under a day: retired into the channel that took their shows.
+      expect(app.channelById('auto:genre:Comedy'), isNull);
+      expect(app.channelById('auto:genre:Drama'), isNull);
 
-      // Existing numbers stay; new channels follow the highest, 14.
-      expect({for (final id in ['auto:all-shows', 'auto:genre:Comedy', 'auto:movies', 'auto:genre:Drama']) app.channelById(id)!.number},
-          {1, 3, 11, 14});
-      final added = [for (final c in app.allChannels) if (c.number > 14) c]..sort((a, b) => a.number.compareTo(b.number));
-      expect(added.map((c) => c.name), containsAll(['80s TV', '90s TV', '2000s TV', 'Drama Movies']));
-      expect(added.map((c) => c.number), [for (var i = 15; i < 15 + added.length; i++) i]);
+      // Generated channels from 1 in their order, with no gaps.
+      final generated = [for (final c in app.allChannels) if (c.auto && !c.isLive) c]..sort((a, b) => a.number.compareTo(b.number));
+      expect(generated.map((c) => c.number), [for (var i = 1; i <= generated.length; i++) i]);
+      expect(generated.indexOf(mystery), lessThan(generated.indexOf(action)), reason: 'their order stays');
       expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
       final saved = await File('${dir.path}/channels.json').readAsString();
       await app.close();
 
       final again = await launch(storage, backups);
-      expect(backups, ['before-lineup-cleanup'], reason: 'it runs once');
+      expect(backups, ['before-lineup-rewrite'], reason: 'it runs once');
       expect(await File('${dir.path}/channels.json').readAsString(), saved);
       await again.close();
     });
@@ -639,19 +676,20 @@ void main() {
       expect(await File('${dir.path}/channels.json').readAsString(), before);
 
       final next = await launch(storage, backups);
-      expect(backups, ['before-lineup-cleanup']);
-      expect(next.channelById('auto:genre:Thriller & Mystery')!.number, 6);
+      expect(backups, ['before-lineup-rewrite']);
+      expect(next.channelById('auto:genre:Thriller & Mystery'), isNotNull);
       await next.close();
     });
   });
 
-  test('200 songs from the 1940s give 40s Radio', () {
+  test('500 songs from the 1940s (29 hours) give 40s Radio', () {
     final library = fakeLibrary(shows: const {}, songs: [
-      ...fakeMusic(100, prefix: 'swing', year: 1944, genres: ['Jazz']),
-      ...fakeMusic(100, prefix: 'crooner', year: 1946, genres: ['Pop']),
-      ...fakeMusic(200, prefix: 'rock', year: 1985, genres: ['Rock']),
+      ...fakeMusic(250, prefix: 'swing', year: 1944, genres: ['Jazz']),
+      ...fakeMusic(250, prefix: 'crooner', year: 1946, genres: ['Pop']),
+      ...fakeMusic(500, prefix: 'rock', year: 1985, genres: ['Rock']),
     ]);
-    final names = generate(library).map((c) => c.name).toList();
-    expect(names, contains('40s Radio'));
+    final channels = generate(library);
+    expect(named(channels, '40s Radio')!.source.items, hasLength(500));
+    expect(lineupProblems(library, channels), isEmpty);
   });
 }

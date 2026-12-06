@@ -1,10 +1,16 @@
+import 'dart:convert';
+import 'dart:io' show IOSink;
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../commercials/commercial_pool.dart';
 import '../server/media_server.dart';
 import '../profiles/profile.dart';
+import '../data/json_scan.dart';
 import '../l10n/tr.dart';
+import 'index_builder.dart';
 
 enum MediaKind {
   episode,
@@ -83,6 +89,7 @@ class MediaEntry {
     this.availableAt,
     this.streamPath,
     this.playCount = 0,
+    this.lastPlayed,
     this.providerIds = const [],
     this.alternates = const [],
   }) : sourceId = sourceId ?? id;
@@ -148,6 +155,11 @@ class MediaEntry {
   /// the server, as of the last scan (Least watched first).
   final int playCount;
 
+  /// Episodes and movies: when the profile's user last played it to the
+  /// end on the server or the SMB share, as of the last scan (lineup-rewrite
+  /// D7); null when it never was, or when the server didn't say when.
+  final DateTime? lastPlayed;
+
   /// The title's ids at metadata providers (`tvdb:123`, `tmdb:45`,
   /// `imdb:tt0088763`), only scanned when the profile has several servers:
   /// they decide which copies are the same title (multi-server D4).
@@ -188,10 +200,17 @@ class MediaEntry {
     required MediaCopy primary,
     required List<MediaCopy> alternates,
     required int playCount,
+    DateTime? lastPlayed,
     DateTime? added,
     List<String>? providerIds,
   }) =>
-      _copy(primary: primary, alternates: alternates, playCount: playCount, added: added, providerIds: providerIds);
+      _copy(
+          primary: primary,
+          alternates: alternates,
+          playCount: playCount,
+          lastPlayed: lastPlayed,
+          added: added,
+          providerIds: providerIds);
 
   /// A copy under another show key (multi-server, see [SeriesEntry.withKey]).
   MediaEntry withSeriesKey(String key) => withShow(key, seriesName, season);
@@ -202,7 +221,8 @@ class MediaEntry {
         season: season, episode: episode, year: year, overview: overview, genres: genres, officialRating: officialRating,
         sourceId: sourceId, clipStart: clipStart, etag: etag, container: container, size: size, chapters: chapters,
         poolIds: poolIds, artist: artist, album: album, albumId: albumId, added: added, availableAt: availableAt,
-        streamPath: streamPath, playCount: playCount, providerIds: providerIds, alternates: alternates);
+        streamPath: streamPath, playCount: playCount, lastPlayed: lastPlayed, providerIds: providerIds,
+        alternates: alternates);
 
   /// This entry as its copy [c] (multi-server): what playing that copy
   /// needs, with the rest of the entry's details.
@@ -226,6 +246,7 @@ class MediaEntry {
           MediaCopy? primary,
           List<MediaCopy>? alternates,
           int? playCount,
+          DateTime? lastPlayed,
           DateTime? added,
           List<String>? providerIds,
           String? seriesId,
@@ -258,6 +279,7 @@ class MediaEntry {
         availableAt: clearAvailableAt ? null : availableAt ?? this.availableAt,
         streamPath: primary == null ? streamPath : primary.streamPath,
         playCount: playCount ?? this.playCount,
+        lastPlayed: lastPlayed ?? this.lastPlayed,
         providerIds: providerIds ?? this.providerIds,
         alternates: alternates ?? this.alternates,
       );
@@ -342,6 +364,7 @@ class MediaEntry {
         if (availableAt != null) 'availableAt': availableAt!.toUtc().toIso8601String(),
         if (streamPath != null) 'streamPath': streamPath,
         if (playCount != 0) 'plays': playCount,
+        if (lastPlayed != null) 'last': lastPlayed!.toUtc().toIso8601String(),
         if (providerIds.isNotEmpty) 'providerIds': providerIds,
         if (alternates.isNotEmpty) 'alternates': [for (final a in alternates) a.toJson()],
       };
@@ -379,6 +402,7 @@ class MediaEntry {
         availableAt: _time(j['availableAt']),
         streamPath: j['streamPath'] as String?,
         playCount: j['plays'] as int? ?? 0,
+        lastPlayed: _time(j['last']),
         providerIds: (j['providerIds'] as List?)?.cast<String>() ?? const [],
         alternates: [
           for (final a in (j['alternates'] as List? ?? const []).cast<Map<String, Object?>>()) MediaCopy.fromJson(a)
@@ -1007,12 +1031,18 @@ class LibraryIndex {
   /// - any other: the later of when it was added and [scanTime].
   ///
   /// So a premiere airing never gains an episode after it started.
-  LibraryIndex withAvailability(LibraryIndex? previous, DateTime scanTime) {
+  LibraryIndex withAvailability(LibraryIndex? previous, DateTime scanTime) =>
+      withAvailabilityBy(previous == null ? null : (id) => previous[id]?.availableAt, scanTime);
+
+  /// [withAvailability] with [known] giving the time the previous index had
+  /// for an id (null on a first scan): what a worker isolate has of it
+  /// (multi-server-memory D2).
+  LibraryIndex withAvailabilityBy(DateTime? Function(String id)? known, DateTime scanTime) {
     DateTime? availableAt(MediaEntry e) {
       final added = e.added;
-      if (previous == null) return added ?? scanTime;
-      final known = previous[e.id]?.availableAt;
-      if (known != null) return known;
+      if (known == null) return added ?? scanTime;
+      final had = known(e.id);
+      if (had != null) return had;
       if (added == null) return scanTime;
       return added.isAfter(scanTime) ? added : scanTime;
     }
@@ -1180,6 +1210,130 @@ class LibraryIndex {
         if (rootsByItem.isNotEmpty) 'rootsByItem': rootsByItem,
       };
 
+  /// [toJson]'s JSON, byte for byte the same as `jsonEncode(toJson())`,
+  /// written to [sink] as it's made (multi-server-memory D3): entry by
+  /// entry, [batch] entries at a time, with the event loop free between
+  /// batches. Never the whole map tree or the whole file's bytes at once.
+  Future<void> writeJson(IOSink sink, {int batch = 500}) async {
+    final encoder = JsonUtf8Encoder();
+    final out = BytesBuilder(copy: false);
+    var pending = 0;
+    void text(String s) => out.add(utf8.encode(s));
+    Future<void> flush() async {
+      sink.add(out.takeBytes());
+      pending = 0;
+      await sink.flush();
+    }
+
+    Future<void> entry(Object? json) async {
+      out.add(encoder.convert(json));
+      if (++pending >= batch) await flush();
+    }
+
+    Future<void> list<T>(String key, Iterable<T> items, Object? Function(T) json) async {
+      text(',${jsonEncode(key)}:[');
+      var first = true;
+      for (final item in items) {
+        if (!first) text(',');
+        first = false;
+        await entry(json(item));
+      }
+      text(']');
+    }
+
+    text('{"fetchedAt":${jsonEncode(fetchedAt.toIso8601String())}');
+    await list('series', series, (s) => s.toJson());
+    for (final (key, entries) in [
+      ('episodes', episodes),
+      ('movies', movies),
+      ('commercials', commercials),
+      ('songs', songs),
+      ('musicVideos', musicVideos),
+      if (youtubeVideos.isNotEmpty) ('youtubeVideos', youtubeVideos),
+    ]) {
+      await list(key, entries, (e) => e.toJson());
+    }
+    if (roots.isNotEmpty) await list('roots', roots, (r) => r);
+    if (missingRoots.isNotEmpty) await list('missingRoots', missingRoots, (r) => r);
+    if (rootsByItem.isNotEmpty) {
+      text(',"rootsByItem":{');
+      var first = true;
+      for (final MapEntry(:key, :value) in rootsByItem.entries) {
+        text('${first ? '' : ','}${jsonEncode(key)}:');
+        first = false;
+        await entry(value);
+      }
+      text('}');
+    }
+    text('}');
+    await flush();
+  }
+
+  /// [LibraryIndex.fromJson] on a saved index's bytes, each entry decoded
+  /// on its own and let go ([scanJsonObject], multi-server-memory D2): never
+  /// the whole file's map tree. The same index as `fromJson(jsonDecode(…))`.
+  /// Throws [FormatException] when the bytes aren't JSON, [NotAJsonObject]
+  /// when they're JSON but not an object, and [IndexJsonRejected] with what
+  /// [LibraryIndex.fromJson] would have thrown.
+  static LibraryIndex fromJsonBytes(Uint8List bytes) {
+    final series = <SeriesEntry>[];
+    final entries = <String, List<MediaEntry>>{};
+    final strings = <String, List<String>>{};
+    final streamed = <String>{};
+    Object? failure;
+    StackTrace? failedAt;
+    void element(String key, Object? e) {
+      streamed.add(key);
+      if (failure != null) return;
+      try {
+        switch (key) {
+          case 'series':
+            series.add(SeriesEntry.fromJson(e! as Map<String, Object?>));
+          case 'episodes' || 'movies' || 'commercials' || 'songs' || 'musicVideos' || 'youtubeVideos':
+            (entries[key] ??= []).add(MediaEntry.fromJson(e! as Map<String, Object?>));
+          case 'roots' || 'missingRoots':
+            (strings[key] ??= []).add(e! as String);
+        }
+      } on Object catch (error, stack) {
+        failure = error;
+        failedAt = stack;
+      }
+    }
+
+    final rest = scanJsonObject(bytes, element);
+    if (failure case final e?) throw IndexJsonRejected(e, failedAt!);
+    try {
+      List<MediaEntry> media(String key, {bool required = false}) => streamed.contains(key)
+          ? entries[key] ?? const []
+          : [
+              for (final m in ((required ? rest[key]! as List : rest[key] as List?) ?? const []).cast<Map<String, Object?>>())
+                MediaEntry.fromJson(m)
+            ];
+      Set<String> stringSet(String key) =>
+          streamed.contains(key) ? {...?strings[key]} : {...((rest[key] as List?) ?? const []).cast<String>()};
+      return LibraryIndex(
+        fetchedAt: DateTime.parse(rest['fetchedAt'] as String),
+        series: streamed.contains('series')
+            ? series
+            : [for (final s in (rest['series'] as List).cast<Map<String, Object?>>()) SeriesEntry.fromJson(s)],
+        episodes: media('episodes', required: true),
+        movies: media('movies', required: true),
+        commercials: media('commercials'),
+        songs: media('songs'),
+        musicVideos: media('musicVideos'),
+        youtubeVideos: media('youtubeVideos'),
+        rootsByItem: {
+          for (final e in ((rest['rootsByItem'] as Map?) ?? const {}).cast<String, Object?>().entries)
+            e.key: (e.value as List).cast<String>(),
+        },
+        roots: stringSet('roots'),
+        missingRoots: stringSet('missingRoots'),
+      );
+    } on Object catch (e, stack) {
+      throw IndexJsonRejected(e, stack);
+    }
+  }
+
   factory LibraryIndex.fromJson(Map<String, Object?> j) => LibraryIndex(
         fetchedAt: DateTime.parse(j['fetchedAt'] as String),
         series: [
@@ -1283,6 +1437,7 @@ class LibraryIndex {
         chapters: _chapters(e),
         added: _date(e['DateCreated']),
         playCount: _playCount(e),
+        lastPlayed: _lastPlayed(e),
         providerIds: providerIdsOf(e['ProviderIds']),
       ));
     }
@@ -1308,6 +1463,7 @@ class LibraryIndex {
         size: _size(m),
         chapters: _chapters(m),
         playCount: _playCount(m),
+        lastPlayed: _lastPlayed(m),
         providerIds: providerIdsOf(m['ProviderIds']),
       ));
     }
@@ -1408,6 +1564,13 @@ class LibraryIndex {
     return count == 0 && data?['Played'] == true ? 1 : count;
   }
 
+  /// When the user last played it, from `UserData.LastPlayedDate` (the scan
+  /// asks for UserData already); null when absent or unreadable.
+  static DateTime? _lastPlayed(Map<String, Object?> item) => switch ((item['UserData'] as Map?)?['LastPlayedDate']) {
+        final String s => DateTime.tryParse(s)?.toLocal(),
+        _ => null,
+      };
+
   /// "Len - Steal My Sunshine (Official Video) [E1fzJ_AYajA]" → (artist:
   /// "Len", title: "Steal My Sunshine"): the artist and a clean title from an
   /// untagged file's name, or null when it isn't "Artist - Title".
@@ -1490,13 +1653,15 @@ Future<LibraryIndex> fetchLibraryIndex(MediaServer client,
         Set<String> channelRoots = const {},
         bool providerIds = false,
         void Function(String status)? onStatus,
-        void Function(List<ServerLibrary> libraries)? onLibraries}) =>
+        void Function(List<ServerLibrary> libraries)? onLibraries,
+        IndexFinish? finish}) =>
     client.fetchLibraryIndex(
         pools: pools,
         channelRoots: channelRoots,
         providerIds: providerIds,
         onStatus: onStatus,
-        onLibraries: onLibraries);
+        onLibraries: onLibraries,
+        finish: finish);
 
 /// The programs under each of [roots] on [client]'s server, for
 /// [LibraryIndex.withRoots]: each root once, its ids only. A root the
@@ -1518,4 +1683,11 @@ Future<({Map<String, Set<String>> found, Set<String> missing})> fetchRoots(Media
     if (ids.isEmpty) missing.add(root);
   }
   return (found: found, missing: missing);
+}
+
+/// A saved index's JSON that [LibraryIndex.fromJson] refuses: what it threw.
+class IndexJsonRejected implements Exception {
+  IndexJsonRejected(this.error, this.stack);
+  final Object error;
+  final StackTrace stack;
 }

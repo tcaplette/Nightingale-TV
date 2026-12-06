@@ -10,6 +10,8 @@ import 'channels/channel.dart';
 import 'channels/retro.dart';
 export 'channels/retro.dart';
 import 'channels/channel_generator.dart';
+import 'channels/lineup_allocator.dart';
+import 'library/watch_history.dart';
 import 'channels/show_key_remap.dart';
 import 'channels/channel_groups.dart';
 import 'channels/channel_groups.dart' as channel_groups show m3uGroupFor;
@@ -44,6 +46,7 @@ import 'live/live_tv_manager.dart';
 import 'platform/memory_pressure.dart';
 import 'platform/platform_info.dart';
 import 'playback/android_device_profile.dart';
+import 'playback/audio_tracks.dart';
 import 'playback/caption_size.dart';
 import 'playback/hdr_mark.dart';
 import 'playback/playback_diagnostics.dart';
@@ -80,7 +83,10 @@ typedef BitratePreset = ({String label, int? kbps});
 /// A playback decision kept for the session: the conversion's URL template
 /// (null: direct play), and whether that conversion keeps the video (a
 /// direct stream).
-typedef Decision = ({Uri? template, bool directStream});
+/// A playback decision as kept for the session: the conversion's template
+/// (null for direct play), and the item's audio tracks as the server listed
+/// them (audio-tracks D2).
+typedef Decision = ({Uri? template, bool directStream, List<AudioTrack> audio});
 
 /// A `PlaybackInfo` request's outcome: the decision, or what went wrong.
 typedef _Asked = ({Decision? decision, Object? error, StackTrace? stack});
@@ -99,6 +105,8 @@ class PlaybackSettings {
       this.captions = false,
       this.captionLanguage,
       this.captionSize,
+      this.audioLanguage,
+      this.audioDescription,
       this.reportPlayback = true,
       this.stillWatchingAfter = defaultStillWatching});
 
@@ -135,6 +143,16 @@ class PlaybackSettings {
   /// The caption size this profile chose, for everything it watches; null
   /// until it chooses one (see [AppState.captionSize]).
   final CaptionSize? captionSize;
+
+  /// The language of the audio track picked last (audio-tracks, "Saved
+  /// audio preferences"), ISO 639-2; null until one is picked.
+  final String? audioLanguage;
+
+  /// Audio description tracks first: true once a described track is
+  /// picked, false once a regular one is; null while the profile has never
+  /// chosen, when the system's audio description setting decides
+  /// ([AppState.audioRule]).
+  final bool? audioDescription;
 
   /// Tell the server what's watched: start, progress and stopped reports,
   /// which change its play counts, watched marks and dashboard. Off sends
@@ -180,7 +198,8 @@ class PlaybackSettings {
   /// Whether playback decisions made under [other] still hold: everything
   /// but [breakNotices], [pauseAndRewind], [onScreenClock], the captions,
   /// [reportPlayback] and [stillWatchingAfter], which change no decision, is
-  /// the same.
+  /// the same. The audio preferences count: a share's file plays directly
+  /// or converts by the codec of the track they choose.
   bool decidesLike(PlaybackSettings other) =>
       copyWith(
           breakNotices: other.breakNotices,
@@ -203,6 +222,8 @@ class PlaybackSettings {
           bool? captions,
           String? Function()? captionLanguage,
           CaptionSize? Function()? captionSize,
+          String? Function()? audioLanguage,
+          bool? Function()? audioDescription,
           bool? reportPlayback,
           Duration? Function()? stillWatchingAfter}) =>
       PlaybackSettings(
@@ -215,6 +236,8 @@ class PlaybackSettings {
         captions: captions ?? this.captions,
         captionLanguage: captionLanguage == null ? this.captionLanguage : captionLanguage(),
         captionSize: captionSize == null ? this.captionSize : captionSize(),
+        audioLanguage: audioLanguage == null ? this.audioLanguage : audioLanguage(),
+        audioDescription: audioDescription == null ? this.audioDescription : audioDescription(),
         reportPlayback: reportPlayback ?? this.reportPlayback,
         stillWatchingAfter: stillWatchingAfter == null ? this.stillWatchingAfter : stillWatchingAfter(),
       );
@@ -229,6 +252,8 @@ class PlaybackSettings {
         'captions': captions,
         'captionLanguage': ?captionLanguage,
         'captionSize': ?captionSize?.name,
+        'audioLanguage': ?audioLanguage,
+        'audioDescription': ?audioDescription,
         'reportPlayback': reportPlayback,
         'stillWatchingAfterMinutes': stillWatchingAfter?.inMinutes ?? 'off',
       };
@@ -248,6 +273,8 @@ class PlaybackSettings {
     final captions = json['captions'] == true;
     final language = json['captionLanguage'] is String ? json['captionLanguage'] as String : null;
     final size = CaptionSize.fromName(json['captionSize']);
+    final audio = json['audioLanguage'] is String ? json['audioLanguage'] as String : null;
+    final described = json['audioDescription'] is bool ? json['audioDescription'] as bool : null;
     final on = json['transcodeIfNeeded'] == true;
     final leveling = json['volumeLeveling'] == true;
     final notices = json['breakNotices'] != false;
@@ -273,6 +300,8 @@ class PlaybackSettings {
           captions: captions,
           captionLanguage: language,
           captionSize: size,
+          audioLanguage: audio,
+          audioDescription: described,
           reportPlayback: reports,
           stillWatchingAfter: still);
     }
@@ -288,6 +317,8 @@ class PlaybackSettings {
             captions: captions,
             captionLanguage: language,
             captionSize: size,
+            audioLanguage: audio,
+            audioDescription: described,
             reportPlayback: reports,
             stillWatchingAfter: still);
       }
@@ -301,6 +332,8 @@ class PlaybackSettings {
         captions: captions,
         captionLanguage: language,
         captionSize: size,
+        audioLanguage: audio,
+        audioDescription: described,
         reportPlayback: reports,
         stillWatchingAfter: still);
   }
@@ -317,18 +350,21 @@ class PlaybackSettings {
       other.captions == captions &&
       other.captionLanguage == captionLanguage &&
       other.captionSize == captionSize &&
+      other.audioLanguage == audioLanguage &&
+      other.audioDescription == audioDescription &&
       other.reportPlayback == reportPlayback &&
       other.stillWatchingAfter == stillWatchingAfter;
 
   @override
   int get hashCode => Object.hash(
       transcodeIfNeeded, maxKbps, volumeLeveling, breakNotices, pauseAndRewind, onScreenClock, captions, captionLanguage,
-      captionSize, reportPlayback, stillWatchingAfter);
+      captionSize, audioLanguage, audioDescription, reportPlayback, stillWatchingAfter);
 
   @override
   String toString() => 'PlaybackSettings(${transcodeIfNeeded ? 'on' : 'off'}, ${preset.label}, '
       'leveling ${volumeLeveling ? 'on' : 'off'}, notices ${breakNotices ? 'on' : 'off'}, rewind ${pauseAndRewind ? 'on' : 'off'}, '
       'clock ${onScreenClock ? 'on' : 'off'}, captions ${captions ? 'on' : 'off'} ${captionLanguage ?? '-'} ${captionSize?.name ?? '-'}, '
+      'audio ${audioLanguage ?? '-'}${audioDescription == true ? ' +AD' : ''}, '
       'reports ${reportPlayback ? 'on' : 'off'}, still watching ${stillWatchingAfter?.inHours ?? 'off'})';
 }
 
@@ -393,6 +429,11 @@ class AppSettings {
     Map<String, String>? serverColors,
     this.guideServerColors = true,
     OnDemandHistory? onDemandHistory,
+    this.generatedChannelLimit,
+    this.musicChannels = true,
+    this.lineupRewriteNotice = false,
+    this.lineupRewriteBanner = false,
+    this.watchHistoryClearedAt,
   })  : serverColors = serverColors ?? {},
         onDemandHistory = onDemandHistory ?? OnDemandHistory(),
         commercialPools = commercialPools ?? [],
@@ -437,10 +478,28 @@ class AppSettings {
 
   /// Which one-time lineup cleanups have run: 0 for a lineup made before
   /// show identity, 1 once cleaned up (lineup-dedup D7), 2 once rebuilt for
-  /// cable rules (cable-lineup D8).
+  /// cable rules (cable-lineup D8), 3 once the genres became the 12 major
+  /// ones, 4 once rebuilt for one home per title (lineup-rewrite D10).
   int lineupVersion;
 
-  static const currentLineupVersion = 3;
+  static const currentLineupVersion = 4;
+
+  /// The Channels setting (lineup-rewrite D6): how many generated channels
+  /// the lineup has at most; null is Automatic.
+  int? generatedChannelLimit;
+
+  /// The Music channels setting: off, the lineup has no generated music
+  /// channels.
+  bool musicChannels;
+
+  /// The one-time rebuild notice (lineup-rewrite D10) is still to be shown
+  /// on this device's TV screen, and its banner on its web admin.
+  bool lineupRewriteNotice;
+  bool lineupRewriteBanner;
+
+  /// Clear watch history (lineup-rewrite D7): what the profile's devices
+  /// recorded at or before it no longer counts, on every synced device.
+  DateTime? watchHistoryClearedAt;
 
   /// Generated blocks (cable-dayparts) the user deleted, by id: refreshes
   /// don't make them again, until Reset channel lineup.
@@ -493,6 +552,11 @@ class AppSettings {
         if (serverColors.isNotEmpty) 'serverColors': serverColors,
         if (!guideServerColors) 'guideServerColors': false,
         if (!onDemandHistory.isEmpty) 'onDemandHistory': onDemandHistory.toJson(),
+        if (generatedChannelLimit != null) 'generatedChannelLimit': generatedChannelLimit,
+        if (!musicChannels) 'musicChannels': false,
+        if (lineupRewriteNotice) 'lineupRewriteNotice': true,
+        if (lineupRewriteBanner) 'lineupRewriteBanner': true,
+        if (watchHistoryClearedAt != null) 'watchHistoryClearedAt': watchHistoryClearedAt!.toUtc().toIso8601String(),
       };
 
   /// Jellyfin device IDs start with this.
@@ -532,7 +596,18 @@ class AppSettings {
           if (e.value is String) '${e.key}': e.value as String
       }
       ..guideServerColors = j['guideServerColors'] != false
-      ..onDemandHistory = OnDemandHistory.fromJson(j['onDemandHistory']);
+      ..onDemandHistory = OnDemandHistory.fromJson(j['onDemandHistory'])
+      ..generatedChannelLimit = switch (j['generatedChannelLimit']) {
+        final int n when n > 0 => n,
+        _ => null,
+      }
+      ..musicChannels = j['musicChannels'] != false
+      ..lineupRewriteNotice = j['lineupRewriteNotice'] == true
+      ..lineupRewriteBanner = j['lineupRewriteBanner'] == true
+      ..watchHistoryClearedAt = switch (j['watchHistoryClearedAt']) {
+        final String s => DateTime.tryParse(s)?.toUtc(),
+        _ => null,
+      };
     if (j['commercialPlan'] case final Map<String, Object?> plan) {
       return withExtras(AppSettings(
         installId: installId,
@@ -672,7 +747,8 @@ class AppState extends ChangeNotifier {
 
   /// The profile's shares: settings, passwords and clients.
   late final smb = SmbProfile(storage,
-      profileName: _profileName, hold: _smbHold, onFilesReady: _onSmbFiles, onChanged: notifyListeners);
+      profileName: _profileName, hold: _smbHold, onFilesReady: _onSmbFiles, onChanged: notifyListeners)
+    ..audioRuleOf = () => audioRule();
 
   /// Reading shares' files holds off while the TV tunes and while asleep.
   final _smbHold = ValueNotifier(false);
@@ -1213,15 +1289,22 @@ class AppState extends ChangeNotifier {
   /// A fresh generated lineup, numbered around the live channels' numbers,
   /// with its generated blocks replacing the old ones.
   List<Channel> _generated() {
-    final generator = ChannelGenerator(library, planOf: configuredPlanFor);
+    // A new lineup makes the generated blocks the user deleted again.
+    settings.removedLineupBlocks.clear();
+    final generator = ChannelGenerator(library,
+        planOf: configuredPlanFor,
+        channelLimit: settings.generatedChannelLimit,
+        musicChannels: settings.musicChannels,
+        frozen: _frozenMovies(),
+        noEvening: _noEvenings());
     final fresh = generator.generate();
+    lineupCapacity = generator.capacity;
     final held = {
       if (liveEnabled)
         for (final s in live.sources)
           for (final c in s.chosen.values) c.number,
     };
     if (fresh.isNotEmpty && held.isNotEmpty) ChannelNumbers.numberSkipping(fresh, held, start: fresh.first.number);
-    settings.removedLineupBlocks.clear();
     _applyDayparts(generator.blocks);
     return fresh;
   }
@@ -1560,7 +1643,7 @@ class AppState extends ChangeNotifier {
     if (!_background || _closed) return;
     _staleCheck = Timer.periodic(staleCheckInterval, (_) {
       if (phase == AppPhase.ready && DateTime.now().difference(library.fetchedAt) > libraryMaxAge) {
-        unawaited(refreshLibrary(background: true));
+        unawaited(refreshLibrary(background: true, deferrable: true));
       }
     });
   }
@@ -1585,12 +1668,28 @@ class AppState extends ChangeNotifier {
   void _updateCaptionSize() =>
       captionSize.value = settings.playback.captionSize ?? CaptionSize.nearestToScale(_systemCaptionScale);
 
-  /// Reads the system's caption size again: at launch, and on returning to
-  /// the foreground, since it's changed outside the app.
+  /// Reads the system's caption size and audio description setting again:
+  /// at launch, and on returning to the foreground, since they're changed
+  /// outside the app.
   Future<void> readSystemCaptionSize() async {
     _systemCaptionScale = await PlatformInfo.captionFontScale();
     _updateCaptionSize();
+    systemAudioDescription = await PlatformInfo.audioDescriptionRequested();
   }
+
+  /// The system's audio description setting as last read (Android 13 and
+  /// later; false elsewhere).
+  @visibleForTesting
+  bool systemAudioDescription = false;
+
+  /// The rule this profile's audio tracks are chosen by (audio-tracks D4):
+  /// its preferred language, and Audio description as it chose it, or as
+  /// the system's setting says while it never has; with [picked], a pick
+  /// for the program playing.
+  AudioRule audioRule({AudioPick? picked}) => AudioRule(
+      preferred: settings.playback.audioLanguage,
+      description: settings.playback.audioDescription ?? systemAudioDescription,
+      picked: picked);
 
   /// The playing file's average bitrate in bits per second, once the tuner
   /// knows it (null while it doesn't): with no cap, it sets the analyzer's
@@ -1668,7 +1767,7 @@ class AppState extends ChangeNotifier {
         if (PlatformInfo.isAndroid && capKbps == null && template != null && !decision.directStream) {
           template = limitConversion(template, sourceBitrate: decision.sourceBitrate, sourceCodec: decision.sourceCodec);
         }
-        final kept = (template: template, directStream: decision.directStream);
+        final kept = (template: template, directStream: decision.directStream, audio: decision.audioTracks);
         // A setting changed meanwhile cleared the decisions; this one
         // was asked under the old one. A quality picked meanwhile changes
         // only the cap, which is part of the key: it's kept for its cap.
@@ -1725,8 +1824,9 @@ class AppState extends ChangeNotifier {
   /// for direct play), or null if there's none.
   Decision? savedDecision(String source, int? capKbps) => _decisions[(source, capKbps)];
 
-  void saveDecision(String source, int? capKbps, Uri? template, {bool directStream = false}) =>
-      _decisions[(source, capKbps)] = (template: template, directStream: directStream);
+  void saveDecision(String source, int? capKbps, Uri? template,
+          {bool directStream = false, List<AudioTrack> audio = const []}) =>
+      _decisions[(source, capKbps)] = (template: template, directStream: directStream, audio: audio);
 
   // ---- The device profile (android-playback) ---------------------------------
 
@@ -1848,6 +1948,7 @@ class AppState extends ChangeNotifier {
       }
     }
     if (settingsJson == null || renamed || settings.migrated) await _saveSettings();
+    await _loadWatchHistory();
     PlaybackDiagnostics.mark('settings read');
     StartupTrail.step('settings read');
     // Decisions and a connection measurement saved by an older version.
@@ -1919,6 +2020,14 @@ class AppState extends ChangeNotifier {
       _updateCatalog(rebase: false);
       _setChannels([for (final c in channelsJson.cast<Map<String, Object?>>()) Channel.fromJson(c)]);
       await _cleanUpLineup();
+      // What the library fills, for the Channels setting: at once for a
+      // small library, after the launch's picture for one placed off the
+      // main isolate.
+      if (LineupAllocator.runsInBackground(library)) {
+        _afterLaunchTune(() => unawaited(_measureCapacity()));
+      } else {
+        await _measureCapacity();
+      }
       _askLaunchDecision();
       _setPhase(AppPhase.ready);
       PlaybackDiagnostics.mark('ready (channels set)');
@@ -1932,7 +2041,7 @@ class AppState extends ChangeNotifier {
         // It downloads the whole library: after the launch's picture.
         _afterLaunchTune(() {
           PlaybackDiagnostics.mark('library refresh started (cache ${age.inHours} h old)');
-          unawaited(refreshLibrary(background: true));
+          unawaited(refreshLibrary(background: true, deferrable: true));
         });
       }
     } else if (channelsJson is List) {
@@ -1949,53 +2058,50 @@ class AppState extends ChangeNotifier {
     _armLaunchGate();
   }
 
-  /// Once per profile, an older lineup is cleaned up without a scan. One
-  /// made before show identity (lineup-dedup D7) has the saved library
-  /// re-keyed and saved show keys rewritten. One made before the 12 major
-  /// genres (genre-decade-channels D8) has its old genre channels become
-  /// the new ones ([_takeMajorGenres]). One made before cable-lineup (D8)
-  /// has its show channels beyond the cap retire (favorites and channels
-  /// carrying the user's blocks stay). Then, as a refresh does, the genre,
-  /// decade and decade + genre channels that now qualify are added, ones
-  /// under their minimums retire, genre channels get their dayparts, and
-  /// retired channels hand their settings to the channel that took their
-  /// titles. A lineup from before cable-lineup is then numbered from 1 in
-  /// its order, around the numbers live and user-built channels hold;
-  /// newer ones keep their numbers, added channels coming after the highest
-  /// generated one. The undo point comes first; without one, it waits for
-  /// the next launch.
+  /// Brings a lineup made by an older version up to date, once: a lineup
+  /// from before show identity gets its show keys rekeyed (lineup-dedup
+  /// D7), the old genre channels become the 12 major genres' (genre-decade-
+  /// channels D8), and every lineup is rebuilt for one home per title
+  /// (lineup-rewrite D10): the allocator places every title with no
+  /// current placement, channels it makes again keep their ids, and the
+  /// rest hand their number, favorite, groups, hidden state, edits and
+  /// blocks to the channel that took most of their titles. The generated
+  /// channels are then numbered from 1 in their order, around the numbers
+  /// live and user-built channels hold, and the notice is set to show once.
+  /// The undo point comes first; without one, it waits for the next launch.
   Future<void> _cleanUpLineup() async {
     final from = settings.lineupVersion;
     if (from >= AppSettings.currentLineupVersion) return;
-    if (_channels.any((c) => c.auto && !c.isLive)) {
+    if (_channels.any(_generatedLineup)) {
       try {
-        await saveUndoPoint?.call(BackupReason.beforeLineupCleanup);
+        await saveUndoPoint?.call(BackupReason.beforeLineupRewrite);
       } on Object catch (e) {
-        debugPrint('No backup before cleaning up the lineup; trying again next launch: $e');
+        debugPrint('No backup before rebuilding the lineup; trying again next launch: $e');
         return;
       }
       final previous = library;
       final plansBefore = _plans();
       if (from < 1) library = await IndexBuilder.rekeyed(previous);
-      final orphans = _takeMajorGenres();
-      final capped = from < 2 ? _showChannelsOverCap() : const <Channel>[];
-      _channels.removeWhere(capped.contains);
-      final retired = [...capped, ..._mergeLibraryIntoChannels(previous, plansBefore)];
-      for (final ch in [...orphans, ...retired]) {
+      final orphans = from < 3 ? _takeMajorGenres() : const <Channel>[];
+      // The channels the rebuild retires go to their takers in the merge.
+      await _mergeLibraryIntoChannels(previous, plansBefore, fresh: true);
+      for (final ch in orphans) {
         if (_takerOf(ch) case final taker?) {
           _retireInto(ch, taker, nameEdited: false);
-        } else if (orphans.contains(ch) && _blocks.any((b) => b.channelId == ch.id && b.generated == null)) {
+        } else if (_carriesUserBlocks(ch)) {
           // Nothing took its titles: it stays for the user's blocks.
           _channels.add(ch);
         }
       }
-      if (from < 2) {
-        final held = {for (final c in _channels) if (!c.auto || c.isLive) c.number};
-        ChannelNumbers.numberSkipping([for (final c in _channels) if (c.auto && !c.isLive) c], held);
-      }
+      final held = {for (final c in _channels) if (!_generatedLineup(c)) c.number};
+      ChannelNumbers.numberSkipping(
+          [for (final c in _channels) if (_generatedLineup(c)) c]..sort((a, b) => a.number.compareTo(b.number)), held);
+      settings
+        ..lineupRewriteNotice = true
+        ..lineupRewriteBanner = true;
       _setChannels(_channels);
-      PlaybackDiagnostics.note('LINEUP', 'cleaned up: ${[for (final c in _channels) '${c.number} ${c.name}'].join(', ')}');
-      await storage.writeJson(_libraryFile, library.toJson());
+      PlaybackDiagnostics.note('LINEUP', 'rebuilt: ${[for (final c in _channels) '${c.number} ${c.name}'].join(', ')}');
+      await storage.writeStream(_libraryFile, library.writeJson, data: library);
       await _saveChannels();
       await _saveBlocks();
     }
@@ -2085,6 +2191,8 @@ class AppState extends ChangeNotifier {
   Future<void> reloadSynced(Set<String> files) async {
     if (_closed) return;
     var lineup = false;
+    // The Channels and Music channels settings as they were here.
+    final limitBefore = settings.generatedChannelLimit, musicBefore = settings.musicChannels;
     if (files.contains(_settingsFile)) {
       final json = await storage.readJson(_settingsFile);
       if (json is Map<String, Object?>) {
@@ -2101,6 +2209,9 @@ class AppState extends ChangeNotifier {
       await _loadBlocks();
       lineup = true;
     }
+    // Another device's history: counted, but this device doesn't reorder
+    // for it (the device that recorded it does, D8).
+    if (files.contains(WatchHistory.fileName) || files.contains(_settingsFile)) await _loadWatchHistory();
     if (files.contains(LiveSourceStore.fileName) && liveEnabled) {
       await live.load();
       lineup = true;
@@ -2128,6 +2239,13 @@ class AppState extends ChangeNotifier {
       }
     } else {
       notifyListeners();
+    }
+    // Changed on another device: the lineup follows here the same way (an
+    // already fitted lineup stays as it is).
+    if (phase == AppPhase.ready &&
+        (settings.generatedChannelLimit != limitBefore || settings.musicChannels != musicBefore)) {
+      await _refitLineup(
+          fresh: _effectiveLimit(settings.generatedChannelLimit) > _effectiveLimit(limitBefore));
     }
   }
 
@@ -2391,15 +2509,20 @@ class AppState extends ChangeNotifier {
     }
     // The library so far is the main server's: its part until it's scanned
     // again, so a failing first scan keeps it.
-    if (!servers.multiple && !library.isEmpty) await storage.writeJson(_partFile(ServerSet.mainKey), library.toJson());
+    if (!servers.multiple && !library.isEmpty) {
+      await storage.writeStream(_partFile(ServerSet.mainKey), library.writeJson, data: library);
+    }
     final server = servers.add(newSession, newClient);
     _attach(newClient, server.key);
     await _saveServers();
     await _smbPools(server);
     PlaybackDiagnostics.note('SERVER', 'added ${server.key} (${newSession.kind.label})');
+    ErrorReports.serversChanged();
     await _openServerAnalysis();
     notifyListeners();
-    if (refresh) unawaited(refreshLibrary(background: true));
+    // Only the added server is scanned; the others' items are their last
+    // scanned (multi-server-memory D1).
+    if (refresh) unawaited(refreshLibrary(background: true, only: server.key));
     return server;
   }
 
@@ -2430,7 +2553,7 @@ class AppState extends ChangeNotifier {
     _syncServerPings();
     if (!server.isMain) await _openServerAnalysis();
     notifyListeners();
-    if (refresh) unawaited(refreshLibrary(background: true));
+    if (refresh) unawaited(refreshLibrary(background: true, only: server.isMain ? null : key));
   }
 
   /// Takes the added server [key] out of the profile (D7): signs out of it,
@@ -2459,7 +2582,7 @@ class AppState extends ChangeNotifier {
     // (youtube-subscriptions D12).
     if (library.youtubeVideos.any((v) => ServerSet.keyOf(v.id) == key)) {
       library = library.withYouTubeVideos([for (final v in library.youtubeVideos) if (ServerSet.keyOf(v.id) != key) v]);
-      await storage.writeJson(_libraryFile, library.toJson());
+      await storage.writeStream(_libraryFile, library.writeJson, data: library);
     }
     if (_channels.any((c) => c.youtube?.serverKey == key)) {
       _channels.removeWhere((c) => c.youtube?.serverKey == key);
@@ -2501,8 +2624,35 @@ class AppState extends ChangeNotifier {
   }
 
   /// Item counts per server, from the merged library: each copy counts for
-  /// its own server.
+  /// its own server. Worked out once per library (multi-server-memory D5):
+  /// Menu and Servers ask on every rebuild, and a scan rebuilds them on
+  /// every status line.
   Map<String, ({int episodes, int movies, int songs})> serverCounts() {
+    if (identical(_countsOf, library)) return _counts;
+    serverCountWalks++;
+    _countsOf = library;
+    return _counts = Map.unmodifiable(_countServers());
+  }
+
+  LibraryIndex? _countsOf;
+  Map<String, ({int episodes, int movies, int songs})> _counts = const {};
+
+  /// How often [serverCounts] walked the library.
+  @visibleForTesting
+  int serverCountWalks = 0;
+
+  /// The servers and library error reports carry (multi-server-memory D6):
+  /// how many servers of each kind, and how many episodes, movies, songs
+  /// and music videos. Counts only, never a name or an address.
+  Map<String, int> serversReport() => {
+        for (final kind in ServerKind.values) kind.name: servers.all.where((s) => s.kind == kind).length,
+        'episodes': library.episodes.length,
+        'movies': library.movies.length,
+        'songs': library.songs.length,
+        'musicVideos': library.musicVideos.length,
+      };
+
+  Map<String, ({int episodes, int movies, int songs})> _countServers() {
     final counts = <String, ({int episodes, int movies, int songs})>{};
     void add(String id, MediaKind kind) {
       final key = ServerSet.keyOf(id);
@@ -2544,6 +2694,24 @@ class AppState extends ChangeNotifier {
     final pick = entry == null || entry.sourceId != sourceId ? null : copyToPlay(entry);
     final server = pick?.client ?? clientOf(sourceId) ?? client!;
     return (url: server.streamUri(pick?.item.sourceId ?? sourceId), headers: server.authHeaders);
+  }
+
+  /// The position among [sourceId]'s audio tracks of the one the export
+  /// plays (audio-tracks D7): the profile's choice by [rule], never a
+  /// commentary, from the copy that plays. One request to its server (an
+  /// SMB share answers from its probe); the first track when it can't say.
+  Future<int> exportAudioTrack(String sourceId, AudioRule rule) async {
+    final entry = library[sourceId];
+    final pick = entry == null || entry.sourceId != sourceId ? null : copyToPlay(entry);
+    final server = pick?.client ?? clientOf(sourceId) ?? client;
+    if (server == null) return 0;
+    try {
+      final tracks = await server.audioTracks(pick?.item.sourceId ?? sourceId);
+      return AudioRule(preferred: rule.preferred, description: rule.description).choose(tracks)?.position ?? 0;
+    } on Object catch (e) {
+      debugPrint('Export audio tracks unavailable for $sourceId: $e');
+      return 0;
+    }
   }
 
   /// Every server's libraries (multi-server), in Play from order, with
@@ -2753,20 +2921,111 @@ class AppState extends ChangeNotifier {
   /// The scan under way; a refresh asked for meanwhile waits for it.
   Future<void>? _refreshRun;
 
-  /// Re-scans Jellyfin. New episodes and movies join existing channels
+  /// What the scan under way scans: every server ([_runFull]), or only
+  /// [_runKeys]' (multi-server-memory D1).
+  bool _runFull = true;
+  Set<String> _runKeys = const {};
+
+  /// Scans asked for while one ran that it doesn't do (D1): a full refresh,
+  /// or added servers' own; they run when it ends, and [_queued] completes
+  /// when they have.
+  bool _queuedFull = false;
+  final _queuedKeys = <String>{};
+  Completer<void>? _queued;
+
+  /// A timed or background refresh waiting for memory (D4).
+  Future<void>? _deferred;
+  VoidCallback? _memoryWait;
+
+  /// Re-scans the servers. New episodes and movies join existing channels
   /// right after what's on air now, without changing it; new genre/show
   /// channels are added. While a scan is running, waits for that one.
-  Future<void> refreshLibrary({bool background = false}) {
-    if (client == null) return Future.value();
-    return _refreshRun ??= _refreshLibrary(background: background).whenComplete(() {
+  ///
+  /// [only]: scan just that added server, and merge it with the others'
+  /// last scanned items (multi-server-memory D1); asked for while a scan
+  /// that doesn't cover it runs, it runs after that one. [deferrable]: a
+  /// timed or background refresh, which waits while Android reports memory
+  /// short (D4).
+  Future<void> refreshLibrary({bool background = false, String? only, bool deferrable = false}) {
+    if (client == null || _closed) return Future.value();
+    if (deferrable && memoryPressure.short.value) return _deferred ??= _afterMemoryShort(background);
+    if (only != null && (!servers.multiple || servers.byKey(only) == null)) only = null;
+    if (_refreshRun case final running?) {
+      // The run under way does it, unless servers came or went since it
+      // started (a removed server's items would come back with it).
+      final same = setEquals(_runKeys, {for (final s in servers.all) s.key});
+      if (only == null ? _runFull && same : _runKeys.contains(only)) return running;
+      if (only == null) {
+        _queuedFull = true;
+      } else {
+        _queuedKeys.add(only);
+      }
+      return (_queued ??= Completer<void>()).future;
+    }
+    return _startRun(background: background, only: only == null ? null : {only});
+  }
+
+  /// Completes once the scan under way, and those queued behind it, have
+  /// ended (tests: an added server's scan), without asking for another.
+  @visibleForTesting
+  Future<void> get scansDone async {
+    while (_refreshRun != null || _queued != null) {
+      await (_queued?.future ?? _refreshRun)?.catchError((Object _) {});
+    }
+  }
+
+  Future<void> _startRun({required bool background, Set<String>? only}) {
+    _runFull = only == null;
+    _runKeys = only ?? {for (final s in servers.all) s.key};
+    final run = _refreshRun = _refreshLibrary(background: background, keys: _runKeys, targeted: only != null).whenComplete(() {
       _refreshRun = null;
       _rebuildingNow = {};
+      _runQueued();
       // Shares' files that became ready meanwhile.
       if (_smbRebuild.isNotEmpty && !_closed) unawaited(_rebuildSmb());
     });
+    return run;
   }
 
-  Future<void> _refreshLibrary({bool background = false}) async {
+  /// The scans asked for during the one that just ended: a full refresh
+  /// (which covers any added server), else only the servers it didn't scan.
+  void _runQueued() {
+    final done = _queued;
+    if (done == null) return;
+    _queued = null;
+    final full = _queuedFull;
+    final keys = {for (final k in _queuedKeys) if (servers.byKey(k) != null) k};
+    _queuedFull = false;
+    _queuedKeys.clear();
+    if (_closed || client == null || (!full && keys.isEmpty)) {
+      done.complete();
+      return;
+    }
+    _startRun(background: true, only: full || !servers.multiple ? null : keys).then(done.complete, onError: done.completeError);
+  }
+
+  /// Waits for memory to be no longer short, with one listener and no
+  /// polling, then refreshes (D4). The trail says it waited.
+  Future<void> _afterMemoryShort(bool background) {
+    ErrorReports.breadcrumb('memory', 'Library refresh waiting: memory short');
+    PlaybackDiagnostics.note('SCAN', 'refresh waiting: memory short');
+    final ready = Completer<void>();
+    void listener() {
+      if (memoryPressure.short.value) return;
+      memoryPressure.short.removeListener(listener);
+      _memoryWait = null;
+      ready.complete();
+    }
+
+    _memoryWait = listener;
+    memoryPressure.short.addListener(listener);
+    return ready.future.then((_) {
+      _deferred = null;
+      return refreshLibrary(background: background);
+    });
+  }
+
+  Future<void> _refreshLibrary({bool background = false, Set<String> keys = const {}, bool targeted = false}) async {
     final c = client;
     if (c == null || _refreshing) return;
     _refreshing = true;
@@ -2775,32 +3034,61 @@ class AppState extends ChangeNotifier {
     if (!background || phase != AppPhase.ready) _setPhase(AppPhase.syncing);
     try {
       LibraryIndex fresh;
+      // When this profile could first know each episode (episode-premieres):
+      // a profile with no lineup yet is on its first scan.
+      final restored = _restoredLineup;
+      final availableFrom = !_hasGenerated || restored ? null : library;
+      final limit = maxRatingRank;
       // Diagnostics builds: the main thread's lag during the scan.
       final lag = PlaybackDiagnostics.watchLag();
       try {
         if (servers.multiple) {
-          fresh = await _scanServers();
+          // The rating limit and availability are applied by the merge's
+          // worker (multi-server-memory D2).
+          fresh = await _scanServers(targeted ? keys : {for (final s in servers.all) if (keys.contains(s.key)) s.key},
+              targeted: targeted, maxRank: limit, availableFrom: availableFrom);
         } else {
           if (c is SmbServer && _rebuildingNow.contains(ServerSet.mainKey)) c.rebuildNext();
           syncStatus = tr.connectingTo(session?.serverName ?? tr.yourServerLower);
           notifyListeners();
+          // The rating limit and availability are applied by the build's
+          // worker: nothing the size of the library is copied here.
+          final finish = IndexFinish(
+              maxRank: limit,
+              scanTime: DateTime.now(),
+              availability: availableFrom == null ? null : await _availabilityOf(availableFrom));
+          // Only the main server's own roots: a removed server's stay in
+          // pools and channels (shown as not found), and the main server
+          // would refuse their ids.
+          bool own(String id) => ServerSet.keyOf(id) == ServerSet.mainKey;
           fresh = await fetchLibraryIndex(c,
-              pools: settings.commercialPools,
-              channelRoots: _channelRoots(),
+              finish: finish,
+              pools: [
+                for (final p in settings.commercialPools)
+                  p.roots.every((r) => own(r.itemId))
+                      ? p
+                      : CommercialPool(id: p.id, name: p.name, kind: p.kind, roots: [
+                          for (final r in p.roots)
+                            if (own(r.itemId)) r
+                        ])
+              ],
+              channelRoots: {for (final r in _channelRoots()) if (own(r)) r},
               providerIds: sharingLinked(), onStatus: (s) {
             syncStatus = s;
             notifyListeners();
           }, onLibraries: _labelLibraryRoots);
+          // A server was added during the scan: the main server's part is
+          // this scan, for the added server's own scan to merge with (D1).
+          if (servers.multiple) await storage.writeStream(_partFile(ServerSet.mainKey), fresh.writeJson, data: fresh);
+          // A client that builds its index some other way (YouTube).
+          if (!finish.applied) {
+            if (limit != null) fresh = fresh.restrictedTo(limit);
+            fresh = fresh.withAvailability(availableFrom, finish.scanTime!);
+          }
         }
       } finally {
         lag?.stop('SCAN');
       }
-      final limit = maxRatingRank;
-      if (limit != null) fresh = fresh.restrictedTo(limit);
-      // When this profile could first know each episode (episode-premieres):
-      // a profile with no lineup yet is on its first scan.
-      final restored = _restoredLineup;
-      fresh = fresh.withAvailability(!_hasGenerated || restored ? null : library, DateTime.now());
       syncStatus = tr.buildingChannels;
       notifyListeners();
       final previous = library;
@@ -2816,9 +3104,11 @@ class AppState extends ChangeNotifier {
         _updateCatalog(rebase: false);
       }
       if (_hasGenerated) {
-        _mergeLibraryIntoChannels(previous, plansBefore);
+        await _mergeLibraryIntoChannels(previous, plansBefore);
         // Shared copies follow the receiver's library (channel-sharing D7).
         await _rematchSharedCopies();
+        // Last-played dates the scan brought move programs back (D9).
+        await reorderForWatched([..._channels]);
       } else {
         _schedules.clear();
         _setChannels(_generated());
@@ -2833,13 +3123,14 @@ class AppState extends ChangeNotifier {
         songs: [...fresh.songs, ...fresh.musicVideos].where((m) => previous[m.id] == null).length,
         channels: _channels.where((ch) => !channelsBefore.contains(ch.id)).length,
       );
-      await storage.writeJson(_libraryFile, library.toJson());
+      await storage.writeStream(_libraryFile, library.writeJson, data: library);
       await _saveChannels();
       await _saveBlocks();
       // Groups and the last channel follow merged channels.
       await _saveSettings();
       _setPhase(AppPhase.ready);
       reportServerResult('library', servers.multiple ? null : session?.kind);
+      ErrorReports.serversChanged();
       _startAnalysis();
       _startLiveRefresh();
       _analyzer?.poke();
@@ -2865,7 +3156,7 @@ class AppState extends ChangeNotifier {
     }
     if (_refreshAgain && client != null) {
       _refreshAgain = false;
-      await _refreshLibrary(background: true);
+      await _refreshLibrary(background: true, keys: keys, targeted: targeted);
     }
   }
 
@@ -2886,15 +3177,21 @@ class AppState extends ChangeNotifier {
   /// A server's last scanned index (multi-server), as merged.
   static String _partFile(String key) => 'library_parts/$key.json';
 
-  /// Scans every server in Play from order and merges them (multi-server
-  /// D3). A server that fails keeps its last part; throws only when no
-  /// server has anything.
-  Future<LibraryIndex> _scanServers() async {
-    final list = servers.ordered;
-    final parts = <LibraryIndex>[];
+  /// Scans [keys]' servers in Play from order, then merges every server's
+  /// items (multi-server D3): those just scanned and the others' last
+  /// scanned, from their saved parts (multi-server-memory D1). Each scan's
+  /// part is saved by the worker that builds it and not kept here; the
+  /// merge reads the parts in a worker of its own (D2), and applies
+  /// [maxRank] and the episodes' availability from [availableFrom] (null on
+  /// a first scan) there too. [targeted]: an added server's own scan, whose
+  /// status names only it. A server that fails keeps its last part; throws
+  /// only when no server has anything.
+  Future<LibraryIndex> _scanServers(Set<String> keys,
+      {bool targeted = false, int? maxRank, required LibraryIndex? availableFrom}) async {
+    final scan = [for (final s in servers.ordered) if (keys.contains(s.key)) s];
     ServerException? failure;
-    for (final (i, server) in list.indexed) {
-      final where = '${server.name} (${i + 1} of ${list.length})';
+    for (final (i, server) in scan.indexed) {
+      final where = targeted && scan.length == 1 ? server.name : '${server.name} (${i + 1} of ${scan.length})';
       syncStatus = tr.scanning(where);
       notifyListeners();
       void status(String s) {
@@ -2902,11 +3199,11 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
 
-      LibraryIndex? part;
       if (server.client != null && server.state != ServerState.needsSignIn && !_skipsScan(server)) {
-        for (var attempt = 0; part == null && attempt < 2; attempt++) {
+        for (var attempt = 0; attempt < 2; attempt++) {
           try {
-            part = await _scanServer(server, status);
+            await _scanServer(server, status);
+            break;
           } on ServerException catch (e, stack) {
             failure ??= e;
             debugPrint('Could not scan ${server.name}: ${e.message}');
@@ -2920,25 +3217,74 @@ class AppState extends ChangeNotifier {
             if (e.unreachable && attempt == 0 && await reachServerAgain(key: server.key)) continue;
             if (e.unreachable) _markUnreachable(server);
             break;
+          } on PartWriteFailed catch (e, stack) {
+            // Its previous part stands, as for a server that's down.
+            debugPrint('Could not save ${server.name}\'s library part: ${e.error}');
+            ErrorReports.capture(e, stack, area: 'library');
+            break;
           }
         }
       }
-      // A YouTube server's part is its catalog, never a saved copy that could
-      // hold what YouTube's rules have deleted.
-      if (server.client case final YouTubeServer yt when part == null) {
-        await yt.ready;
-        part = yt.part();
-      }
-      part ??= await _savedPart(server.key);
-      if (part != null) parts.add(part);
+      // Removed during its scan: the part the worker wrote goes too.
+      if (servers.byKey(server.key) == null) await storage.delete(_partFile(server.key));
       if (_closed) break;
     }
-    if (parts.isEmpty) throw failure ?? ServerException(tr.noneOfYour);
-    return mergeLibraries(parts, previous: _hasGenerated ? library : null);
+    // Every server's items in Play from order. A YouTube server's part is
+    // its catalog, never a saved copy that could hold what YouTube's rules
+    // have deleted; a server never scanned has no part and adds nothing.
+    final parts = <Object>[];
+    for (final server in servers.ordered) {
+      if (server.client case final YouTubeServer yt) {
+        await yt.ready;
+        parts.add(yt.part());
+      } else {
+        parts.add(storage.pathOf(_partFile(server.key)));
+      }
+    }
+    final merged = await IndexBuilder.merge(parts,
+        kept: _hasGenerated ? await _keptIdsOf(library) : null,
+        maxRank: maxRank,
+        scanTime: DateTime.now(),
+        availability: availableFrom == null ? null : await _availabilityOf(availableFrom));
+    if (merged == null) throw failure ?? ServerException(tr.noneOfYour);
+    return merged;
   }
 
-  /// [server]'s index under its global ids, saved as its part.
-  Future<LibraryIndex> _scanServer(ProfileServer server, void Function(String) onStatus) async {
+  /// [library]'s episodes' availability for a worker, gathered a batch at a
+  /// time so the main isolate keeps drawing and taking input meanwhile.
+  static Future<Availability> _availabilityOf(LibraryIndex library) async {
+    final ids = <String>[], times = <DateTime>[];
+    final episodes = library.episodes;
+    for (var i = 0; i < episodes.length; i++) {
+      if (episodes[i].availableAt case final at?) {
+        ids.add(episodes[i].id);
+        times.add(at);
+      }
+      if (i % _batch == _batch - 1) await Future<void>.delayed(Duration.zero);
+    }
+    return (ids: ids, times: times);
+  }
+
+  /// The ids the merge keeps ([keptIds]) as a list for its worker, gathered
+  /// a batch at a time.
+  static Future<List<String>> _keptIdsOf(LibraryIndex library) async {
+    final ids = <String>[];
+    var n = 0;
+    for (final list in [library.episodes, library.movies, library.songs, library.musicVideos]) {
+      for (final e in list) {
+        ids.add(e.id);
+        if (++n % _batch == 0) await Future<void>.delayed(Duration.zero);
+      }
+    }
+    return ids;
+  }
+
+  static const _batch = 5000;
+
+  /// Scans [server]; the build's worker saves its index under its global
+  /// ids as its part (multi-server-memory D2). Throws [PartWriteFailed]
+  /// when the part couldn't be saved.
+  Future<void> _scanServer(ProfileServer server, void Function(String) onStatus) async {
     final key = server.key;
     bool mine(String id) => ServerSet.keyOf(id) == key;
     final pools = [
@@ -2949,30 +3295,30 @@ class AppState extends ChangeNotifier {
               PoolRoot(itemId: ServerSet.rawId(r.itemId), libraryId: ServerSet.rawId(r.libraryId), label: r.label)
         ])
     ];
-    var part = await fetchLibraryIndex(server.client!,
+    // YouTube's catalog is its own saved copy.
+    final finish = server.kind == ServerKind.youtube
+        ? null
+        : IndexFinish(partPath: storage.pathOf(_partFile(key)), key: server.isMain ? null : key);
+    final index = await fetchLibraryIndex(server.client!,
         pools: pools,
         channelRoots: {for (final r in _channelRoots()) if (mine(r)) ServerSet.rawId(r)},
         providerIds: true,
         onStatus: onStatus,
-        onLibraries: (libraries) => _labelLibraryRoots(libraries, key: key));
-    if (!server.isMain) part = part.withServerKey((id) => ServerSet.globalId(key, id));
+        onLibraries: (libraries) => _labelLibraryRoots(libraries, key: key),
+        finish: finish);
     if (server.state != ServerState.ok) {
       server.state = ServerState.ok;
       PlaybackDiagnostics.note('SERVER', '${server.key} ok');
       _syncServerPings();
     }
-    // YouTube's catalog is its own saved copy.
-    if (server.kind != ServerKind.youtube) await storage.writeJson(_partFile(key), part.toJson());
-    return part;
-  }
-
-  Future<LibraryIndex?> _savedPart(String key) async {
+    if (finish == null || finish.written) return;
+    if (finish.writeError case final error?) throw PartWriteFailed(error);
+    // A client that builds its index some other way: saved here, streamed.
+    final part = server.isMain ? index : index.withServerKey((id) => ServerSet.globalId(key, id));
     try {
-      // Saved before show identity (lineup-dedup): its shows merged again.
-      return await IndexBuilder.saved(storage.pathOf(_partFile(key)), rekey: true);
+      await storage.writeStream(_partFile(key), part.writeJson, data: part);
     } on Object catch (e) {
-      debugPrint('Unreadable library part $key: $e');
-      return null;
+      throw PartWriteFailed('${e.runtimeType}: $e');
     }
   }
 
@@ -3012,7 +3358,10 @@ class AppState extends ChangeNotifier {
 
   /// Whether [root] was looked for on the server and isn't there (or holds
   /// nothing to play): the source editors mark it "Not found on the server".
-  bool rootMissing(PoolRoot root) => library.missingRoots.contains(root.itemId);
+  bool rootMissing(PoolRoot root) =>
+      library.missingRoots.contains(root.itemId) ||
+      // A server no longer in the profile: never asked, and not there.
+      servers.byKey(ServerSet.keyOf(root.itemId)) == null;
 
   /// Fetches [roots] (every source root the library hasn't resolved, when
   /// null) on their own, without a full scan, and merges what's under them
@@ -3062,36 +3411,33 @@ class AppState extends ChangeNotifier {
     final previous = library;
     final plansBefore = _plans();
     library = library.withRoots(result.found, missing: result.missing);
-    _mergeLibraryIntoChannels(previous, plansBefore);
-    await storage.writeJson(_libraryFile, library.toJson());
+    await _mergeLibraryIntoChannels(previous, plansBefore);
+    await storage.writeStream(_libraryFile, library.writeJson, data: library);
     await _saveChannels();
     await _saveBlocks();
     await _saveSettings();
   }
 
-  /// Returns the channels retired.
-  List<Channel> _mergeLibraryIntoChannels(LibraryIndex previous, Map<String, BreakPlan> plansBefore) {
+  /// Fits the lineup to the library after a scan, a settings change or
+  /// the one-time rebuild: saved show keys follow merged shows, the
+  /// allocator gives every title one home (lineup-rewrite D2), keeping the
+  /// current homes (D4) unless [fresh], and playlists follow their sources
+  /// with what's on the air kept in place. Returns the channels retired.
+  Future<List<Channel>> _mergeLibraryIntoChannels(LibraryIndex previous, Map<String, BreakPlan> plansBefore,
+      {bool fresh = false}) async {
     final now = DateTime.now();
     // Saved show keys follow the shows the scan merged; a show's second
     // channel merges into its first (lineup-dedup D3, D6).
     final renamed = _remapShowKeys(previous);
-    // Channels the bigger library now qualifies for, after the generated
-    // ones (skipping numbers live channels hold).
     final existingIds = {for (final c in _channels) c.id};
-    // Show channels up to the generator's limit: a kept channel a growing
-    // show would outrank isn't joined by one more (D5).
-    const options = GeneratorOptions();
-    var showRoom = options.showChannelCap(library) -
-        _channels.where((c) => c.id.startsWith(_showPrefix) && !_showTooSmall(c)).length;
-    final added = [
-      for (final c in ChannelGenerator(library, options: options).generate())
-        if (!existingIds.contains(c.id) && (!c.id.startsWith(_showPrefix) || showRoom-- > 0)) c..number = 1 << 30,
-    ];
-    // A show with its own channel airs only there; a genre, decade or
-    // decade + genre channel left under its minimums is thin: retired, or
-    // not added (genre-decade-channels D8).
-    final thin = ChannelGenerator.spreadTitles(library, [..._channels, ...added]);
+    // Nothing moves when the scan found nothing at all.
+    final allocation = library.isEmpty ? null : await _allocate(fresh: fresh);
+    final made = {for (final a in allocation?.channels ?? const <AllocatedChannel>[]) a.id: a};
     final retired = <Channel>[];
+    final today = DateTime(now.year, now.month, now.day);
+    // Generated channels take their new members (D4); what each channel's
+    // source plays now, and the channels the allocator didn't make, retire.
+    final playlists = <Channel, List<String>>{};
     for (final ch in _channels) {
       if (ch.isLive) continue;
       // Block-only channels, and shared copies whose programs come from
@@ -3104,27 +3450,15 @@ class AppState extends ChangeNotifier {
         _mergeYouTube(ch, ref, previous, plansBefore, now);
         continue;
       }
-      final fresh = buildPlaylist(library, ch.source, ch.order, seed: ch.seed);
-      if (_retires(ch, fresh, thin)) {
+      if (allocation != null && _generatedLineup(ch)) {
+        if (made[ch.id] case final a?) ch.source = ChannelGenerator.sourceFor(a);
+      }
+      final playlist = buildPlaylist(library, ch.source, ch.order, seed: ch.seed);
+      if (allocation != null && _retires(ch, playlist, made)) {
         retired.add(ch);
-        continue;
+      } else {
+        playlists[ch] = playlist;
       }
-      // What's new airs from the next program on.
-      final onAir = ChannelSchedule.build(
-              ch, previous, const [], _breakContext(plansBefore[ch.id] ?? planFor(ch), ch.effectiveSlotRule))
-          ?.programAt(now)
-          .item
-          ?.id;
-      // A channel follows its source: what left it (a collection's removed
-      // episode, a show moved to another genre channel) goes too.
-      var merged = _mergedPlaylist(ch.playlist, fresh,
-          onlyFresh: !ch.isMusic, previous: previous, after: onAir == null ? null : _currentId(onAir, previous));
-      if (ch.isMusic && merged.length > maxMusicPlaylist) {
-        // Keep the channel's fixed sample, in the order it airs.
-        final sample = fresh.toSet();
-        merged = [for (final id in merged) if (sample.contains(id)) id];
-      }
-      _rebase(ch, merged, now, previous: previous, planBefore: plansBefore[ch.id]);
     }
     // What the generator no longer makes goes, its schedule and premiere
     // home with it (D5).
@@ -3132,47 +3466,79 @@ class AppState extends ChangeNotifier {
       _channels.remove(ch);
       PlaybackDiagnostics.note('LINEUP', 'retired ${ch.number} ${ch.name} (${ch.id})');
     }
+    // Channels the library fills now, after the highest generated one.
+    final added = <Channel>[];
+    for (final a in allocation?.channels ?? const <AllocatedChannel>[]) {
+      if (existingIds.contains(a.id) || channelById(a.id) != null) continue;
+      final c = ChannelGenerator.channelFor(library, a, number: ChannelNumbers.nextGenerated(_channels), anchor: today);
+      if (c.playlist.isEmpty) continue;
+      _channels.add(c);
+      added.add(c);
+      PlaybackDiagnostics.note('LINEUP', 'added ${c.number} ${c.name} (${c.id})');
+    }
+    // The genre channels' dayparts follow their titles (cable-dayparts D6),
+    // their Evening blocks holding the movies placed in them; decided first,
+    // since a Daytime lineup's shows leave the regular loop.
+    _applyDayparts(ChannelGenerator.dayparts(library, _channels,
+        anchor: today, planOf: configuredPlanFor, evenings: allocation?.evenings ?? _evenings()));
+    for (final c in added) {
+      c.playlist = _withoutDaytime(c, c.playlist);
+    }
+    for (final MapEntry(key: ch, value: playlist) in playlists.entries) {
+      final wanted = _withoutDaytime(ch, playlist);
+      // What's new airs from the next program on.
+      final onAir = ChannelSchedule.build(
+              ch, previous, const [], _breakContext(plansBefore[ch.id] ?? planFor(ch), ch.effectiveSlotRule))
+          ?.programAt(now)
+          .item
+          ?.id;
+      // A channel follows its source: what left it (a collection's removed
+      // episode, a show moved to another channel) goes too, on any channel
+      // but the user's music channels, which keep their fixed sample.
+      var merged = _mergedPlaylist(ch.playlist, wanted,
+          onlyFresh: !ch.isMusic || ch.source.exact,
+          previous: previous,
+          after: onAir == null ? null : _currentId(onAir, previous));
+      if (ch.isMusic && merged.length > maxMusicPlaylist) {
+        // Keep the channel's fixed sample, in the order it airs.
+        final sample = wanted.toSet();
+        merged = [for (final id in merged) if (sample.contains(id)) id];
+      }
+      _rebase(ch, merged, now, previous: previous, planBefore: plansBefore[ch.id]);
+    }
     for (final b in _blocks) {
       b.playlist = _mergedPlaylist(b.playlist, blockPlaylist(b),
           onlyFresh: !b.hasLineup && (b.source.roots.isNotEmpty || b.source.ratingFloor != null), previous: previous);
     }
     _schedules.clear();
-    for (final c in added) {
-      if (thin.contains(c.id)) continue;
-      c.playlist = buildPlaylist(library, c.source, c.order, seed: c.seed);
-      if (c.playlist.isEmpty) continue;
-      c.number = ChannelNumbers.nextGenerated(_channels);
-      _channels.add(c);
+    // A retired channel hands its favorite, groups, edits and blocks to the
+    // channel that took most of its titles (D4).
+    for (final ch in retired) {
+      if (_takerOf(ch) case final taker?) _retireInto(ch, taker, nameEdited: false);
     }
     ChannelGenerator.nameApart(library, [for (final c in _channels) if (c.auto && !c.isLive) c],
         keep: existingIds.difference(renamed));
-    // The genre channels' dayparts follow their titles (cable-dayparts D6).
-    final today = DateTime(now.year, now.month, now.day);
-    _applyDayparts(ChannelGenerator.dayparts(library, _channels, anchor: today, planOf: configuredPlanFor));
     _setChannels(_channels);
     return retired;
   }
 
-  /// The show channels beyond [GeneratorOptions.showChannelCap], the
-  /// fewest episodes first, other than favorites and channels carrying the
-  /// user's blocks (cable-lineup D8).
-  List<Channel> _showChannelsOverCap() {
-    int episodes(Channel c) => library.episodesBySeries[c.source.seriesKeys.firstOrNull]?.length ?? 0;
-    final shows = [
-      for (final c in _channels)
-        if (c.auto && !c.isLive && c.id.startsWith(_showPrefix) && !_showTooSmall(c)) c,
-    ]..sort((a, b) => episodes(b).compareTo(episodes(a)));
-    return [
-      for (final c in shows.skip(const GeneratorOptions().showChannelCap(library)))
-        if (!c.favorite && !_blocks.any((b) => b.channelId == c.id && b.generated == null)) c,
-    ];
-  }
+  /// [playlist] for [ch]'s regular loop: without its Daytime lineup's shows
+  /// (see [ChannelGenerator.withoutDaytime]).
+  List<String> _withoutDaytime(Channel ch, List<String> playlist) => ChannelGenerator.withoutDaytime(
+      library, playlist, _blocks.where((b) => b.id == ChannelGenerator.daypartId(ch.id, Daypart.daytime)).firstOrNull);
 
   /// The generated channel that took most of retired [ch]'s titles, in its
   /// regular loop or its blocks: a home channel before All Shows or Movie
   /// Channel; null when none did.
   Channel? _takerOf(Channel ch) {
-    final mine = ch.playlist.toSet();
+    // Its loop and its members: a Daytime lineup's shows aren't in its loop.
+    final mine = {
+      ...ch.playlist,
+      if (ch.source.exact) ...[
+        for (final k in ch.source.seriesKeys) ...?library.episodesBySeries[k]?.map((e) => e.id),
+        ...ch.source.items,
+      ],
+    };
     Channel? best;
     var most = 0;
     bool catchAll(Channel c) => c.id == 'auto:all-shows' || c.id == 'auto:movies';
@@ -3189,26 +3555,96 @@ class AppState extends ChangeNotifier {
     return best;
   }
 
-  /// Whether a refresh retires generated [ch] (lineup-dedup D5): it plays
-  /// nothing ([fresh] is empty), it is a [thin] genre channel, or its show
-  /// is gone or has too few episodes for a channel of its own. Hidden
-  /// channels too; a channel carrying the user's blocks stays, and nothing
-  /// goes when the scan found nothing at all.
-  bool _retires(Channel ch, List<String> fresh, Set<String> thin) {
-    if (!ch.auto || ch.isLive || ch.blockOnly || library.isEmpty) return false;
-    if (_blocks.any((b) => b.channelId == ch.id && b.generated == null)) return false;
-    return fresh.isEmpty || thin.contains(ch.id) || (ch.id.startsWith(_showPrefix) && _showTooSmall(ch));
+  /// Whether a refresh retires generated [ch]: the allocator didn't make
+  /// it ([made] has no entry for it), or it plays nothing ([fresh] is
+  /// empty). Hidden channels too; a channel carrying the user's blocks
+  /// stays.
+  bool _retires(Channel ch, List<String> fresh, Map<String, AllocatedChannel> made) {
+    if (!_generatedLineup(ch) || _carriesUserBlocks(ch)) return false;
+    return !made.containsKey(ch.id) || fresh.isEmpty;
   }
 
-  /// Whether show channel [ch]'s show is gone, unnamed, or has too few
-  /// episodes for a channel of its own.
-  bool _showTooSmall(Channel ch) {
-    final key = ch.source.seriesKeys.firstOrNull;
-    final show = library.seriesByKey[key];
-    return show == null ||
-        show.isUnknown ||
-        (library.episodesBySeries[key]?.length ?? 0) < const GeneratorOptions().minEpisodesForShowChannel;
+  /// Whether [ch] is a generated channel of the lineup, whose titles the
+  /// allocator places: not live, block-only, YouTube or a shared copy.
+  bool _generatedLineup(Channel ch) =>
+      ch.auto && !ch.isLive && !ch.blockOnly && ch.youtube == null && !ch.isSharedCopy && ch.id.startsWith('auto:');
+
+  /// Whether the user's own blocks air on [ch].
+  bool _carriesUserBlocks(Channel ch) => _blocks.any((b) => b.channelId == ch.id && b.generated == null);
+
+  /// Each generated Evening block's movies, by channel id, as saved.
+  Map<String, List<String>> _evenings() => {
+        for (final b in _blocks)
+          if (b.generated == Daypart.evening && b.source.exact) b.channelId: b.source.items,
+      };
+
+  /// Where the allocator places every title now (lineup-rewrite D2):
+  /// keeping the current homes, read from the generated channels' and
+  /// Evening blocks' members (D4), unless [fresh]. Movies the user's
+  /// edited Evening blocks play stay there (D5). Updates [lineupCapacity].
+  Future<LineupAllocation> _allocate({bool fresh = false}) async {
+    const none = <String>[];
+    final current = <String, LineupMembers>{
+      if (!fresh) ...{
+        for (final c in _channels)
+          if (_generatedLineup(c))
+            c.id: c.source.exact ? (shows: c.source.seriesKeys, items: c.source.items) : (shows: none, items: none),
+        for (final b in _blocks)
+          if (b.generated == Daypart.evening) b.id: (shows: none, items: b.source.exact ? b.source.items : none),
+      },
+    };
+    final allocation = await LineupAllocator(library,
+            limit: settings.generatedChannelLimit,
+            music: settings.musicChannels,
+            current: current,
+            frozen: _frozenMovies(),
+            pinned: {for (final c in _channels) if (!fresh && _generatedLineup(c) && _carriesUserBlocks(c)) c.id},
+            noEvening: _noEvenings())
+        .allocateInBackground();
+    lineupCapacity = allocation.capacity;
+    return allocation;
   }
+
+  /// Genre channels whose generated Evening block can't be made
+  /// (cable-dayparts): the user deleted it, or a block of theirs holds its
+  /// id or its hours. Movies aren't placed in it.
+  Set<String> _noEvenings() {
+    final evening = ChannelGenerator.daypartId('', Daypart.evening);
+    final user = [for (final b in _blocks) if (b.generated == null) b];
+    return {
+      for (final id in settings.removedLineupBlocks)
+        if (id.startsWith(evening)) id.substring(evening.length),
+      for (final b in user)
+        if (b.id.startsWith(evening)) b.id.substring(evening.length),
+      for (final c in _channels)
+        if (ChannelGenerator.isGenreChannel(c) && user.any((b) => b.channelId == c.id))
+          if (user.any((b) => b.channelId == c.id && blocksOverlap(b, _eveningWindow(c.id)))) c.id,
+    };
+  }
+
+  /// The hours [channelId]'s generated Evening block would air.
+  static ProgramBlock _eveningWindow(String channelId) => ProgramBlock(
+      id: ChannelGenerator.daypartId(channelId, Daypart.evening),
+      title: '',
+      channelId: channelId,
+      days: const {1, 2, 3, 4, 5, 6, 7},
+      startMinute: ChannelGenerator.eveningStart,
+      endMinute: ChannelGenerator.eveningEnd,
+      source: const ChannelSource(),
+      order: PlaybackOrder.random,
+      playlist: const [],
+      anchor: DateTime(2026));
+
+  /// The movies of the user's edited Evening blocks that are on (D5).
+  Set<String> _frozenMovies() => {
+        for (final b in _blocks)
+          if (b.generated == null && b.enabled && b.id.startsWith(ChannelGenerator.daypartId('', Daypart.evening)))
+            ...b.playlist,
+      };
+
+  /// How many generated channels the library fills with no limit, at most
+  /// 150 (lineup-rewrite D2), as the last lineup change found; 0 until one.
+  int lineupCapacity = 0;
 
   static const _showPrefix = 'auto:show:';
 
@@ -3721,6 +4157,93 @@ class AppState extends ChangeNotifier {
     await _saveSettings();
   }
 
+  // ---- Channels and Music channels (lineup-rewrite D6) -----------------------
+
+  /// The generated channels of the lineup.
+  int get generatedChannelCount => _channels.where(_generatedLineup).length;
+
+  /// The fewest generated channels the Channels setting allows: the
+  /// profile's mix channels, one for each side of the library with titles
+  /// (All Shows, Movie Channel, and with Music channels on, Music Videos and
+  /// Music Radio), which hold everything once every other channel retires.
+  int get minChannelLimit => max(
+      1,
+      [
+        library.episodes.isNotEmpty,
+        library.movies.isNotEmpty,
+        settings.musicChannels && library.musicVideos.isNotEmpty,
+        settings.musicChannels && library.songs.isNotEmpty,
+      ].where((side) => side).length);
+
+  /// The most the Channels setting allows: what the library fills, and no
+  /// fewer than the lineup has now.
+  int get maxChannelLimit =>
+      max(minChannelLimit, min(LineupAllocator.maxCapacity, max(lineupCapacity, generatedChannelCount)));
+
+  /// The Channels limit in force: the setting, or Automatic's.
+  static int _effectiveLimit(int? limit) => min(limit ?? LineupAllocator.automaticLimit, LineupAllocator.maxCapacity);
+
+  /// Sets the Channels setting: null is Automatic, a number is kept between
+  /// [minChannelLimit] and [maxChannelLimit]. The lineup is fitted at once,
+  /// without a scan: a lower limit retires the smallest channels and keeps
+  /// every other home; a higher one places titles as a fresh lineup would,
+  /// so the channels a lower limit retired come back (D6).
+  Future<void> setChannelLimit(int? limit) async {
+    final wanted = limit?.clamp(minChannelLimit, maxChannelLimit);
+    if (wanted == settings.generatedChannelLimit) return;
+    final raised = _effectiveLimit(wanted) > _effectiveLimit(settings.generatedChannelLimit);
+    settings.generatedChannelLimit = wanted;
+    await _refitLineup(fresh: raised);
+  }
+
+  /// Turns the Music channels setting on or off: off retires the generated
+  /// music channels at once, on adds the ones the library fills after the
+  /// highest generated channel. Music channels the user built stay.
+  Future<void> setMusicChannels(bool on) async {
+    if (on == settings.musicChannels) return;
+    settings.musicChannels = on;
+    await _refitLineup(fresh: false);
+  }
+
+  /// Fits the generated lineup to the settings without a scan, through the
+  /// refresh's retire, add and rebase path, then saves.
+  Future<void> _refitLineup({required bool fresh}) async {
+    if (_hasGenerated && !library.isEmpty) {
+      await _mergeLibraryIntoChannels(library, _plans(), fresh: fresh);
+      await _saveChannels();
+      await _saveBlocks();
+    } else {
+      await _measureCapacity();
+    }
+    await _saveSettings();
+    notifyListeners();
+  }
+
+  /// Works out [lineupCapacity] for the settings' screens, off the main
+  /// isolate for a big library.
+  Future<void> _measureCapacity() async {
+    if (library.isEmpty || _closed) return;
+    final allocation = await LineupAllocator(library,
+            music: settings.musicChannels, frozen: _frozenMovies(), noEvening: _noEvenings())
+        .allocateInBackground();
+    if (_closed) return;
+    lineupCapacity = allocation.capacity;
+    notifyListeners();
+  }
+
+  /// The rebuild notice was seen on the TV ([web] false) or the web admin
+  /// (lineup-rewrite D10): it doesn't show there again on this device.
+  Future<void> dismissLineupRewriteNotice({bool web = false}) async {
+    if (web ? !settings.lineupRewriteBanner : !settings.lineupRewriteNotice) return;
+    if (web) {
+      settings.lineupRewriteBanner = false;
+    } else {
+      settings.lineupRewriteNotice = false;
+    }
+    notifyListeners();
+    await _saveSettings();
+  }
+
   // ---- Channel logo (channel-logo) -------------------------------------------
 
   /// Sets the main logo setting, for every channel that follows it. The TV
@@ -3811,6 +4334,235 @@ class AppState extends ChangeNotifier {
 
   /// This profile's on-demand history on this device (on-demand D5).
   OnDemandHistory get onDemandHistory => settings.onDemandHistory;
+
+  // ---- Watch history (lineup-rewrite D7, D8) ---------------------------------
+
+  /// What this profile watched on its devices.
+  late final watchHistory = WatchHistory(storage);
+
+  /// Reads the device history, without what Clear watch history removed
+  /// (pruned, and saved, when anything was).
+  Future<void> _loadWatchHistory() async {
+    await watchHistory.load();
+    watchHistory.clearedAt = settings.watchHistoryClearedAt;
+    if (watchHistory.prune()) await watchHistory.save();
+  }
+
+  /// When [item] was last watched: on this profile's devices, or on its
+  /// server or share.
+  DateTime? lastWatchedOf(MediaEntry item) => lastWatched(watchHistory, item);
+
+  /// [item] played past 90% (on a channel or on demand): an episode or a
+  /// movie is recorded as watched now, whatever "Update watch status" is, and
+  /// its channels reorder (D9) once the records settle. Songs, music videos,
+  /// commercials and bumpers aren't recorded.
+  Future<void> recordWatched(MediaEntry item, DateTime at) async {
+    if (item.kind != MediaKind.episode && item.kind != MediaKind.movie) return;
+    // The entry the library knows, not the copy playing (multi-server).
+    final entry = library[library.primaryIdOf(item.id)] ?? item;
+    if (!watchHistory.record(entry, at)) return;
+    _watchedSinceReorder.add(entry.id);
+    _scheduleReorder();
+    await watchHistory.save();
+  }
+
+  // ---- Reordering for watched programs (lineup-rewrite D9) --------------------
+
+  /// How long after a program is recorded as watched its channels reorder:
+  /// records within it give one reorder.
+  @visibleForTesting
+  static Duration reorderDelay = const Duration(minutes: 5);
+
+  /// The guide holds this far ahead: a reorder changes nothing sooner.
+  static const reorderHold = Duration(hours: 6);
+
+  /// Items recorded as watched since the last reorder.
+  final _watchedSinceReorder = <String>{};
+
+  /// How many reorders records have started (tests).
+  @visibleForTesting
+  int debugReorders = 0;
+  Timer? _reorderTimer;
+
+  void _scheduleReorder() {
+    _reorderTimer ??= Timer(reorderDelay, () {
+      _reorderTimer = null;
+      unawaited(_reorderWatched());
+    });
+  }
+
+  /// Reorders the channels whose rotation holds what was recorded since the
+  /// last reorder.
+  Future<void> _reorderWatched() async {
+    if (_closed || _watchedSinceReorder.isEmpty) return;
+    debugReorders++;
+    final ids = {..._watchedSinceReorder};
+    _watchedSinceReorder.clear();
+    bool holds(Iterable<String> playlist) => playlist.any(ids.contains);
+    await reorderForWatched([
+      for (final c in _channels)
+        if (holds(c.playlist) || _blocks.any((b) => b.channelId == c.id && holds(b.playlist))) c,
+    ]);
+  }
+
+  /// Whether watched programs reorder [ch] (D9): not Live TV, YouTube, a
+  /// friend's shared channel or a music channel.
+  bool _reorders(Channel ch) => !ch.isLive && ch.youtube == null && !ch.isSharedCopy && !ch.isMusic;
+
+  /// Moves recently watched programs to the back of [channels]' rotations
+  /// and their blocks' (D9), from the first program boundary at or after
+  /// [reorderHold] from [now]: nothing sooner changes. Saves what changed.
+  Future<void> reorderForWatched(Iterable<Channel> channels, {DateTime? now}) async {
+    final at = now ?? DateTime.now();
+    var loops = false, blocks = false;
+    for (final ch in channels) {
+      if (!_reorders(ch)) continue;
+      if (_reorderLoop(ch, at)) loops = true;
+      for (final b in _blocks.where((b) => b.channelId == ch.id)) {
+        if (_reorderBlock(ch, b, at)) blocks = true;
+      }
+    }
+    if (!loops && !blocks) return;
+    _schedules.clear();
+    if (loops) {
+      _setChannels(_channels);
+      await _saveChannels();
+    }
+    if (blocks) await _saveBlocks();
+    notifyListeners();
+  }
+
+  /// "Recently" watched, for a rotation [rotation] long: within it, and
+  /// never less than 7 days.
+  bool Function(MediaEntry e) _recent(DateTime now, Duration rotation) {
+    final window = rotation > const Duration(days: 7) ? rotation : const Duration(days: 7);
+    return (e) {
+      final last = lastWatchedOf(e);
+      return last != null && now.difference(last) < window;
+    };
+  }
+
+  /// [rest] with its recently watched programs moved back: on an
+  /// airing-order channel each show keeps its places in [rest], filled with
+  /// its other episodes in order and then its recent ones; otherwise every
+  /// recent program goes after the others. Recent ones go oldest-watched
+  /// first. Null when nothing in [rest] is recent.
+  List<MediaEntry>? _watchedLast(List<MediaEntry> rest, bool airingOrder, bool Function(MediaEntry e) recent) {
+    if (!rest.any(recent)) return null;
+    int byWatched(MediaEntry a, MediaEntry b) => lastWatchedOf(a)!.compareTo(lastWatchedOf(b)!);
+    List<MediaEntry> partition(List<MediaEntry> items) =>
+        [...items.where((e) => !recent(e)), ...items.where(recent).toList()..sort(byWatched)];
+    if (!airingOrder) return partition(rest);
+    final places = <String, List<int>>{};
+    for (final (i, e) in rest.indexed) {
+      places.putIfAbsent(e.seriesKey ?? '', () => []).add(i);
+    }
+    final out = [...rest];
+    for (final at in places.values) {
+      final filled = partition([for (final i in at) rest[i]]);
+      for (final (k, i) in at.indexed) {
+        out[i] = filled[k];
+      }
+    }
+    return out;
+  }
+
+  /// Reorders [ch]'s regular loop: the rotation from the program on the air,
+  /// up to the first boundary at or after the hold, stays; the rest has its
+  /// recently watched programs moved back. Returns whether it changed.
+  bool _reorderLoop(Channel ch, DateTime now) {
+    final loop = ChannelSchedule.build(ch, library, const [], _breakContext(planFor(ch), ch.effectiveSlotRule))?.loop;
+    if (loop == null || loop.length < 2) return false;
+    final n = loop.length;
+    final onAir = loop.slotAt(now);
+    final hold = now.add(reorderHold);
+    // A rotation shorter than the hold: nothing after it to move.
+    if (hold.difference(onAir.program.start) >= loop.loopLength) return false;
+    final atHold = loop.slotAt(hold);
+    final boundary = atHold.program.start == hold ? atHold.index : (atHold.index + 1) % n;
+    final kept = (boundary - onAir.index) % n;
+    if (kept == 0) return false;
+    final rotation = [for (var i = 0; i < n; i++) loop.itemAt((onAir.index + i) % n)];
+    final rest = _watchedLast(rotation.sublist(kept), ch.order == PlaybackOrder.cyclic, _recent(now, loop.loopLength));
+    if (rest == null) return false;
+    final playlist = [for (final e in [...rotation.sublist(0, kept), ...rest]) e.id];
+    if (_sameJson(playlist, [for (final e in rotation) e.id])) return false;
+    return _rebase(ch, playlist, now);
+  }
+
+  /// Reorders block [b] the same way, from its first airing that starts at
+  /// or after the hold (D9): it starts again from its airing on now (or
+  /// next), with what airs before the hold unchanged. A Daytime lineup
+  /// keeps its show order: each show's recent episodes go to the end of its
+  /// turn. Returns whether it changed.
+  bool _reorderBlock(Channel ch, ProgramBlock b, DateTime now) {
+    final schedule = ChannelSchedule.build(ch, library, [b], _breakContext(planFor(ch), ch.effectiveSlotRule));
+    final block = schedule?.blocks.where((s) => s.block.id == b.id).firstOrNull;
+    if (block == null) return false;
+    final hold = now.add(reorderHold);
+    final airings = block.airingsBetween(now, hold.add(const Duration(days: 8)));
+    final first = airings.where((a) => a.end.isAfter(now)).firstOrNull;
+    final after = airings.where((a) => !a.start.isBefore(hold)).firstOrNull;
+    if (first == null || after == null) return false;
+    final from = block.cursorAt(first), to = block.cursorAt(after);
+    // What the airings before the hold show, a program the block's end cut
+    // off included (it airs in full next time, and stays where it is).
+    final shown = {
+      for (final a in airings)
+        if (!a.start.isBefore(first.start) && a.start.isBefore(after.start))
+          for (final p in block.programsIn(a)) ?p.item?.id,
+    };
+    // The time a rotation takes in this block, for "recent": its items'
+    // runtimes added up.
+    Duration length(Iterable<MediaEntry> items) => items.fold(Duration.zero, (t, e) => t + e.runtime);
+    List<MediaEntry>? reordered(List<MediaEntry> items, int start, int end, bool airingOrder) {
+      final n = items.length;
+      if (n < 2) return null;
+      final rotation = [for (var i = 0; i < n; i++) items[(start + i) % n]];
+      var kept = end - start;
+      for (final (i, e) in rotation.indexed) {
+        if (shown.contains(e.id) && i >= kept) kept = i + 1;
+      }
+      if (kept >= n) return null;
+      final rest = _watchedLast(rotation.sublist(kept), airingOrder, _recent(now, length(items)));
+      return rest == null ? null : [...rotation.sublist(0, kept), ...rest];
+    }
+
+    final List<String> playlist;
+    if (b.hasLineup) {
+      final shows = block.showEpisodes;
+      var changed = false;
+      final next = <MediaEntry>[];
+      for (final (i, episodes) in shows.indexed) {
+        final r = reordered(episodes, from[i], to[i], true);
+        if (r != null) changed = true;
+        next.addAll(r ?? [for (var k = 0; k < episodes.length; k++) episodes[(from[i] + k) % episodes.length]]);
+      }
+      if (!changed) return false;
+      playlist = [for (final e in next) e.id];
+    } else {
+      final r = reordered(block.items, from.single, to.single, false);
+      if (r == null) return false;
+      playlist = [for (final e in r) e.id];
+    }
+    b
+      ..playlist = playlist
+      ..anchor = DateTime(first.start.year, first.start.month, first.start.day);
+    return true;
+  }
+
+  /// Clear watch history: the history this profile's devices keep is gone,
+  /// on every synced device (a synced setting); server and share dates
+  /// still count.
+  Future<void> clearWatchHistory() async {
+    final now = DateTime.now().toUtc();
+    settings.watchHistoryClearedAt = now;
+    watchHistory.clearedAt = now;
+    watchHistory.prune();
+    await watchHistory.save();
+    await _saveSettings();
+    notifyListeners();
+  }
 
   /// Writes the on-demand history (with the rest of the settings).
   Future<void> saveOnDemandHistory() => _saveSettings();
@@ -4037,11 +4789,13 @@ class AppState extends ChangeNotifier {
     analysisAllowed?.removeListener(_onAnalysisAllowed);
     _staleCheck?.cancel();
     _launchTimer?.cancel();
+    _reorderTimer?.cancel();
     _serverPings?.cancel();
     playbackActivity.removeListener(_onLaunchActivity);
     playbackBusy.removeListener(_updateAnalysisBusy);
     exportBusy?.removeListener(_updateAnalysisBusy);
     memoryPressure.short.removeListener(_updateSmbHold);
+    if (_memoryWait case final wait?) memoryPressure.short.removeListener(wait);
     await _stopAnalysis();
     _syncAnalysisIdle();
     _analysis?.removeListener(_onAnalysis);
@@ -4304,10 +5058,26 @@ class AppState extends ChangeNotifier {
     } else {
       _blocks = [..._blocks]..[existing] = block;
     }
+    final loopChanged = _daytimeChanged(block.id, block.channelId);
     _autoGroups = null;
     _schedules.clear();
     notifyListeners();
     await _saveBlocks();
+    if (loopChanged) await _saveChannels();
+  }
+
+  /// After a Daytime block was saved or deleted: its generated channel's
+  /// regular loop leaves out the lineup's shows (or takes them back), the
+  /// program on the air kept. Returns whether the loop changed.
+  bool _daytimeChanged(String blockId, String channelId) {
+    if (blockId != ChannelGenerator.daypartId(channelId, Daypart.daytime)) return false;
+    final ch = channelById(channelId);
+    if (ch == null || !_generatedLineup(ch)) return false;
+    final playlist = _withoutDaytime(ch, buildPlaylist(library, ch.source, ch.order, seed: ch.seed));
+    if (_sameJson(playlist, ch.playlist)) return false;
+    if (!_rebase(ch, playlist, DateTime.now())) ch.anchor = DateTime.now();
+    _setChannels(_channels);
+    return true;
   }
 
   Future<void> deleteBlock(ProgramBlock block) async {
@@ -4316,10 +5086,12 @@ class AppState extends ChangeNotifier {
       if (_contentEdited(ch)) await _saveChannels();
     }
     _blocks = _blocks.where((b) => b.id != block.id).toList();
+    final loopChanged = _daytimeChanged(block.id, block.channelId);
     _autoGroups = null;
     _schedules.clear();
     notifyListeners();
     await _saveBlocks();
+    if (loopChanged) await _saveChannels();
     if (generated) {
       settings.removedLineupBlocks.add(block.id);
       await _saveSettings();
@@ -4421,7 +5193,7 @@ class AppState extends ChangeNotifier {
   /// whose programs come from its recipe, its own programs reordered.
   List<String> _replaylist(Channel ch) => _fromRecipe(ch)
       ? orderItems(library, ch.playlist, ch.order, seed: ch.seed)
-      : buildPlaylist(library, ch.source, ch.order, seed: ch.seed);
+      : _withoutDaytime(ch, buildPlaylist(library, ch.source, ch.order, seed: ch.seed));
 
   /// What to say once a content edit has taken [ch] off its sender's
   /// changes; null when it isn't a copy that follows them.
@@ -4659,4 +5431,16 @@ class AppState extends ChangeNotifier {
       storage.writeJson(_blocksFile, [for (final b in _blocks) b.toJson()]);
 
   Future<void> _saveSettings() => storage.writeJson(_settingsFile, settings.toJson());
+}
+
+/// A server's library part couldn't be saved (multi-server-memory D2): that
+/// server's scan fails, and its previous part stands.
+class PartWriteFailed implements Exception {
+  const PartWriteFailed(this.error);
+
+  /// The write's exception, as text (it may come from a worker isolate).
+  final String error;
+
+  @override
+  String toString() => 'Library part not saved: $error';
 }

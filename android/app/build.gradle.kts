@@ -144,6 +144,9 @@ android {
     // touch android.jar's stubs; those return defaults instead of throwing.
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // AudioChoiceTest reads the Dart tests' shared vectors: a change to
+        // them runs it again (audio-tracks D3).
+        unitTests.all { it.inputs.file(rootProject.file("../test/fixtures/audio_choice_cases.json")) }
     }
 
 }
@@ -167,6 +170,8 @@ dependencies {
     "playImplementation"("com.android.billingclient:billing:8.3.0")
     // LevelingAudioProcessorTest, and StoreBridge's tests (src/testPlay).
     testImplementation("junit:junit:4.13.2")
+    // The real org.json: Android's is a stub in unit tests (AudioChoiceTest reads JSON).
+    testImplementation("org.json:json:20250517")
 }
 
 // Error reports (crash-visibility D1): sentry_flutter brings the Sentry Android

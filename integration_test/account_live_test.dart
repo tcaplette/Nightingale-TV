@@ -27,7 +27,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:media_kit/media_kit.dart' hide AudioTrack;
 import 'package:nightingale_tv/account/account.dart';
 import 'package:nightingale_tv/account/account_build.dart';
 import 'package:nightingale_tv/account/sync_schema.dart';

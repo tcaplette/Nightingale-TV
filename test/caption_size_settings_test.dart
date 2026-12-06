@@ -96,6 +96,37 @@ void main() {
       expect(app.captionSize.value, CaptionSize.small);
     });
 
+    test("Android's audio description setting is read with it (audio-tracks D8), at launch and on resume", () async {
+      var requested = true;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'audioDescriptionRequested') return requested;
+        if (call.method == 'captionFontScale') return 1.0;
+        return null;
+      });
+      await app.readSystemCaptionSize();
+      expect(app.systemAudioDescription, isTrue);
+      expect(app.audioRule().description, isTrue, reason: 'the profile never chose');
+      requested = false;
+      await app.readSystemCaptionSize();
+      expect(app.audioRule().description, isFalse);
+      // A choice in the app wins over the system.
+      requested = true;
+      await app.readSystemCaptionSize();
+      await app.setPlayback(app.settings.playback.copyWith(audioDescription: () => false));
+      expect(app.audioRule().description, isFalse);
+    });
+
+    test('the audio description setting is off on Linux and when it cannot be read', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'audioDescriptionRequested') throw PlatformException(code: 'old');
+        return 1.0;
+      });
+      await app.readSystemCaptionSize();
+      expect(app.systemAudioDescription, isFalse);
+      PlatformInfo.debugOverride = TargetPlatform.linux;
+      expect(await PlatformInfo.audioDescriptionRequested(), isFalse);
+    });
+
     test('a failed read is Medium', () async {
       system = PlatformException(code: 'nope');
       await app.readSystemCaptionSize();

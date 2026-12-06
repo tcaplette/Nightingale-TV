@@ -65,12 +65,13 @@ void main() {
     app = await signedInApp(dir, fakeLibrary(shows: const {'Alpha': 10, 'Beta': 4}, movies: 6));
     final before = {for (final c in app.allChannels) c.id: c.number};
     expect(app.allChannels.any((c) => c.isMusic), isFalse);
-    app.client = server(fakeMusic(3100, artists: 50));
+    // No genre: one music channel, 80s Radio (lineup-rewrite).
+    app.client = server(fakeMusic(3100, artists: 50, genres: const []));
     await app.refreshLibrary(background: true);
     for (final e in before.entries) {
       expect(app.channelById(e.key)!.number, e.value, reason: e.key);
     }
-    final radio = app.allChannels.firstWhere((c) => c.name == 'Music Radio');
+    final radio = app.allChannels.singleWhere((c) => c.isMusic);
     expect(radio.number, before.values.reduce((a, b) => a > b ? a : b) + 1);
     expect(radio.playlist, hasLength(maxMusicPlaylist));
     expect(app.library.songs, hasLength(3100));
@@ -79,7 +80,7 @@ void main() {
 
     // More songs: the playlist keeps its fixed sample, in its order.
     final playlist = [...radio.playlist];
-    app.client = server(fakeMusic(3300, artists: 50));
+    app.client = server(fakeMusic(3300, artists: 50, genres: const []));
     await app.refreshLibrary(background: true);
     final after = app.channelById(radio.id)!;
     expect(after.playlist, hasLength(maxMusicPlaylist));

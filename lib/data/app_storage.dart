@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -166,8 +167,24 @@ class AppStorage {
   Future<void> writeJson(String name, Object? data, {bool private = false, bool fromSync = false}) {
     final chunks = encodeJsonChunks(data);
     if (!fromSync) onWritten?.call(this, name, data);
+    // On Android the app's folder is already private to the app.
+    return _queue(name, () => writeBytesAtomic(_file(name).path, chunks, private: private && !PlatformInfo.isAndroid));
+  }
+
+  /// Writes [name] by streaming (multi-server-memory D3): [writer] writes
+  /// the file's bytes into a sink, a piece at a time, when the write's turn
+  /// comes, with the same temp-file-then-rename and per-file order as
+  /// [writeJson]. Nothing whole-file is built in memory. [data] is what
+  /// [onWritten] is told was written.
+  Future<void> writeStream(String name, Future<void> Function(IOSink sink) writer, {Object? data, bool fromSync = false}) {
+    if (!fromSync) onWritten?.call(this, name, data);
+    return _queue(name, () => writeStreamAtomic(_file(name).path, writer));
+  }
+
+  /// Runs [op] on [name] after the writes to it asked for so far.
+  Future<void> _queue(String name, Future<void> Function() op) {
     final previous = _writes[name] ?? Future<void>.value();
-    final write = previous.catchError((Object _) {}).then((_) => _write(name, chunks, private));
+    final write = previous.catchError((Object _) {}).then((_) => op());
     _writes[name] = write;
     _track(write);
     write.whenComplete(() {
@@ -183,18 +200,43 @@ class AppStorage {
     }
   }
 
-  Future<void> _write(String name, List<Uint8List> chunks, bool private) async {
-    final file = _file(name);
-    // Files in a folder of their own (multi-server's library parts).
-    if (name.contains('/')) await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.${pid}_${_tmpCounter++}.tmp');
+  /// Writes [chunks] to the file at [path] atomically: into a temp file
+  /// beside it, then renamed over it, so a crash or a failed write never
+  /// leaves a truncated file and the previous one stands. The file's folder
+  /// is made when missing. Static and free of any storage's state, so a
+  /// worker isolate writes with it too (a server's library part,
+  /// multi-server-memory D2); [private] makes it readable by its owner only
+  /// (`chmod 600`).
+  static Future<void> writeBytesAtomic(String path, List<Uint8List> chunks, {bool private = false}) =>
+      _atomic(path, (tmp) => writeChunks(tmp, chunks), private: private);
+
+  /// [writeBytesAtomic] with the bytes streamed by [writer] into the temp
+  /// file as they're made (a part written by a worker, as
+  /// [LibraryIndex.writeJson] writes it).
+  static Future<void> writeStreamAtomic(String path, Future<void> Function(IOSink sink) writer) =>
+      _atomic(path, (tmp) => _stream(tmp, writer));
+
+  static Future<void> _stream(File tmp, Future<void> Function(IOSink sink) writer) async {
+    final sink = tmp.openWrite();
     try {
-      await writeChunks(tmp, chunks);
-      // On Android the app's folder is already private to the app.
-      if (private && !PlatformInfo.isAndroid) {
+      await writer(sink);
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+  }
+
+  static Future<void> _atomic(String path, Future<void> Function(File tmp) fill, {bool private = false}) async {
+    final file = File(path);
+    if (!await file.parent.exists()) await file.parent.create(recursive: true);
+    // A worker's counter is its own: the isolate's hash keeps names apart.
+    final tmp = File('$path.${pid}_${identityHashCode(Isolate.current)}_${_tmpCounter++}.tmp');
+    try {
+      await fill(tmp);
+      if (private) {
         await Process.run('chmod', ['600', tmp.path]);
       }
-      await tmp.rename(file.path);
+      await tmp.rename(path);
     } on Object {
       if (await tmp.exists()) await tmp.delete();
       rethrow;
@@ -206,19 +248,12 @@ class AppStorage {
   /// isn't there is already deleted. [fromSync] as for [writeJson].
   Future<void> delete(String name, {bool fromSync = false}) {
     if (!fromSync) onWritten?.call(this, name, null);
-    final previous = _writes[name] ?? Future<void>.value();
-    final op = previous.catchError((Object _) {}).then((_) async {
+    return _queue(name, () async {
       try {
         await _file(name).delete();
       } on PathNotFoundException {
         // Already gone.
       }
     });
-    _writes[name] = op;
-    _track(op);
-    op.whenComplete(() {
-      if (identical(_writes[name], op)) _writes.remove(name);
-    }).ignore();
-    return op;
   }
 }

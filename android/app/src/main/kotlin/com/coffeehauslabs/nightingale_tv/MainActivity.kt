@@ -16,6 +16,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.accessibility.CaptioningManager
+import android.view.accessibility.AccessibilityManager
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.annotation.OptIn
@@ -236,6 +237,12 @@ class MainActivity : FlutterActivity() {
                     // The system caption size, a viewer's starting caption size.
                     "captionFontScale" -> result.success(
                         (getSystemService(CAPTIONING_SERVICE) as? CaptioningManager)?.fontScale?.toDouble()
+                    )
+                    // The system's audio description setting (audio-tracks D8):
+                    // Android 13 added it; earlier versions have none.
+                    "audioDescriptionRequested" -> result.success(
+                        Build.VERSION.SDK_INT >= 33 &&
+                            (getSystemService(ACCESSIBILITY_SERVICE) as? AccessibilityManager)?.isAudioDescriptionRequested == true
                     )
                     // The renderer asked for at start-up, for the diagnostics.
                     "renderer" -> result.success(RendererChoice.describe(rendererReason))

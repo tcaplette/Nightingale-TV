@@ -148,4 +148,38 @@ void main() {
       }
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
+
+  group('audio track (audio-tracks D7)', () {
+    List<String> maps(List<String> args) => [for (final (i, a) in args.indexed) if (a == '-map') args[i + 1]];
+
+    test("a segment maps the chosen track's position, optional", () {
+      final args = EncodeArgs.segment(
+          input: url, from: Duration.zero, frames: 300, quality: ExportQuality.p720, encoder: VideoEncoder.x264, audioTrack: 2);
+      expect(maps(args), ['0:v:0', '0:a:2?']);
+      final first = EncodeArgs.segment(
+          input: url, from: Duration.zero, frames: 300, quality: ExportQuality.p720, encoder: VideoEncoder.x264);
+      expect(maps(first), ['0:v:0', '0:a:0?'], reason: 'the first track by default');
+    });
+
+    test('with a logo too', () {
+      final args = EncodeArgs.segment(
+          input: url, from: Duration.zero, frames: 300, quality: ExportQuality.p720, encoder: VideoEncoder.x264,
+          logo: always, audioTrack: 1);
+      expect(maps(args), ['[v]', '0:a:1?']);
+    });
+
+    test('a silent item maps silence, whatever the choice', () {
+      final args = EncodeArgs.segment(
+          input: url, from: Duration.zero, frames: 300, quality: ExportQuality.p720, encoder: VideoEncoder.x264,
+          audio: false, audioTrack: 3);
+      expect(maps(args), ['0:v:0', '1:a:0']);
+    });
+
+    test("a song maps its file's chosen track", () {
+      final args = EncodeArgs.songSegment(
+          input: url, card: '/c.png', from: Duration.zero, frames: 300, quality: ExportQuality.p720,
+          encoder: VideoEncoder.x264, audioTrack: 1);
+      expect(maps(args), ['0:v:0', '1:a:1?']);
+    });
+  });
 }
