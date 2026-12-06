@@ -180,6 +180,77 @@ void main() {
     });
   });
 
+  group('TV source picker: a generated Evening block (lineup-rewrite 2.2)', () {
+    late ChannelSource? saved;
+    const evening = ChannelSource(genres: ['Comedy'], includeEpisodes: false, includeMovies: true, items: ['clue-1'], exact: true);
+
+    Future<void> show(WidgetTester tester) async {
+      saved = null;
+      tester.view.physicalSize = TvCanvas.size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      late Directory dir;
+      late AppState app;
+      await tester.runAsync(() async {
+        dir = await Directory.systemTemp.createTemp('nightingale_tv_source_exact');
+        app = await signedInApp(dir, library);
+      });
+      final tuner = Tuner(app, player: FakePlayer([]));
+      await tester.pumpWidget(AppScope(
+        app: app,
+        tuner: tuner,
+        child: MaterialApp(
+          theme: GuideTheme.cableGuide.toThemeData(),
+          builder: (context, child) => TvCanvas(child: child!),
+          home: SourcePickerScreen(initial: evening, onDone: (source, name, order) async {
+            saved = source;
+            return null;
+          }),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        tuner.dispose();
+        await tester.runAsync(() async {
+          await app.close();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await dir.delete(recursive: true);
+        });
+      });
+    }
+
+    Future<void> tap(WidgetTester tester, String label) async {
+      final column = Offset(TvCanvas.size.width - 360, TvCanvas.size.height / 2);
+      for (var i = 0; i < 20 && find.text(label).evaluate().isEmpty; i++) {
+        await tester.dragFrom(column, const Offset(0, -300));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text(label).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('says what its theme plays, "Plays comedy movies.", and Done with no change keeps its members', (tester) async {
+      await show(tester);
+      expect(find.text('Plays comedy movies.'), findsOneWidget);
+      await tap(tester, 'Done');
+      expect(saved, evening);
+      expect(saved!.items, ['clue-1']);
+    });
+
+    testWidgets("a change makes it the user's own filter: every 80s comedy movie", (tester) async {
+      await show(tester);
+      await tap(tester, '80s');
+      expect(find.text('Plays every 80s comedy movie.'), findsOneWidget);
+      await tap(tester, 'Done');
+      expect(saved!.exact, isFalse);
+      expect(saved!.items, isEmpty);
+      expect(saved!.decades, [1980]);
+    });
+  });
+
   group('web admin source editor', () {
     Map<String, Object?> catalog() => {
           'shows': const [],
@@ -272,6 +343,19 @@ void main() {
       expect(selected(tester, 'Movies (9)'), isTrue);
       await tap(tester, '80s');
       expect((changes.last.includeEpisodes, changes.last.ratingFloor), (true, RatingFloor.mature));
+    });
+
+    testWidgets('a generated Evening block says what its theme plays; a change makes it a filter (lineup-rewrite 2.2)',
+        (tester) async {
+      final changes = await show(tester,
+          const ChannelSource(genres: ['Comedy'], includeEpisodes: false, includeMovies: true, items: ['clue-1'], exact: true));
+      expect(find.byKey(const ValueKey('source-exact-summary')), findsOneWidget);
+      expect(find.text('Plays comedy movies.'), findsOneWidget);
+      await tap(tester, '80s');
+      expect(changes.last.exact, isFalse);
+      expect(changes.last.items, isEmpty);
+      expect(changes.last.decades, [1980]);
+      expect(find.byKey(const ValueKey('source-exact-summary')), findsNothing);
     });
 
     testWidgets('Shows follows a source set from outside, and stays as picked otherwise', (tester) async {

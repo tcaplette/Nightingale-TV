@@ -120,6 +120,11 @@ class FakeGoogle {
   /// The first poll answers slow_down.
   bool slowDownOnce = false;
 
+  /// Clients whose codes are never approved: they stay pending until they
+  /// expire, as Google does for an account its Testing-mode project blocks
+  /// (youtube-unverified-signin).
+  final blockedClients = <String>{};
+
   /// What the next sign-in grants (YouTube's box can be left unticked).
   String grantedScope = 'openid https://www.googleapis.com/auth/youtube.readonly';
 
@@ -206,7 +211,7 @@ class FakeGoogle {
     }
     if (deny) return _json(req, 403, {'error': 'access_denied'});
     final sub = approveAs;
-    if (sub == null) return _json(req, 428, {'error': 'authorization_pending'});
+    if (sub == null || blockedClients.contains(code.client)) return _json(req, 428, {'error': 'authorization_pending'});
     _codes.remove(form['device_code']);
     final refresh = 'refresh-${++_seq}';
     refreshTokens[refresh] = (sub: sub, client: code.client);

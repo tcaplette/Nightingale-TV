@@ -17,6 +17,7 @@ import '../live/live_source_files.dart';
 import '../profiles/household.dart';
 import '../profiles/profile.dart';
 import '../server/media_server.dart';
+import '../library/watch_history.dart';
 import '../server/server_set.dart';
 import '../l10n/tr.dart';
 
@@ -45,6 +46,10 @@ abstract final class BackupReason {
 
   /// Before the one-time lineup cleanup (lineup-dedup D7).
   static const beforeLineupCleanup = 'before-lineup-cleanup';
+
+  /// Before the one-time rebuild for one home per title (lineup-rewrite
+  /// D10).
+  static const beforeLineupRewrite = 'before-lineup-rewrite';
 
   /// Before a device with its own setup joins a household with Household
   /// sync (2026-11-29-household-sync D14). Undoing it also signs out of Account.
@@ -109,7 +114,8 @@ class ProfileBackup {
       this.liveFiles = const {},
       this.leftOut = const [],
       this.smb,
-      this.smbHistory = const {}});
+      this.smbHistory = const {},
+      this.watchHistory});
 
   /// `settings.json` without `installId`.
   final Map<String, Object?>? settings;
@@ -144,6 +150,10 @@ class ProfileBackup {
   /// (`smb_history/<name>`): this profile's own viewings only.
   final Map<String, Object?> smbHistory;
 
+  /// `watch_history.json` (lineup-rewrite D7): what the profile watched on
+  /// its devices.
+  final Map<String, Object?>? watchHistory;
+
   /// Names a share's history file is saved under.
   static final smbHistoryName = RegExp(r'^[0-9a-f]{20}\.json$');
 
@@ -160,6 +170,7 @@ class ProfileBackup {
         if (leftOut.isNotEmpty) 'leftOut': leftOut,
         'smb': ?smb,
         if (smbHistory.isNotEmpty) 'smbHistory': smbHistory,
+        'watchHistory': ?watchHistory,
       };
 
   static ProfileBackup fromJson(Object? json) {
@@ -178,6 +189,7 @@ class ProfileBackup {
         for (final e in ((json['smbHistory'] as Map?) ?? const {}).cast<String, Object?>().entries)
           if (smbHistoryName.hasMatch(e.key)) e.key: e.value,
       },
+      watchHistory: json['watchHistory'] as Map<String, Object?>?,
     );
   }
 
@@ -613,6 +625,7 @@ class BackupArchive {
           leftOut: [...p.leftOut, name],
           smb: p.smb,
           smbHistory: p.smbHistory,
+          watchHistory: p.watchHistory,
         ),
       },
       logos: logos,
@@ -667,6 +680,7 @@ class BackupArchive {
         liveSources: live is Map<String, Object?> ? live : null,
         smb: switch (await storage.readRaw('smb_shares.json')) { final Map<String, Object?> m => m, _ => null },
         smbHistory: await _smbHistory(storage.root),
+        watchHistory: switch (await storage.readRaw(WatchHistory.fileName)) { final Map<String, Object?> m => m, _ => null },
         liveFiles: liveFiles,
         leftOut: leftOut,
       );

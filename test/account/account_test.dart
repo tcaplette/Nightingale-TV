@@ -44,7 +44,16 @@ void main() {
     AccountBackend.debugBuildBackend = null;
     await AppStorage.flushAll();
     for (final d in dirs) {
-      if (await d.exists()) await d.delete(recursive: true);
+      // Server mode stays connected: a last write can still land while the
+      // folder goes, on a busy machine. Tried again for up to 2 s.
+      for (var i = 0; await d.exists(); i++) {
+        try {
+          await d.delete(recursive: true);
+        } on FileSystemException {
+          if (i >= 20) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
     }
     dirs.clear();
   });

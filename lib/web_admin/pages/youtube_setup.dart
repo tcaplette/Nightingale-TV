@@ -69,6 +69,10 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
   String? _run;
   Map<String, Object?>? _code;
 
+  /// The client form was opened from Nightingale TV's code
+  /// (youtube-unverified-signin D2): Back gets a new code.
+  bool _ownFromCode = false;
+
   /// The YouTube server the picker and colour step work on.
   String? _key;
   Map<String, Object?>? _colorStep;
@@ -165,8 +169,10 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
 
   bool get _canContinue => _id.text.trim().isNotEmpty && _secret.text.trim().isNotEmpty && !_busy;
 
-  Future<void> _start() => _step(() async {
-        final body = {'clientId': _id.text.trim(), 'clientSecret': _secret.text.trim()};
+  /// Starts a sign-in with the client in the form, or with [shared]
+  /// Nightingale TV's (Back from the client form opened from its code).
+  Future<void> _start({bool shared = false}) => _step(() async {
+        final body = shared ? <String, Object?>{} : {'clientId': _id.text.trim(), 'clientSecret': _secret.text.trim()};
         final again = widget.againKey;
         final r = (await _call(() => _api.post(
             again == null ? '$_base/youtube/start' : '$_base/servers/$again/youtube/client', body)))! as Map<String, Object?>;
@@ -175,6 +181,7 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
           _run = r['run'] as String;
           _code = r;
           _stage = _Stage.code;
+          _ownFromCode = false;
         });
         unawaited(_wait(r['run'] as String));
       });
@@ -204,7 +211,7 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
       switch (r['state']) {
         case 'expired':
           setState(() {
-            _code = r;
+            _code = {..._code ?? const {}, ...r};
             _error = r['error'] as String?;
           });
         case 'pending':
@@ -371,7 +378,27 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
             key: const ValueKey('client-continue'),
             onPressed: _canContinue ? _start : null,
             child: Text(tr.continueStep)),
+        if (_ownFromCode) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+              key: const ValueKey('own-client-back'),
+              onPressed: _busy ? null : () => _start(shared: true),
+              child: Text(tr.back)),
+        ],
       ];
+
+  /// Use my own Google client on Nightingale TV's code.
+  Future<void> _ownClient() => _step(() async {
+        final run = _run;
+        if (run == null) return;
+        await _call(() => _api.post('$_base/youtube/start/$run/own-client', const {}));
+        if (!mounted) return;
+        setState(() {
+          _run = null;
+          _ownFromCode = true;
+          _stage = _Stage.client;
+        });
+      });
 
   List<Widget> _codeStep(TextTheme text) {
     final code = _code ?? const {};
@@ -381,6 +408,7 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
       Text(tr.youTubeTerms),
       Wrap(children: [
         _link(tr.youTubeTermsOfService, YouTubeAddresses.terms),
+        _link(tr.termsOfService, YouTubeAddresses.appTerms),
         _link(tr.privacyPolicy, YouTubeAddresses.privacy),
       ]),
       const SizedBox(height: 8),
@@ -420,6 +448,17 @@ class _YouTubeSetupState extends State<YouTubeSetup> {
         },
         child: Text(tr.cancel),
       ),
+      if (code['ownClientOffered'] == true) ...[
+        const SizedBox(height: 16),
+        Text(tr.youTubeOwnClientHint),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const ValueKey('use-own-google-client'),
+          icon: const Icon(Icons.key),
+          onPressed: _busy ? null : _ownClient,
+          label: Text(tr.useMyOwnGoogleClient),
+        ),
+      ],
     ];
   }
 

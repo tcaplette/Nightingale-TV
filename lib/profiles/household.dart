@@ -26,6 +26,7 @@ import '../server/youtube/youtube_server.dart' show revokeYouTubeSignIns;
 import '../l10n/tr.dart';
 import '../reporting/startup_trail.dart';
 import '../store/unlock.dart';
+import '../reporting/error_reports.dart';
 
 /// Everyone who watches this TV: the profiles, which one is watching now,
 /// and that profile's [AppState].
@@ -328,7 +329,9 @@ class Household extends ChangeNotifier {
         if (p.needsRescan && identical(_offScreen[p.id], app)) {
           p.needsRescan = false;
           await _save();
-          await app.refreshLibrary(background: true);
+          // A profile off screen: waits while memory is short
+          // (multi-server-memory D4).
+          await app.refreshLibrary(background: true, deferrable: true);
         }
       } on Object catch (e) {
         debugPrint('Couldn\'t load ${p.name} for Live TV export: $e');
@@ -440,6 +443,8 @@ class Household extends ChangeNotifier {
     } else {
       await app.start();
     }
+    // Reports carry this profile's servers (multi-server-memory D6).
+    ErrorReports.serversChanged();
     lastServerUrl = app.session?.serverUrl ?? lastServerUrl;
     if (p.needsRescan) {
       p.needsRescan = false;

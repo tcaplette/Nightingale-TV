@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
 import 'package:nightingale_tv/library/index_builder.dart';
+import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/platform/platform_info.dart';
 import 'package:nightingale_tv/reporting/error_reports.dart';
 import 'package:nightingale_tv/reporting/memory_watch.dart';
@@ -17,6 +18,9 @@ import 'package:nightingale_tv/reporting/report_switch.dart';
 import 'package:nightingale_tv/reporting/session_record.dart';
 import 'package:nightingale_tv/reporting/startup_trail.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+
+import 'fake_playback.dart';
+import 'fixtures.dart';
 
 class _Sent implements Transport {
   final envelopes = <SentryEnvelope>[];
@@ -161,6 +165,67 @@ void main() {
       expect((contexts['memory']! as Map)['available_mb'], 300);
       // The new record keeps the recent reports and adds this one.
       expect([for (final r in ErrorReports.session!.reports) r.kind], ['test', 'exit']);
+    });
+
+    group('servers context (multi-server-memory D6)', () {
+      late Directory profile;
+      setUp(() => profile = Directory.systemTemp.createTempSync('servers_context'));
+      tearDown(() => profile.deleteSync(recursive: true));
+
+      ServerSession session(String name, ServerKind kind) => ServerSession(
+          kind: kind,
+          serverUrl: 'http://$name.example',
+          serverName: name,
+          serverId: name,
+          userId: 'u',
+          userName: 'dad',
+          accessToken: 'secret-token-$name',
+          deviceId: 'd');
+
+      test('every event carries the profile\'s servers by kind and its library counts, numbers only', () async {
+        final app = await signedInApp(profile, fakeLibrary(movies: 3));
+        addTearDown(app.close);
+        for (final (name, kind) in [
+          ('Basement', ServerKind.jellyfin),
+          ('Plex box', ServerKind.plex),
+          ('nas-media', ServerKind.smb),
+          ('nas-archive', ServerKind.smb),
+        ]) {
+          await app.addServer(session(name, kind), FakeClient([], serverUrl: 'http://$name.example'), refresh: false);
+        }
+        ErrorReports.serversContext = app.serversReport;
+        await launchAfter(null);
+        ErrorReports.capture(StateError('boom'), StackTrace.current, area: 'playback');
+        for (var i = 0; i < 10 && (await sent.events()).isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        final servers = ((await sent.events()).single['contexts']! as Map)['servers']! as Map;
+        expect(servers, {
+          'jellyfin': 2,
+          'emby': 0,
+          'plex': 1,
+          'smb': 2,
+          'youtube': 0,
+          'episodes': app.library.episodes.length,
+          'movies': 3,
+          'songs': 0,
+          'musicVideos': 0,
+        });
+        expect(servers.values.whereType<String>(), isEmpty);
+        // Kept with the session record, for an exit report about this run.
+        ErrorReports.serversChanged();
+        expect(ErrorReports.session!.servers, servers);
+        expect(SessionRecord.fromJson(jsonDecode(jsonEncode(ErrorReports.session!.toJson())))!.servers, servers);
+      });
+
+      test('"Unexpected exit" carries the dying session\'s servers, not this one\'s', () async {
+        const dying = {'jellyfin': 2, 'emby': 0, 'plex': 1, 'smb': 2, 'youtube': 0, 'episodes': 9000, 'movies': 1500, 'songs': 0, 'musicVideos': 0};
+        ErrorReports.serversContext = () => const {'jellyfin': 1, 'emby': 0, 'plex': 0, 'smb': 0, 'youtube': 0, 'episodes': 5, 'movies': 0, 'songs': 0, 'musicVideos': 0};
+        await launchAfter(previous()..servers = dying);
+        expect(await messages(), ['Unexpected exit']);
+        final contexts = ((await sent.events()).single['contexts']! as Map).cast<String, Object?>();
+        expect(contexts['servers'], dying);
+      });
     });
 
     test('in the background, or a clean exit: nothing', () async {

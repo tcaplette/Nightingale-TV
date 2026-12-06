@@ -299,7 +299,8 @@ class JellyfinClient implements MediaServer {
       Set<String> channelRoots = const {},
       bool providerIds = false,
       void Function(String status)? onStatus,
-      void Function(List<ServerLibrary> libraries)? onLibraries}) async {
+      void Function(List<ServerLibrary> libraries)? onLibraries,
+      IndexFinish? finish}) async {
     final libraries = (await this.libraries()).where((l) => l.isVideo || l.isMusic).toList();
     // Only a profile with several servers asks for them (multi-server D4).
     final ids = providerIds ? ',ProviderIds' : '';
@@ -378,7 +379,17 @@ class JellyfinClient implements MediaServer {
       }));
       PlaybackDiagnostics.note('SCAN', '${lib.name}: ${DateTime.now().difference(scanStart).inMilliseconds} ms');
     }
-    final index = await IndexBuilder.jellyfin(
+    // The roots go into the build's worker with the items, which applies
+    // them (and saves the part) before it hands the index back.
+    ScanRoots? roots;
+    if (channelRoots.isNotEmpty) {
+      onStatus?.call(tr.scanningChannelSources);
+      final rootsStart = DateTime.now();
+      roots = await fetchRoots(this, channelRoots);
+      PlaybackDiagnostics.note('SCAN', '${channelRoots.length} channel roots: '
+          '${DateTime.now().difference(rootsStart).inMilliseconds} ms');
+    }
+    return IndexBuilder.jellyfin(
       seriesItems: series,
       episodeItems: episodes,
       movieItems: movies,
@@ -386,14 +397,11 @@ class JellyfinClient implements MediaServer {
       songItems: songs,
       musicVideoItems: musicVideos,
       poolsByItem: poolsByItem,
+      roots: roots,
+      finish: finish,
+      // The items are only for the index: not kept here too.
+      handOver: true,
     );
-    if (channelRoots.isEmpty) return index;
-    onStatus?.call(tr.scanningChannelSources);
-    final rootsStart = DateTime.now();
-    final roots = await fetchRoots(this, channelRoots);
-    PlaybackDiagnostics.note('SCAN', '${channelRoots.length} channel roots: '
-        '${DateTime.now().difference(rootsStart).inMilliseconds} ms');
-    return index.withRoots(roots.found, missing: roots.missing);
   }
 
   /// Item types that are videos, not folders: a root of one is that video.
@@ -600,7 +608,9 @@ class JellyfinClient implements MediaServer {
     final source = sources.where((s) => s['Id'] == itemId).firstOrNull ?? sources.firstOrNull;
     if (source == null) throw ServerException(tr.theServerHas);
     final url = source['TranscodingUrl'] as String?;
-    if (!forceTranscode && source['SupportsDirectPlay'] == true) return const PlaybackDecision.direct();
+    // The answer lists the audio tracks: no request of their own (audio-tracks D2).
+    final audio = parseAudioTracks(source);
+    if (!forceTranscode && source['SupportsDirectPlay'] == true) return PlaybackDecision.direct(audioTracks: audio);
     if (url == null) throw ServerException(tr.theServerWould);
     final template = transcodeTemplate(url);
     final video = (source['MediaStreams'] as List? ?? const [])
@@ -610,7 +620,37 @@ class JellyfinClient implements MediaServer {
     return PlaybackDecision.transcode(template,
         directStream: !forceTranscode && copiesVideo(template, source),
         sourceBitrate: ((video?['BitRate'] ?? source['Bitrate']) as num?)?.toInt(),
-        sourceCodec: video?['Codec'] as String?);
+        sourceCodec: video?['Codec'] as String?,
+        audioTracks: audio);
+  }
+
+  /// The audio streams of [source] (a media source, or an item whose first
+  /// media source is read), in the file's order: `Index` as the server's
+  /// id, `Language`, `Title`, `Channels`, `Codec`, `IsDefault`, and the
+  /// commentary and audio description flags where the server gives them.
+  @visibleForTesting
+  static List<AudioTrack> parseAudioTracks(Map<String, Object?> source) {
+    final media = (source['MediaSources'] as List? ?? const []).whereType<Map<String, Object?>>().firstOrNull;
+    final streams = ((source['MediaStreams'] ?? media?['MediaStreams']) as List? ?? const [])
+        .whereType<Map<String, Object?>>()
+        .where((m) => m['Type'] == 'Audio' && m['Index'] is num && m['IsExternal'] != true)
+        .toList()
+      ..sort((a, b) => (a['Index'] as num).compareTo(b['Index'] as num));
+    String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    return [
+      for (final (i, m) in streams.indexed)
+        AudioTrack(
+          position: i,
+          serverId: '${(m['Index'] as num).toInt()}',
+          language: text(m['Language']),
+          title: text(m['Title']),
+          channels: (m['Channels'] as num?)?.toInt(),
+          codec: text(m['Codec'])?.toLowerCase(),
+          isDefault: m['IsDefault'] == true,
+          isCommentary: m['IsCommentary'] == true || '${m['DisplayTitle'] ?? ''}'.toLowerCase().contains('commentary'),
+          isDescription: m['IsHearingImpaired'] != true && (m['IsVisualImpaired'] == true || m['IsAudioDescription'] == true),
+        ),
+    ];
   }
 
   /// Whether the conversion at [template] copies [source]'s video.
@@ -655,19 +695,29 @@ class JellyfinClient implements MediaServer {
   /// One transcode job's URL: [template] (see [transcodeTemplate]) joined at
   /// [startAt], under its own [playSessionId]. [burn]: the subtitle stream
   /// drawn into the picture (`SubtitleStreamIndex` with the Encode method;
-  /// the server then re-encodes the video).
+  /// the server then re-encodes the video). [audio]: the audio stream
+  /// converted (`AudioStreamIndex`), a direct stream's remux included.
   @override
   Future<Uri> transcodeUri(Uri template,
-          {required String playSessionId, required Duration startAt, SubtitleTrack? burn}) async =>
+          {required String playSessionId, required Duration startAt, SubtitleTrack? burn, AudioTrack? audio}) async =>
       template.replace(queryParameters: {
         for (final e in template.queryParameters.entries)
-          if (!_jobParams.contains(e.key.toLowerCase())) e.key: e.value,
+          if (!_jobParams.contains(e.key.toLowerCase()) && !(audio != null && e.key.toLowerCase() == 'audiostreamindex'))
+            e.key: e.value,
         'PlaySessionId': playSessionId,
         'StartTimeTicks': '${startAt.inMicroseconds * 10}',
         if (burn != null) ...{'SubtitleStreamIndex': burn.id, 'SubtitleMethod': 'Encode'},
+        'AudioStreamIndex': ?audio?.serverId,
       });
 
+  /// Replaced at every join; `AudioStreamIndex` only when a track is named,
+  /// so a job asked for none keeps the server's own choice.
   static const _jobParams = {'starttimeticks', 'playsessionid', 'subtitlestreamindex', 'subtitlemethod'};
+
+  /// The item's audio streams, from its own listing (the export's input).
+  @override
+  Future<List<AudioTrack>> audioTracks(String itemId) async =>
+      parseAudioTracks(await getMap('/Users/$userId/Items/$itemId', {'Fields': 'MediaStreams,MediaSources'}));
 
   /// The item's subtitle streams, from its own listing (not `PlaybackInfo`,
   /// which the direct-play path never asks).

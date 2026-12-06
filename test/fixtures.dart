@@ -29,8 +29,10 @@ LibraryIndex fakeLibrary({
   String commercialPool = fakePoolId,
   List<Map<String, Object?>> songs = const [],
   List<Map<String, Object?>> musicVideos = const [],
+  int? showYear = 2000,
 }) {
   final items = fakeItems(
+      showYear: showYear,
       shows: shows,
       genres: genres,
       ratings: ratings,
@@ -88,6 +90,7 @@ FakeItems fakeItems({
   Map<int, String> movieRatings = const {},
   Duration episodeLength = const Duration(minutes: 22),
   List<Duration> commercials = const [],
+  int? showYear = 2000,
 }) {
   final series = <Map<String, Object?>>[];
   final episodes = <Map<String, Object?>>[];
@@ -97,7 +100,7 @@ FakeItems fakeItems({
       'Id': id,
       'Name': name,
       'Type': 'Series',
-      'ProductionYear': 2000,
+      'ProductionYear': ?showYear,
       'Genres': genres[name] ?? const [],
       'OfficialRating': ?ratings[name],
     });

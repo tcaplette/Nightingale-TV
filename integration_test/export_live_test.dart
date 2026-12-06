@@ -19,12 +19,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/app_state.dart';
+import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
 import 'package:nightingale_tv/export/export_service.dart';
 import 'package:nightingale_tv/export/ssdp_responder.dart';
 import 'package:nightingale_tv/profiles/household.dart';
 
 final _env = Platform.environment;
+
+/// The exported profile's id, while [_withExport] runs.
+late String _profileId;
 
 /// Signs in from the environment, exports the profile on a free loopback
 /// port and runs [body] with it; skipped when no server is set.
@@ -76,6 +80,7 @@ Future<void> _withExport(WidgetTester tester,
         }
         expect(app.phase, AppPhase.ready, reason: app.syncError ?? '');
         final profile = household.current!;
+        _profileId = profile.id;
 
         // Nothing on the real network but the HTTP port.
         service = ExportService(household, ssdp: () => SsdpResponder()..sendOverride = (_, _, _) {});
@@ -111,6 +116,44 @@ Future<void> _withExport(WidgetTester tester,
 }
 
 void main() {
+  // audio-tracks 7.5: the export plays the main track of "Commentary First"
+  // (test media, make_media.sh), whose first and default track is the
+  // commentary. Main is -34 dB in the clip, the commentary -44 dB.
+  testWidgets('the export plays the main track, not a commentary listed first', (tester) async {
+    await _withExport(tester, (app, service, port, http, dir) async {
+      final movie = app.library.movies.where((m) => m.title.startsWith('Commentary First')).firstOrNull;
+      if (movie == null) return markTestSkipped('The server has no "Commentary First" (tool/test_servers/make_media.sh).');
+      final ch = await app.createCustomChannel(
+          'Audio', ChannelSource(items: [movie.id], exact: true, includeMovies: true, includeEpisodes: false));
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final response = await (await http.getUrl(Uri.parse('http://127.0.0.1:$port/stream/${ch.number}.ts'))).close();
+      expect(response.statusCode, 200);
+      final file = File('${dir.path}/audio.ts');
+      final out = file.openWrite();
+      final sub = response.listen(out.add);
+      await Future<void>.delayed(const Duration(seconds: 15));
+      await sub.cancel();
+      await out.close();
+      Future<double> level(String input, String what) async {
+        final r = await Process.run('ffmpeg', [
+          '-hide_banner', '-nostdin', '-i', input, '-map', '0:a:0', '-af', 'volumedetect', '-f', 'null', '-',
+        ]);
+        final mean = RegExp(r'mean_volume: (-?[0-9.]+) dB').firstMatch('${r.stderr}')?.group(1);
+        // ignore: avoid_print
+        print('Export live: $what of channel ${ch.number} (${movie.title}): audio mean $mean dB (main -34, commentary -44)');
+        expect(mean, isNotNull, reason: '${r.stderr}');
+        return double.parse(mean!);
+      }
+
+      expect(await level(file.path, 'the tuner stream'), closeTo(-34, 3));
+
+      // The web player's HLS stream, from the same feed.
+      final packager = await service.hls.shared(app, _profileId, ch);
+      await Future<void>.delayed(const Duration(seconds: 12));
+      expect(await level('${packager.dir.path}/index.m3u8', 'the web player\'s HLS'), closeTo(-34, 3));
+    });
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   testWidgets('a real channel streams continuously over HTTP', (tester) async {
     await _withExport(tester, (app, service, port, http, dir) async {
         final channel = app.channels.first;

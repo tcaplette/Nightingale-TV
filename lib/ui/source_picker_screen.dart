@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../channels/channel.dart';
 import '../channels/channel_generator.dart';
+import '../channels/source_summary.dart';
 import '../commercials/commercial_pool.dart';
 import '../l10n/generated_names.dart';
 import '../library/library_index.dart';
@@ -15,13 +16,9 @@ import '../l10n/tr.dart';
 /// "Plays 80s Sitcoms (collection), Cheers and every 80s or 90s comedy
 /// movie.": each pick of [source], in one line.
 String describeSource(ChannelSource source, LibraryIndex library) {
-  String either(List<String> words) =>
-      words.length <= 1 ? words.join() : tr.or(words.sublist(0, words.length - 1).join(tr.listSeparator), words.last);
-  final genres = [for (final g in source.genres) displayGenre(g).toLowerCase()];
-  final decades = [for (final d in [...source.decades]..sort()) displayDecade(decadeName(d))];
-  final kind = decades.isNotEmpty && genres.isNotEmpty
-      ? tr.decadesGenres(either(decades), either(genres))
-      : decades.isNotEmpty ? either(decades) : either(genres);
+  // A generated channel's or Evening block's members, by its theme.
+  if (source.exact) return describeExact(source);
+  final kind = sourceKind(source);
   final picks = [
     for (final r in source.roots) r.label.split(' › ').last,
     for (final key in source.seriesKeys) library.seriesByKey[key]?.name ?? key.split('|').first,
@@ -93,16 +90,32 @@ class _SourcePickerScreenState extends State<SourcePickerScreen> {
     super.dispose();
   }
 
-  ChannelSource get _source => ChannelSource(
-        seriesKeys: _shows.toList()..sort(),
-        genres: _genres.toList()..sort(),
-        decades: _decades.toList()..sort(),
-        // Nothing picked means nothing, not "every show".
-        includeEpisodes: _shows.isNotEmpty || _everyShow,
-        includeMovies: _movies,
-        roots: _roots,
-        ratingFloor: widget.initial.ratingFloor,
-      );
+  ChannelSource get _source {
+    final picked = ChannelSource(
+      seriesKeys: _shows.toList()..sort(),
+      genres: _genres.toList()..sort(),
+      decades: _decades.toList()..sort(),
+      // Nothing picked means nothing, not "every show".
+      includeEpisodes: _shows.isNotEmpty || _everyShow,
+      includeMovies: _movies,
+      roots: _roots,
+      ratingFloor: widget.initial.ratingFloor,
+    );
+    // A generated Evening block's exact source (lineup-rewrite D1) stays
+    // as it was until a pick changes; then it's the user's own filter.
+    final initial = widget.initial;
+    return initial.exact && picked == ChannelSource(
+      seriesKeys: [...initial.seriesKeys]..sort(),
+      genres: [...initial.genres]..sort(),
+      decades: [...initial.decades]..sort(),
+      includeEpisodes: initial.includeEpisodes,
+      includeMovies: initial.includeMovies,
+      roots: initial.roots,
+      ratingFloor: initial.ratingFloor,
+    )
+        ? initial
+        : picked;
+  }
 
   /// Picking a genre or decade with Shows and Movies both off turns Shows
   /// on, so the pick plays something.

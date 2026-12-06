@@ -1,3 +1,8 @@
+// Real-time: ffmpeg encodes a channel live for 3 minutes, so it needs the
+// CPU to itself. Run apart from a wide parallel run (dart_test.yaml).
+@Tags(['realtime'])
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

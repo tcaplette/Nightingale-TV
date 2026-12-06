@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
 import '../commercials/break_plan.dart';
 import '../library/pool_root.dart';
 import 'channel_generator.dart' show migrateGenres;
@@ -267,6 +269,8 @@ class ChannelSource {
     this.roots = const [],
     this.ratingFloor,
     this.excluded = const [],
+    this.items = const [],
+    this.exact = false,
   });
 
   /// Genre names, merged (see `genresOf`). Empty = any genre.
@@ -299,6 +303,16 @@ class ChannelSource {
   /// `ChannelGenerator.spreadTitles`). Older lineups also listed movies.
   final List<String> excluded;
 
+  /// Generated channels and blocks (lineup-rewrite D1): the movies, songs
+  /// and music videos placed on them, by id. Played only with [exact].
+  final List<String> items;
+
+  /// Generated channels and blocks only (lineup-rewrite D1): play exactly
+  /// [seriesKeys] (whole shows) and [items]. [genres], [decades] and the
+  /// include flags then add nothing; they stay for the summary line and for
+  /// older app versions, which read the source as a filter.
+  final bool exact;
+
   /// Plays songs or music videos.
   bool get isMusic => includeSongs || includeMusicVideos;
 
@@ -319,6 +333,8 @@ class ChannelSource {
     List<PoolRoot>? roots,
     RatingFloor? Function()? ratingFloor,
     List<String>? excluded,
+    List<String>? items,
+    bool? exact,
   }) =>
       ChannelSource(
         genres: genres ?? this.genres,
@@ -331,7 +347,30 @@ class ChannelSource {
         roots: roots ?? this.roots,
         ratingFloor: ratingFloor != null ? ratingFloor() : this.ratingFloor,
         excluded: excluded ?? this.excluded,
+        items: items ?? this.items,
+        exact: exact ?? this.exact,
       );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChannelSource &&
+      listEquals(other.genres, genres) &&
+      listEquals(other.seriesKeys, seriesKeys) &&
+      other.includeEpisodes == includeEpisodes &&
+      other.includeMovies == includeMovies &&
+      other.includeSongs == includeSongs &&
+      other.includeMusicVideos == includeMusicVideos &&
+      listEquals(other.decades, decades) &&
+      listEquals([for (final r in other.roots) r.itemId], [for (final r in roots) r.itemId]) &&
+      other.ratingFloor == ratingFloor &&
+      listEquals(other.excluded, excluded) &&
+      listEquals(other.items, items) &&
+      other.exact == exact;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(genres), Object.hashAll(seriesKeys), includeEpisodes, includeMovies,
+      includeSongs, includeMusicVideos, Object.hashAll(decades), Object.hashAll([for (final r in roots) r.itemId]),
+      ratingFloor, Object.hashAll(excluded), Object.hashAll(items), exact);
 
   Map<String, Object?> toJson() => {
         if (genres.isNotEmpty) 'genres': genres,
@@ -344,6 +383,8 @@ class ChannelSource {
         if (roots.isNotEmpty) 'roots': [for (final r in roots) r.toJson()],
         if (ratingFloor != null) 'ratingFloor': ratingFloor!.name,
         if (excluded.isNotEmpty) 'excluded': excluded,
+        if (items.isNotEmpty) 'items': items,
+        if (exact) 'exact': true,
       };
 
   factory ChannelSource.fromJson(Map<String, Object?> j) => ChannelSource(
@@ -359,6 +400,8 @@ class ChannelSource {
         roots: [for (final r in (j['roots'] as List? ?? const []).cast<Map<String, Object?>>()) PoolRoot.fromJson(r)],
         ratingFloor: RatingFloor.fromName(j['ratingFloor']),
         excluded: (j['excluded'] as List?)?.cast<String>() ?? const [],
+        items: (j['items'] as List?)?.cast<String>() ?? const [],
+        exact: j['exact'] as bool? ?? false,
       );
 }
 

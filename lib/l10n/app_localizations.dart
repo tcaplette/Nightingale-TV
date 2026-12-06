@@ -5674,6 +5674,18 @@ abstract class AppLocalizations {
   /// **'every {genreText} movie'**
   String everyMovie(Object genreText);
 
+  /// The movies placed on a generated channel or Evening block (lineup-rewrite): "Plays comedy movies."
+  ///
+  /// In en, this message translates to:
+  /// **'{genreText} movies'**
+  String placedMovies(Object genreText);
+
+  /// The movies placed on a generated mix channel (lineup-rewrite): "Plays movies."
+  ///
+  /// In en, this message translates to:
+  /// **'movies'**
+  String get placedMovies2;
+
   /// No description provided for @everyMovie2.
   ///
   /// In en, this message translates to:
@@ -5685,6 +5697,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'every {genreText} show'**
   String everyShow(Object genreText);
+
+  /// A generated channel's own shows of a genre or decade (lineup-rewrite): "Plays 90s comedy shows."
+  ///
+  /// In en, this message translates to:
+  /// **'{genreText} shows'**
+  String placedShows(Object genreText);
+
+  /// A generated mix channel's own shows (lineup-rewrite): "Plays shows."
+  ///
+  /// In en, this message translates to:
+  /// **'shows'**
+  String get placedShows2;
 
   /// No description provided for @or.
   ///
@@ -10297,7 +10321,7 @@ abstract class AppLocalizations {
   /// No description provided for @youTubeTerms.
   ///
   /// In en, this message translates to:
-  /// **'By signing in you agree to YouTube\'s Terms of Service and the Nightingale TV privacy policy.'**
+  /// **'By signing in you agree to YouTube\'s Terms of Service, the Nightingale TV terms of service and the Nightingale TV privacy policy.'**
   String get youTubeTerms;
 
   /// No description provided for @youTubeTermsOfService.
@@ -10311,6 +10335,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Privacy policy'**
   String get privacyPolicy;
+
+  /// YouTube sign-in consent and the about page: the label under the QR code of the Nightingale TV terms of service.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of service'**
+  String get termsOfService;
 
   /// No description provided for @youTubeEnterCode.
   ///
@@ -10407,6 +10437,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use my own client'**
   String get useMyOwnClient;
+
+  /// YouTube code step, under the code: offered when signing in with Nightingale TV's Google client is blocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t sign in with Nightingale TV\'s client? Use your own Google client.'**
+  String get youTubeOwnClientHint;
+
+  /// YouTube code step: button that opens the own Google client screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Use my own Google client'**
+  String get useMyOwnGoogleClient;
 
   /// No description provided for @signInToYouTubeAgain.
   ///
@@ -10689,6 +10731,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Undo lineup cleanup'**
   String get undoLineupCleanup;
+
+  /// Button on an undo point saved before the one-time lineup rebuild that gives every title one home channel.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo lineup rebuild'**
+  String get undoLineupRebuild;
+
+  /// Title of the one-time notice after the lineup was rebuilt so every title airs on one channel.
+  ///
+  /// In en, this message translates to:
+  /// **'Your channels were rebuilt'**
+  String get lineupRebuiltTitle;
+
+  /// Body of the one-time notice after the lineup rebuild.
+  ///
+  /// In en, this message translates to:
+  /// **'Every show, movie and song now airs on one channel, so your channels no longer repeat each other. Your library makes {count, plural, =1{1 channel} other{{count} channels}} now. To go back to the old lineup, restore the undo point in Backups.'**
+  String lineupRebuiltMessage(int count);
+
+  /// Menu row for the Channels setting: how many generated channels the lineup has at most.
+  ///
+  /// In en, this message translates to:
+  /// **'Channels: {value}'**
+  String channelsSetting(String value);
+
+  /// The Channels setting on Automatic; capacity is how many channels the library fills without repeats.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic (up to {capacity})'**
+  String channelsAutomaticUpTo(int capacity);
+
+  /// Under the Channels setting: the most channels the library can fill without repeating itself.
+  ///
+  /// In en, this message translates to:
+  /// **'{capacity, plural, =1{Your library fills 1 channel without repeats.} other{Your library fills up to {capacity} channels without repeats.}}'**
+  String channelsFillUpTo(int capacity);
+
+  /// Explains the Automatic choice of the Channels setting.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic makes every channel your library fills, up to 60.'**
+  String get channelsAutomaticHelp;
+
+  /// Title of the picker for the Channels setting.
+  ///
+  /// In en, this message translates to:
+  /// **'How many channels?'**
+  String get howManyChannels;
+
+  /// The Music channels setting: generated radio and music video channels on or off.
+  ///
+  /// In en, this message translates to:
+  /// **'Music channels'**
+  String get musicChannels;
+
+  /// Menu row for the Music channels setting; value is On or Off.
+  ///
+  /// In en, this message translates to:
+  /// **'Music channels: {value}'**
+  String musicChannelsValue(String value);
+
+  /// Explains the Music channels setting.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio and music video channels made from your music. Ones you made yourself stay.'**
+  String get musicChannelsHelp;
+
+  /// Heading of the web admin's section with the Channels and Music channels settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Lineup'**
+  String get lineupSettings;
+
+  /// Menu button and web admin action that removes what the app remembers a profile watched.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear watch history'**
+  String get clearWatchHistory;
+
+  /// Title of the confirmation before clearing a profile's watch history.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear watch history?'**
+  String get clearWatchHistoryQuestion;
+
+  /// Confirmation text before clearing a profile's watch history; name is the profile's name.
+  ///
+  /// In en, this message translates to:
+  /// **'What this app remembers {name} watched is removed, on every device in the household, so recently watched programs no longer wait at the back of the channels. What your servers and shares remember stays.'**
+  String clearWatchHistoryMessage(String name);
+
+  /// Shown after a profile's watch history was cleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch history cleared'**
+  String get watchHistoryCleared;
 
   /// No description provided for @undoTitle.
   ///
@@ -11529,6 +11667,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep this server\'s profiles, channels and settings in step with the household\'s TVs. The server\'s accounts and their profiles stay on the server.'**
   String get accountServerIntro;
+
+  /// No description provided for @audioMono.
+  ///
+  /// In en, this message translates to:
+  /// **'Mono'**
+  String get audioMono;
+
+  /// No description provided for @audioStereo.
+  ///
+  /// In en, this message translates to:
+  /// **'Stereo'**
+  String get audioStereo;
+
+  /// No description provided for @audioCommentary.
+  ///
+  /// In en, this message translates to:
+  /// **'Commentary'**
+  String get audioCommentary;
+
+  /// No description provided for @audioDescriptionTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio description'**
+  String get audioDescriptionTrack;
+
+  /// No description provided for @audioButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get audioButton;
+
+  /// No description provided for @audioValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio: {name}'**
+  String audioValue(Object name);
+
+  /// No description provided for @audioOnlyOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Only one audio track'**
+  String get audioOnlyOne;
 }
 
 class _AppLocalizationsDelegate

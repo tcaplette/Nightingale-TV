@@ -243,6 +243,46 @@ void main() {
     expect(out['order'], ['main', 'plex-1', 'emby-4']);
   });
 
+  test('watch history (lineup-rewrite D8): one seen record per program, the newer time winning', () {
+    final history = {
+      'seen': {
+        'movie-1': {'at': '2026-12-03T21:45:00.000Z'},
+        'ep-7': {'at': '2026-12-02T20:00:00.000Z', 'show': 'show a|2001'},
+      },
+    };
+    final records = RecordCodec.seen(_pid, history);
+    expect(records, {
+      recordId(SyncSchema.seen, '$_pid/movie-1'): {'at': '2026-12-03T21:45:00.000Z'},
+      recordId(SyncSchema.seen, '$_pid/ep-7'): {'at': '2026-12-02T20:00:00.000Z', 'show': 'show a|2001'},
+    });
+    expect(RecordCodec.seen(_pid, RecordCodec.applySeen(null, records)), records, reason: 'round trip');
+    for (final r in records.values) {
+      expect((r! as Map).keys.toSet().difference(SyncSchema.knownKeys[SyncSchema.seen]!), isEmpty);
+    }
+    expect(SyncSchema.kinds, contains(SyncSchema.seen));
+    expect(SyncSchema.syncsProfileFile(SyncSchema.watchHistoryFile), isTrue);
+
+    // Another device's older time doesn't move a program back; a newer one
+    // wins; a delete (pruned there) removes it.
+    final applied = RecordCodec.applySeen(history, {
+      recordId(SyncSchema.seen, '$_pid/movie-1'): {'at': '2026-11-01T00:00:00.000Z'},
+      recordId(SyncSchema.seen, '$_pid/ep-7'): {'at': '2026-12-04T08:00:00.000Z', 'show': 'show a|2001'},
+      recordId(SyncSchema.seen, '$_pid/ep-8'): null,
+    });
+    expect(applied, {
+      'seen': {
+        'movie-1': {'at': '2026-12-03T21:45:00.000Z'},
+        'ep-7': {'at': '2026-12-04T08:00:00.000Z', 'show': 'show a|2001'},
+      },
+    });
+    expect(RecordCodec.applySeen(applied, {recordId(SyncSchema.seen, '$_pid/movie-1'): null}), {
+      'seen': {
+        'ep-7': {'at': '2026-12-04T08:00:00.000Z', 'show': 'show a|2001'},
+      },
+    });
+    expect(RecordCodec.seen(_pid, null), isEmpty);
+  });
+
   test('share history syncs only when it stays on the device', () {
     const file = '0123456789abcdef0123.json';
     final mine = {'k1': [1, 2, 3, 4]};

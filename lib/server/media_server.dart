@@ -1,6 +1,9 @@
+import '../playback/audio_tracks.dart';
+export '../playback/audio_tracks.dart' show AudioTrack;
 import '../commercials/commercial_pool.dart';
 import '../library/library_index.dart';
 import 'live_tv.dart';
+import '../library/index_builder.dart';
 
 /// The kinds of media server a profile can sign in to.
 enum ServerKind {
@@ -318,13 +321,13 @@ class ServerLibrary {
 /// [transcodeTemplate]: a direct stream when it keeps the video
 /// ([directStream]), a transcode otherwise.
 class PlaybackDecision {
-  const PlaybackDecision.direct()
+  const PlaybackDecision.direct({this.audioTracks = const []})
       : transcodeTemplate = null,
         directStream = false,
         sourceBitrate = null,
         sourceCodec = null;
   const PlaybackDecision.transcode(Uri this.transcodeTemplate,
-      {this.directStream = false, this.sourceBitrate, this.sourceCodec});
+      {this.directStream = false, this.sourceBitrate, this.sourceCodec, this.audioTracks = const []});
 
   final Uri? transcodeTemplate;
 
@@ -335,6 +338,10 @@ class PlaybackDecision {
   /// knows them; null when it doesn't.
   final int? sourceBitrate;
   final String? sourceCodec;
+
+  /// The item's audio tracks as the server's answer lists them
+  /// (audio-tracks D2), in the file's order; empty when it didn't say.
+  final List<AudioTrack> audioTracks;
 
   bool get transcode => transcodeTemplate != null;
 }
@@ -508,13 +515,16 @@ abstract interface class MediaServer {
   /// The whole index of the user's video and music libraries (see
   /// `fetchLibraryIndex`), with the programs under each of [channelRoots]
   /// (channel and block source roots) recorded. With [providerIds], titles'
-  /// TVDB, TMDB and IMDb ids are asked for too (multi-server).
+  /// TVDB, TMDB and IMDb ids are asked for too (multi-server). With
+  /// [finish], the worker that builds the index also saves it as a server's
+  /// library part (multi-server-memory D2) and marks it written.
   Future<LibraryIndex> fetchLibraryIndex(
       {List<CommercialPool> pools = const [],
       Set<String> channelRoots = const {},
       bool providerIds = false,
       void Function(String status)? onStatus,
-      void Function(List<ServerLibrary> libraries)? onLibraries});
+      void Function(List<ServerLibrary> libraries)? onLibraries,
+      IndexFinish? finish});
 
   /// The ids of the videos under root [rootId] (a library, folder, show,
   /// season or collection), recursively; nothing else of them.
@@ -544,8 +554,16 @@ abstract interface class MediaServer {
   /// [playSessionId]. Plex asks for the job's decision first. [burn]: a
   /// subtitle track the server draws into the picture (one whose
   /// [SubtitleTrack.burnsWhenConverting]); none asks for no subtitles.
+  /// [audio]: the audio track converted (audio-tracks D5), one of the
+  /// decision's [PlaybackDecision.audioTracks]; null for the server's
+  /// own choice.
   Future<Uri> transcodeUri(Uri template,
-      {required String playSessionId, required Duration startAt, SubtitleTrack? burn});
+      {required String playSessionId, required Duration startAt, SubtitleTrack? burn, AudioTrack? audio});
+
+  /// The audio tracks of [itemId] in the file's order, from one item
+  /// request (the Live TV export's input, audio-tracks D7); none when the
+  /// server can't say.
+  Future<List<AudioTrack>> audioTracks(String itemId);
 
   /// The subtitle tracks of [itemId], embedded and external, in the
   /// server's order (one item request).

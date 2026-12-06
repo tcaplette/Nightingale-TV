@@ -3247,12 +3247,28 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String placedMovies(Object genreText) {
+    return '$genreTextの映画';
+  }
+
+  @override
+  String get placedMovies2 => '映画';
+
+  @override
   String get everyMovie2 => '映画すべて';
 
   @override
   String everyShow(Object genreText) {
     return '$genreTextの番組すべて';
   }
+
+  @override
+  String placedShows(Object genreText) {
+    return '$genreTextの番組';
+  }
+
+  @override
+  String get placedShows2 => '番組';
 
   @override
   String or(Object genresCount, Object last) {
@@ -6121,13 +6137,16 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get youTubeTerms =>
-      'サインインすると、YouTube 利用規約と Nightingale TV のプライバシーポリシーに同意したことになります。';
+      'サインインすると、YouTube 利用規約、Nightingale TV 利用規約、Nightingale TV のプライバシーポリシーに同意したことになります。';
 
   @override
   String get youTubeTermsOfService => 'YouTube 利用規約';
 
   @override
   String get privacyPolicy => 'プライバシーポリシー';
+
+  @override
+  String get termsOfService => '利用規約';
 
   @override
   String youTubeEnterCode(String address) {
@@ -6186,6 +6205,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get useMyOwnClient => '自分のクライアントを使う';
+
+  @override
+  String get youTubeOwnClientHint =>
+      'Nightingale TV のクライアントでサインインできない場合は、自分の Google クライアントを使ってください。';
+
+  @override
+  String get useMyOwnGoogleClient => '自分の Google クライアントを使う';
 
   @override
   String get signInToYouTubeAgain => 'YouTube にもう一度サインインしてください';
@@ -6352,6 +6378,67 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get undoLineupCleanup => 'ラインナップの整理を元に戻す';
+
+  @override
+  String get undoLineupRebuild => 'ラインナップの再構築を元に戻す';
+
+  @override
+  String get lineupRebuiltTitle => 'チャンネルを再構築しました';
+
+  @override
+  String lineupRebuiltMessage(int count) {
+    return 'すべての番組、映画、曲が1つのチャンネルだけで放送されるようになり、チャンネル同士で同じ内容を繰り返さなくなりました。ライブラリから$count個のチャンネルが作られています。以前のラインナップに戻すには、バックアップで元に戻すポイントを復元してください。';
+  }
+
+  @override
+  String channelsSetting(String value) {
+    return 'チャンネル数: $value';
+  }
+
+  @override
+  String channelsAutomaticUpTo(int capacity) {
+    return '自動（最大$capacity）';
+  }
+
+  @override
+  String channelsFillUpTo(int capacity) {
+    return 'ライブラリで、繰り返しなしに最大$capacity個のチャンネルを埋められます。';
+  }
+
+  @override
+  String get channelsAutomaticHelp => '自動では、ライブラリで埋められるチャンネルを最大60個まで作成します。';
+
+  @override
+  String get howManyChannels => 'チャンネル数';
+
+  @override
+  String get musicChannels => '音楽チャンネル';
+
+  @override
+  String musicChannelsValue(String value) {
+    return '音楽チャンネル: $value';
+  }
+
+  @override
+  String get musicChannelsHelp =>
+      '音楽から作られるラジオとミュージックビデオのチャンネルです。自分で作ったチャンネルは残ります。';
+
+  @override
+  String get lineupSettings => 'ラインナップ';
+
+  @override
+  String get clearWatchHistory => '視聴履歴を消去';
+
+  @override
+  String get clearWatchHistoryQuestion => '視聴履歴を消去しますか？';
+
+  @override
+  String clearWatchHistoryMessage(String name) {
+    return '$nameさんの視聴についてこのアプリが覚えている内容を、家庭内のすべての端末で消去します。最近見た番組がチャンネルの後回しにならなくなります。サーバーや共有フォルダーの記録は残ります。';
+  }
+
+  @override
+  String get watchHistoryCleared => '視聴履歴を消去しました';
 
   @override
   String undoTitle(Object action, Object time) {
@@ -6868,4 +6955,27 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get accountServerIntro =>
       'このサーバーのプロフィール、チャンネル、設定を世帯のテレビと同じ状態に保ちます。サーバーのアカウントとそのプロフィールの割り当てはサーバーに残ります。';
+
+  @override
+  String get audioMono => 'モノラル';
+
+  @override
+  String get audioStereo => 'ステレオ';
+
+  @override
+  String get audioCommentary => 'コメンタリー';
+
+  @override
+  String get audioDescriptionTrack => '音声解説';
+
+  @override
+  String get audioButton => '音声';
+
+  @override
+  String audioValue(Object name) {
+    return '音声：$name';
+  }
+
+  @override
+  String get audioOnlyOne => '音声トラックは1つだけです';
 }

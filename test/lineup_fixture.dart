@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -287,3 +288,221 @@ class FixtureLibrary {
 }
 
 enum ServerShape { jellyfin, emby, plex }
+
+/// A synthetic library shaped like the lineup-rewrite baseline (design D11):
+/// show and movie genres at the rates a typical server tags them, years
+/// leaning recent from 1965, 22- or 44-minute episodes in 13-episode seasons
+/// a year apart, 85–150 minute movies, songs and music videos in ten music
+/// genres. [unnamed] episodes have no show (the Unknown show). With
+/// [tagged] false nothing has a genre. The same arguments give the same
+/// library.
+LibraryIndex syntheticLibrary(
+    {int seed = 42, int shows = 120, int movies = 500, int songs = 3000, int videos = 300, int unnamed = 0, bool tagged = true}) {
+  final rng = Random(seed);
+  const showGenres = <(String, double)>[
+    ('Comedy', .38), ('Drama', .36), ('Action', .14), ('Adventure', .14), ('Crime', .16), ('Science Fiction', .1),
+    ('Fantasy', .08), ('Animation', .12), ('Thriller', .1), ('Mystery', .1), ('Horror', .05), ('Romance', .08),
+    ('Documentary', .08), ('Family', .08), ('Reality', .06), ('Kids', .05), ('Western', .02), ('War', .02),
+    ('History', .03),
+  ];
+  const movieGenres = <(String, double)>[
+    ('Comedy', .34), ('Drama', .42), ('Action', .26), ('Adventure', .2), ('Crime', .16), ('Science Fiction', .14),
+    ('Fantasy', .1), ('Animation', .06), ('Thriller', .24), ('Mystery', .08), ('Horror', .12), ('Romance', .14),
+    ('Documentary', .04), ('Family', .1), ('Western', .03), ('War', .04), ('History', .04), ('Music', .03),
+  ];
+  // Drawn whether or not they're kept, so [tagged] changes nothing else.
+  List<String> pickGenres(List<(String, double)> pool) {
+    final g = [for (final (name, p) in pool) if (rng.nextDouble() < p) name];
+    final picked = g.isEmpty ? [pool[rng.nextInt(4)].$1] : g.take(4).toList();
+    return tagged ? picked : const [];
+  }
+
+  int year() => 1965 + (pow(rng.nextDouble(), .55) * 58).round();
+  final series = <SeriesEntry>[];
+  final episodes = <MediaEntry>[];
+  for (var s = 0; s < shows; s++) {
+    final y = year();
+    final key = 'show $s|$y';
+    final genres = pickGenres(showGenres);
+    series.add(SeriesEntry(key: key, id: 's$s', name: 'Show $s', year: y, genres: genres));
+    final count = 6 + (pow(rng.nextDouble(), 2.2) * 240).round();
+    final runtime = Duration(minutes: rng.nextBool() ? 22 : 44);
+    for (var e = 0; e < count; e++) {
+      final season = e ~/ 13 + 1;
+      episodes.add(MediaEntry(
+          id: 's$s-e$e',
+          kind: MediaKind.episode,
+          title: 'S$s E$e',
+          runtime: runtime,
+          seriesKey: key,
+          seriesId: 's$s',
+          seriesName: 'Show $s',
+          season: season,
+          episode: e % 13 + 1,
+          year: min(2025, y + season - 1),
+          genres: genres));
+    }
+  }
+  if (unnamed > 0) {
+    series.add(SeriesEntry(key: SeriesEntry.unknownKey, id: SeriesEntry.unknownKey, name: SeriesEntry.unknownName));
+    for (var e = 0; e < unnamed; e++) {
+      episodes.add(MediaEntry(
+          id: 'u-e$e',
+          kind: MediaKind.episode,
+          title: 'Unnamed $e',
+          runtime: const Duration(minutes: 30),
+          seriesKey: SeriesEntry.unknownKey,
+          seriesName: SeriesEntry.unknownName,
+          year: 1990 + e % 20));
+    }
+  }
+  final movieList = [
+    for (var m = 0; m < movies; m++)
+      MediaEntry(
+          id: 'm$m',
+          kind: MediaKind.movie,
+          title: 'Movie $m',
+          runtime: Duration(minutes: 85 + rng.nextInt(65)),
+          year: year(),
+          genres: pickGenres(movieGenres)),
+  ];
+  const musicGenres = ['Rock', 'Pop', 'Hip-Hop', 'R&B', 'Country', 'Electronic', 'Jazz', 'Alternative', 'Metal', 'Soul'];
+  List<String> mg() {
+    final g = [musicGenres[rng.nextInt(musicGenres.length)], if (rng.nextDouble() < .3) musicGenres[rng.nextInt(10)]];
+    return tagged ? g : const [];
+  }
+
+  final songList = [
+    for (var i = 0; i < songs; i++)
+      MediaEntry(
+          id: 'song$i',
+          kind: MediaKind.song,
+          title: 'Song $i',
+          runtime: Duration(seconds: 150 + rng.nextInt(150)),
+          year: 1960 + rng.nextInt(64),
+          artist: 'Artist ${rng.nextInt(400)}',
+          genres: mg()),
+  ];
+  final videoList = [
+    for (var i = 0; i < videos; i++)
+      MediaEntry(
+          id: 'mv$i',
+          kind: MediaKind.musicVideo,
+          title: 'Video $i',
+          runtime: Duration(seconds: 180 + rng.nextInt(120)),
+          year: 1980 + rng.nextInt(44),
+          artist: 'Artist ${rng.nextInt(150)}',
+          genres: mg()),
+  ];
+  return LibraryIndex(
+      series: series, episodes: episodes, movies: movieList, songs: songList, musicVideos: videoList, fetchedAt: DateTime(2026));
+}
+
+/// The baseline's large library: 120 shows, 500 movies, 3,000 songs and
+/// 300 music videos.
+LibraryIndex syntheticLarge({int seed = 42}) => syntheticLibrary(seed: seed);
+
+/// The large library with no genre tags anywhere.
+LibraryIndex syntheticNoGenres({int seed = 42}) => syntheticLibrary(seed: seed, tagged: false);
+
+/// A tiny library: 3 shows, 6 movies, 40 songs, 10 music videos.
+LibraryIndex syntheticTiny({int seed = 42}) => syntheticLibrary(seed: seed, shows: 3, movies: 6, songs: 40, videos: 10);
+
+/// Music only: 3,000 songs and 300 music videos, nothing else.
+LibraryIndex syntheticMusicOnly({int seed = 42}) => syntheticLibrary(seed: seed, shows: 0, movies: 0);
+
+/// The large library with 60,000 songs.
+LibraryIndex syntheticHugeMusic({int seed = 42}) => syntheticLibrary(seed: seed, songs: 60000);
+
+/// A library built title by title for the lineup-rewrite scenarios: shows
+/// with episode years, movies, songs and music videos with their genres,
+/// years and lengths.
+class ScenarioLibrary {
+  final _series = <SeriesEntry>[];
+  final _episodes = <MediaEntry>[];
+  final _movies = <MediaEntry>[];
+  final _songs = <MediaEntry>[];
+  final _videos = <MediaEntry>[];
+
+  /// A show of [episodes] episodes, [minutes] each, from [year], or each
+  /// episode's year from [yearOf]; returns its key.
+  String show(String name,
+      {int episodes = 40, int minutes = 44, List<String> genres = const [], int? year = 2000, int? Function(int e)? yearOf}) {
+    final key = '${name.toLowerCase()}|${year ?? ''}';
+    final id = 'series-${name.toLowerCase().replaceAll(' ', '-')}';
+    _series.add(SeriesEntry(key: key, id: id, name: name, year: year, genres: genres, hasLogo: true));
+    for (var e = 0; e < episodes; e++) {
+      _episodes.add(MediaEntry(
+          id: '$id-e$e',
+          kind: MediaKind.episode,
+          title: '$name $e',
+          runtime: Duration(minutes: minutes),
+          seriesKey: key,
+          seriesId: id,
+          seriesName: name,
+          season: e ~/ 20 + 1,
+          episode: e % 20 + 1,
+          year: yearOf?.call(e) ?? year,
+          genres: genres));
+    }
+    return key;
+  }
+
+  /// [count] episodes with no show, [minutes] each.
+  void unnamed(int count, {int minutes = 30, int? year}) {
+    if (!_series.any((s) => s.isUnknown)) {
+      _series.add(SeriesEntry(key: SeriesEntry.unknownKey, id: SeriesEntry.unknownKey, name: SeriesEntry.unknownName));
+    }
+    for (var e = 0; e < count; e++) {
+      _episodes.add(MediaEntry(
+          id: 'unnamed-e$e',
+          kind: MediaKind.episode,
+          title: 'Unnamed $e',
+          runtime: Duration(minutes: minutes),
+          seriesKey: SeriesEntry.unknownKey,
+          seriesName: SeriesEntry.unknownName,
+          year: year));
+    }
+  }
+
+  /// [count] movies `<prefix>-<n>`, [hours] each; returns their ids.
+  List<String> movies(String prefix, int count, {double hours = 2, List<String> genres = const [], int? year}) => [
+        for (var i = 0; i < count; i++)
+          (_movies..add(MediaEntry(
+                  id: '$prefix-$i',
+                  kind: MediaKind.movie,
+                  title: '$prefix $i',
+                  runtime: Duration(minutes: (hours * 60).round()),
+                  year: year,
+                  genres: genres)))
+              .last
+              .id,
+      ];
+
+  /// [count] songs (or music videos) `<prefix>-<n>`, [seconds] each, by
+  /// [artists] artists in turn; returns their ids.
+  List<String> music(String prefix, int count,
+          {int seconds = 200, List<String> genres = const [], int? year, bool videos = false, int artists = 40}) =>
+      [
+        for (var i = 0; i < count; i++)
+          ((videos ? _videos : _songs)
+                ..add(MediaEntry(
+                    id: '$prefix-$i',
+                    kind: videos ? MediaKind.musicVideo : MediaKind.song,
+                    title: '$prefix $i',
+                    runtime: Duration(seconds: seconds),
+                    year: year,
+                    artist: '$prefix artist ${i % artists}',
+                    genres: genres)))
+              .last
+              .id,
+      ];
+
+  LibraryIndex build() => LibraryIndex(
+      series: [..._series],
+      episodes: [..._episodes],
+      movies: [..._movies],
+      songs: [..._songs],
+      musicVideos: [..._videos],
+      fetchedAt: DateTime(2026));
+}

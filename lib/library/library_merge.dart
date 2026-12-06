@@ -14,17 +14,70 @@ import 'library_index.dart';
 ///
 /// A merged entry keeps the id it had in [previous] while that copy exists,
 /// else the first copy's; the others become its alternates. Its play count
-/// is the highest copy's and its added date the earliest.
-LibraryIndex mergeLibraries(List<LibraryIndex> parts, {LibraryIndex? previous, DateTime? fetchedAt}) {
-  if (parts.length == 1 && previous == null) return parts.single;
-  parts = _sameShows(parts);
-  final kept = {
-    if (previous != null)
-      for (final e in [...previous.episodes, ...previous.movies, ...previous.songs, ...previous.musicVideos]) e.id,
-  };
+/// is the highest copy's and its added date the earliest. [kept] can stand
+/// in for [previous]: the ids of its episodes, movies, songs and music
+/// videos ([keptIds]), which is all the merge uses of it.
+LibraryIndex mergeLibraries(List<LibraryIndex> parts, {LibraryIndex? previous, Set<String>? kept, DateTime? fetchedAt}) =>
+    mergeLibraryParts(parts.length, (i) => parts[i],
+        kept: kept ?? (previous == null ? null : keptIds(previous)), fetchedAt: fetchedAt)!;
 
+/// [mergeLibraries] on parts read one at a time (multi-server-memory D2):
+/// [load] gives part `i` of [count], in Play from order, or null when there
+/// is none. Each part is asked for twice, once for its shows (every part's
+/// shows decide which are the same show) and once to merge, and only one is
+/// held at a time: of a part, the merge keeps one whole entry per title
+/// and the few fields it takes from the other copies. Null when no part
+/// loads.
+LibraryIndex? mergeLibraryParts(int count, LibraryIndex? Function(int i) load, {Set<String>? kept, DateTime? fetchedAt}) {
+  if (count == 1 && kept == null) return load(0);
+  // Pass 1: every part's shows, and whether it's the main server's.
+  final shows = <({List<SeriesEntry> series, bool main})>[];
+  final present = <int>[];
+  for (var i = 0; i < count; i++) {
+    final part = load(i);
+    if (part == null) continue;
+    present.add(i);
+    shows.add((series: part.series, main: _isMain(part)));
+  }
+  if (present.isEmpty) return null;
+  if (present.length == 1 && kept == null) return load(present.single);
+  final keys = _showKeys(shows);
+
+  // Pass 2: each part merged into the groups, then let go.
+  final merge = _Merge(kept ?? const {});
+  for (final (n, i) in present.indexed) {
+    merge.add(_rekeyed(load(i)!, keys[n]));
+  }
+  return merge.result(fetchedAt ?? DateTime.now());
+}
+
+/// The ids [mergeLibraries] keeps from the library before: its episodes',
+/// movies', songs' and music videos'.
+Set<String> keptIds(LibraryIndex previous) =>
+    {for (final e in [...previous.episodes, ...previous.movies, ...previous.songs, ...previous.musicVideos]) e.id};
+
+String _norm(String s) => s.trim().toLowerCase();
+
+/// The merge so far, as parts are added in Play from order.
+class _Merge {
+  _Merge(this.kept);
+
+  final Set<String> kept;
   final series = <String, SeriesEntry>{};
-  for (final part in parts) {
+  final episodes = _Groups((e) {
+    if (e.seriesKey == null || e.season == null || e.episode == null) return null;
+    return '${e.seriesKey}|${e.season}|${e.episode}';
+  });
+  final movies = _Groups((m) => m.year == null ? null : '${_norm(m.title)}|${m.year}');
+  final songs = _Groups((s) => s.artist == null ? null : '${_norm(s.artist!)}|${_norm(s.album ?? '')}|${_norm(s.title)}');
+  final musicVideos = _Groups((m) => m.artist == null ? null : '${_norm(m.artist!)}|${_norm(m.title)}');
+  final commercials = <MediaEntry>[];
+  final youtubeVideos = <MediaEntry>[];
+  final rootsByPart = <Map<String, List<String>>>[];
+  final roots = <String>{};
+  final missingRoots = <String>{};
+
+  void add(LibraryIndex part) {
     for (final s in part.series) {
       final existing = series[s.key];
       if (existing == null) {
@@ -38,101 +91,168 @@ LibraryIndex mergeLibraries(List<LibraryIndex> parts, {LibraryIndex? previous, D
             providerIds: {...existing.providerIds, ...s.providerIds}.toList());
       }
     }
-  }
-
-  List<MediaEntry> merge(List<MediaEntry> Function(LibraryIndex) of, String? Function(MediaEntry) ruleKey) {
-    final groups = <List<MediaEntry>>[];
-    final byProvider = <String, int>{};
-    final byRule = <String, int>{};
-    for (final part in parts) {
-      for (final e in of(part)) {
-        // Nobody else has a home video.
-        if (e.isHome) {
-          groups.add([e]);
-          continue;
-        }
-        int? group;
-        for (final p in e.providerIds) {
-          group ??= byProvider[p];
-        }
-        if (group == null) {
-          final rule = ruleKey(e);
-          final candidate = rule == null ? null : byRule[rule];
-          // Both known to providers, under different ids: not the same title.
-          if (candidate != null && !_disagree(groups[candidate], e)) group = candidate;
-        }
-        // One copy per server in a group: a server's own duplicates were
-        // already settled by its scan.
-        if (group != null && groups[group].any((c) => _key(c.id) == _key(e.id))) group = null;
-        if (group == null) {
-          group = groups.length;
-          groups.add([e]);
-          if (ruleKey(e) case final rule?) byRule.putIfAbsent(rule, () => group!);
-        } else {
-          groups[group].add(e);
-        }
-        for (final p in e.providerIds) {
-          byProvider.putIfAbsent(p, () => group!);
-        }
-      }
-    }
-    return [for (final g in groups) _one(g, kept)];
-  }
-
-  final rootsByItem = <String, List<String>>{};
-  final episodes = merge((p) => p.episodes, (e) {
-    if (e.seriesKey == null || e.season == null || e.episode == null) return null;
-    return '${e.seriesKey}|${e.season}|${e.episode}';
-  });
-  final movies = merge((p) => p.movies, (m) => m.year == null ? null : '${_norm(m.title)}|${m.year}');
-  final songs = merge((p) => p.songs, (s) => s.artist == null ? null : '${_norm(s.artist!)}|${_norm(s.album ?? '')}|${_norm(s.title)}');
-  final musicVideos = merge((p) => p.musicVideos, (m) => m.artist == null ? null : '${_norm(m.artist!)}|${_norm(m.title)}');
-
-  // Roots stay per server; a merged item is under every root any copy is.
-  final primaryOf = <String, String>{
-    for (final e in [...episodes, ...movies])
-      for (final c in e.copies) c.id: e.id,
-  };
-  for (final part in parts) {
-    part.rootsByItem.forEach((id, roots) {
-      final primary = primaryOf[id] ?? id;
-      final list = rootsByItem.putIfAbsent(primary, () => []);
-      for (final r in roots) {
-        if (!list.contains(r)) list.add(r);
-      }
-    });
-  }
-  final withEpisodes = {for (final e in episodes) e.seriesKey};
-  return LibraryIndex(
-    series: [for (final s in series.values) if (withEpisodes.contains(s.key)) s],
-    episodes: episodes,
-    movies: movies,
-    commercials: [for (final p in parts) ...p.commercials],
-    songs: songs,
-    musicVideos: musicVideos,
+    episodes.addAll(part.episodes, kept);
+    movies.addAll(part.movies, kept);
+    songs.addAll(part.songs, kept);
+    musicVideos.addAll(part.musicVideos, kept);
+    commercials.addAll(part.commercials);
     // Each YouTube server's own videos; never merged with another copy.
-    youtubeVideos: [for (final p in parts) ...p.youtubeVideos],
-    fetchedAt: fetchedAt ?? DateTime.now(),
-    rootsByItem: rootsByItem,
-    roots: {for (final p in parts) ...p.roots},
-    missingRoots: {for (final p in parts) ...p.missingRoots},
-  );
+    youtubeVideos.addAll(part.youtubeVideos);
+    rootsByPart.add(part.rootsByItem);
+    roots.addAll(part.roots);
+    missingRoots.addAll(part.missingRoots);
+  }
+
+  LibraryIndex result(DateTime fetchedAt) {
+    final mergedEpisodes = episodes.entries();
+    final mergedMovies = movies.entries();
+    // Roots stay per server; a merged item is under every root any copy is.
+    final primaryOf = <String, String>{
+      for (final e in [...mergedEpisodes, ...mergedMovies])
+        for (final c in e.copies) c.id: e.id,
+    };
+    final rootsByItem = <String, List<String>>{};
+    for (final part in rootsByPart) {
+      part.forEach((id, roots) {
+        final primary = primaryOf[id] ?? id;
+        final list = rootsByItem.putIfAbsent(primary, () => []);
+        for (final r in roots) {
+          if (!list.contains(r)) list.add(r);
+        }
+      });
+    }
+    final withEpisodes = {for (final e in mergedEpisodes) e.seriesKey};
+    return LibraryIndex(
+      series: [for (final s in series.values) if (withEpisodes.contains(s.key)) s],
+      episodes: mergedEpisodes,
+      movies: mergedMovies,
+      commercials: commercials,
+      songs: songs.entries(),
+      musicVideos: musicVideos.entries(),
+      youtubeVideos: youtubeVideos,
+      fetchedAt: fetchedAt,
+      rootsByItem: rootsByItem,
+      roots: roots,
+      missingRoots: missingRoots,
+    );
+  }
 }
 
-String _norm(String s) => s.trim().toLowerCase();
+/// One kind's titles, grouped as parts are added.
+class _Groups {
+  _Groups(this.ruleKey);
 
-/// [parts] with each server's copy of a show keyed as one show
-/// ([ShowIdentity]): a shared provider id decides; otherwise the cleaned
-/// names match and a year missing on one server is filled in from another
-/// (one server's metadata knows the year, the other's doesn't), so their
-/// episodes match. The main server's key wins, else the first part's; shows
-/// with two different years stay apart.
-List<LibraryIndex> _sameShows(List<LibraryIndex> parts) {
+  final String? Function(MediaEntry) ruleKey;
+  final groups = <_Group>[];
+  final byProvider = <String, int>{};
+  final byRule = <String, int>{};
+
+  void addAll(List<MediaEntry> entries, Set<String> kept) {
+    for (final e in entries) {
+      // Nobody else has a home video.
+      if (e.isHome) {
+        groups.add(_Group(e, kept));
+        continue;
+      }
+      int? group;
+      for (final p in e.providerIds) {
+        group ??= byProvider[p];
+      }
+      if (group == null) {
+        final rule = ruleKey(e);
+        final candidate = rule == null ? null : byRule[rule];
+        // Both known to providers, under different ids: not the same title.
+        if (candidate != null && !groups[candidate].disagrees(e)) group = candidate;
+      }
+      // One copy per server in a group: a server's own duplicates were
+      // already settled by its scan.
+      if (group != null && groups[group].hasServerOf(e.id)) group = null;
+      if (group == null) {
+        group = groups.length;
+        groups.add(_Group(e, kept));
+        if (ruleKey(e) case final rule?) byRule.putIfAbsent(rule, () => group!);
+      } else {
+        groups[group].add(e, kept);
+      }
+      for (final p in e.providerIds) {
+        byProvider.putIfAbsent(p, () => group!);
+      }
+    }
+  }
+
+  List<MediaEntry> entries() => [for (final g in groups) g.entry()];
+}
+
+/// A title's copies, in Play from order. Only the entries that can become
+/// the merged one are kept whole (the first copy, and the first copy the
+/// library had before); of every copy, what the merged entry takes.
+class _Group {
+  _Group(this.first, Set<String> kept) {
+    add(first, kept);
+  }
+
+  final MediaEntry first;
+  MediaEntry? _kept;
+  int _keptAt = 0;
+  final _copies = <MediaCopy>[];
+  final _servers = <String>[];
+  final _providers = <List<String>>[];
+  int _plays = 0;
+  DateTime? _lastPlayed;
+  DateTime? _added;
+  final _providerIds = <String>{};
+
+  void add(MediaEntry e, Set<String> kept) {
+    if (_kept == null && kept.contains(e.id)) {
+      _kept = e;
+      _keptAt = _copies.length;
+    }
+    if (_copies.isEmpty || e.playCount > _plays) _plays = e.playCount;
+    // The newest of the copies' last-played dates (lineup-rewrite D7).
+    if (e.lastPlayed case final l? when _lastPlayed == null || l.isAfter(_lastPlayed!)) _lastPlayed = l;
+    _copies.add(e.copy);
+    _servers.add(_key(e.id));
+    _providers.add(e.providerIds);
+    if (e.added case final a? when _added == null || a.isBefore(_added!)) _added = a;
+    _providerIds.addAll(e.providerIds);
+  }
+
+  bool hasServerOf(String id) => _servers.contains(_key(id));
+
+  /// Every copy that has provider ids shares none with [e]'s.
+  bool disagrees(MediaEntry e) {
+    if (e.providerIds.isEmpty) return false;
+    final mine = e.providerIds.toSet();
+    final known = [for (final p in _providers) if (p.isNotEmpty) p];
+    return known.isNotEmpty && known.every((p) => !p.any(mine.contains));
+  }
+
+  MediaEntry entry() {
+    if (_copies.length == 1) return first;
+    final primary = _kept ?? first;
+    return primary.merged(
+      primary: _copies[_keptAt],
+      alternates: [for (final (i, c) in _copies.indexed) if (i != _keptAt) c],
+      playCount: _plays,
+      lastPlayed: _lastPlayed,
+      added: _added,
+      providerIds: _providerIds.toList(),
+    );
+  }
+}
+
+/// Each part's show keys to the merged library's ([ShowIdentity]), from
+/// every part's shows ([parts], in Play from order): a shared provider id
+/// decides; otherwise the cleaned names match and a year missing on one
+/// server is filled in from another (one server's metadata knows the year,
+/// the other's doesn't), so their episodes match. The main server's key
+/// wins, else the first part's; shows with two different years stay apart.
+List<Map<String, String>> _showKeys(List<({List<SeriesEntry> series, bool main})> parts) {
   String name(SeriesEntry s) => ShowIdentity.of(s.name, year: s.year).key;
   bool yearless(String key) => key.endsWith('|');
   final byName = <String, SeriesEntry>{};
   // The main server's part (ids without a key) first.
-  final ranked = [...parts]..sort((a, b) => (_isMain(a) ? 0 : 1).compareTo(_isMain(b) ? 0 : 1));
+  final ranked = [...parts]..sort((a, b) => (a.main ? 0 : 1).compareTo(b.main ? 0 : 1));
   final mainKeys = {for (final s in ranked.first.series) s.key};
   for (final part in ranked) {
     for (final s in part.series) {
@@ -162,11 +282,10 @@ List<LibraryIndex> _sameShows(List<LibraryIndex> parts) {
       }
     }
   }
-  String canonical(SeriesEntry s) =>
-      s.providerIds.map((p) => byProvider[p]).nonNulls.firstOrNull ?? byNameRule(s);
+  String canonical(SeriesEntry s) => s.providerIds.map((p) => byProvider[p]).nonNulls.firstOrNull ?? byNameRule(s);
 
   return [
-    for (final part in parts) _rekeyed(part, {for (final s in part.series) s.key: canonical(s)}),
+    for (final part in parts) {for (final s in part.series) s.key: canonical(s)},
   ];
 }
 
@@ -196,26 +315,4 @@ bool _isMain(LibraryIndex part) =>
 String _key(String id) {
   final i = id.indexOf('~');
   return i < 0 ? '' : id.substring(0, i);
-}
-
-/// Every copy in [group] that has provider ids shares none with [e]'s.
-bool _disagree(List<MediaEntry> group, MediaEntry e) {
-  if (e.providerIds.isEmpty) return false;
-  final mine = e.providerIds.toSet();
-  final known = [for (final c in group) if (c.providerIds.isNotEmpty) c];
-  return known.isNotEmpty && known.every((c) => !c.providerIds.any(mine.contains));
-}
-
-/// One entry from a group of copies (in Play from order).
-MediaEntry _one(List<MediaEntry> group, Set<String> kept) {
-  if (group.length == 1) return group.single;
-  final primary = group.firstWhere((e) => kept.contains(e.id), orElse: () => group.first);
-  final added = [for (final e in group) ?e.added]..sort();
-  return primary.merged(
-    primary: primary.copy,
-    alternates: [for (final e in group) if (!identical(e, primary)) e.copy],
-    playCount: group.map((e) => e.playCount).reduce((a, b) => a > b ? a : b),
-    added: added.firstOrNull,
-    providerIds: {for (final e in group) ...e.providerIds}.toList(),
-  );
 }

@@ -7,7 +7,10 @@ import 'smb_probe.dart';
 /// files whose length is known and that can be played.
 class SmbIndexItems {
   SmbIndexItems(SmbScan scan, Map<String, SmbProbe> probes,
-      {required String serverId, Set<String> unplayable = const {}, int Function(SmbItem item)? plays}) {
+      {required String serverId,
+      Set<String> unplayable = const {},
+      int Function(SmbItem item)? plays,
+      DateTime? Function(SmbItem item)? watched}) {
     final showIds = <String>{};
     for (final i in scan.items) {
       final read = probes[i.id];
@@ -34,7 +37,12 @@ class SmbIndexItems {
           ],
         if (i.created != null) 'DateCreated': DateTime.fromMillisecondsSinceEpoch(i.created!, isUtc: true).toIso8601String(),
         if (plays != null)
-          if (plays(i) case final n when n > 0) 'UserData': {'PlayCount': n},
+          if (plays(i) case final n when n > 0)
+            'UserData': {
+              'PlayCount': n,
+              // When it was last watched to the end (lineup-rewrite D7).
+              if (watched?.call(i) case final at?) 'LastPlayedDate': at.toUtc().toIso8601String(),
+            },
       };
       byId[i.id] = map;
       switch (i.type) {

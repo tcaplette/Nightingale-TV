@@ -35,6 +35,18 @@ void main() {
     });
   }
 
+  test('handed over, the scan\'s item lists are emptied once sent, and the index is the same', () async {
+    final j = library.jellyfin();
+    final direct = LibraryIndex.fromJellyfinItems(seriesItems: j.series, episodeItems: j.episodes, movieItems: j.movies);
+    final series = [...j.series], episodes = [...j.episodes], movies = [...j.movies];
+    final isolated = await IndexBuilder.jellyfin(seriesItems: series, episodeItems: episodes, movieItems: movies, handOver: true);
+    expect(saved(isolated), saved(direct));
+    expect([series, episodes, movies].every((l) => l.isEmpty), isTrue);
+    // Constant lists can't be given up, and needn't be.
+    final none = await IndexBuilder.jellyfin(seriesItems: const [], episodeItems: const [], movieItems: const [], handOver: true);
+    expect(none.isEmpty, isTrue);
+  });
+
   test('a Plex scan', () async {
     final p = library.plex();
     final direct = libraryIndexFromPlex(shows: p.shows, episodes: p.episodes, movies: p.movies);

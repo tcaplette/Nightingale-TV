@@ -173,6 +173,20 @@ abstract final class ErrorReports {
     log('Error reports are sent to the Nightingale TV developer; set NTV_ERROR_REPORTS=0 to turn them off.');
   }
 
+  // ---- Servers (multi-server-memory D6) ---------------------------------------
+
+  /// The active profile's servers by kind and its library's item counts
+  /// (`AppState.serversReport`), set by the app shell; null without a
+  /// profile. Every event carries them as its `servers` context.
+  static Map<String, int>? Function()? serversContext;
+
+  /// The active profile's servers or library changed: the counts are kept
+  /// with the session record, so an "Unexpected exit" carries the dying
+  /// session's.
+  static void serversChanged() {
+    if (serversContext?.call() case final servers?) _session?.setServers(servers);
+  }
+
   // ---- The session record (crash-visibility D2–D5) --------------------------
 
   static SessionRecord? _session;
@@ -345,6 +359,8 @@ abstract final class ErrorReports {
       'steps': StartupTrail.describeSteps(previous),
     };
     if (previous.memory case final m?) contexts['memory'] = m.toContext();
+    // The dying session's servers, not this one's (multi-server-memory D6).
+    if (previous.servers case final s?) contexts['servers'] = s;
     if (exit != null) {
       contexts['exit_info'] = {
         'reason': reason,
@@ -387,6 +403,7 @@ abstract final class ErrorReports {
       'steps': StartupTrail.describeSteps(record),
       if (previous) 'session': record.id,
     };
+    if (previous && record.servers != null) contexts['servers'] = record.servers;
     final event = SentryEvent(
       message: SentryMessage('Slow start'),
       level: SentryLevel.warning,
@@ -552,6 +569,10 @@ abstract final class ErrorReports {
     if (why != null) {
       _leftOut('${thrown?.runtimeType ?? 'message'} ($why)', tags['area']);
       return null;
+    }
+    // This session's servers, unless the event is about an earlier one.
+    if (tags['previous_session'] == null && event.contexts['servers'] == null) {
+      if (serversContext?.call() case final servers?) event.contexts['servers'] = servers;
     }
     scrubber.scrubEvent(event);
     if (!_serverMode) {
@@ -753,6 +774,7 @@ abstract final class ErrorReports {
     _forced = null;
     _ownTrails.clear();
     _serverMode = false;
+    serversContext = null;
     debugDsn = null;
     debugTransport = null;
     limiter = ReportLimiter();

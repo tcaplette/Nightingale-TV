@@ -360,6 +360,22 @@ void main() {
       final box = tester.widget<DecoratedBox>(find.byType(DecoratedBox).first);
       expect((box.decoration as BoxDecoration).color, const Color(0xFF0A2A8C));
     });
+
+    testWidgets('a status card with a long error, such as a server\'s whole address, stays on the screen', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final message = 'Could not reach the server (ClientException with SocketException: Connection refused '
+          '(OS Error: Connection refused, errno = 111), address = 10.0.2.2, port = 33180, uri=http://10.0.2.2:32400/video/'
+          ':/transcode/universal/decision?${List.filled(40, 'path=%2Flibrary%2Fmetadata%2F17&mediaIndex=0').join('&')})';
+      await tester.pumpWidget(MaterialApp(
+          theme: GuideTheme.cableGuide.toThemeData(),
+          home: OverlayThemeScope(
+              theme: OverlayThemeName.cableBox,
+              child: StatusCard(icon: Icons.signal_wifi_off, title: 'NO SIGNAL', message: message))));
+      expect(tester.takeException(), isNull, reason: 'no overflow');
+      expect(find.text('NO SIGNAL'), findsOneWidget);
+    });
   });
 
   group('the Retro look screen', () {

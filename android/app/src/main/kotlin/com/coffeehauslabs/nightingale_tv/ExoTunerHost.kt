@@ -150,6 +150,7 @@ class ExoTunerHost(
                     exact = call.argument<Boolean>("exact") ?: true,
                     live = call.argument<Boolean>("live") ?: false,
                     subs = Subs.from(call.argument<Map<String, Any?>>("subtitles")),
+                    audio = AudioChoice.Rule.from(call.argument<Map<String, Any?>>("audio")),
                 )
                 "enqueue" -> player.enqueue(
                     url = call.argument<String>("url")!!,
@@ -157,6 +158,7 @@ class ExoTunerHost(
                     startMs = call.argument<Number>("startMs")?.toLong(),
                     endMs = call.argument<Number>("endMs")?.toLong(),
                     subs = Subs.from(call.argument<Map<String, Any?>>("subtitles")),
+                    audio = AudioChoice.Rule.from(call.argument<Map<String, Any?>>("audio")),
                 )
                 "advance" -> {
                     result.success(player.advance())
@@ -189,6 +191,7 @@ class ExoTunerHost(
                     ),
                     call.argument<Number>("kind")?.toInt() ?: 0,
                 )
+                "audio" -> player.setAudio(AudioChoice.Rule.from(call.argument<Map<String, Any?>>("audio")))
                 "subtitles" -> player.setSubtitles(Subs.from(call.argument<Map<String, Any?>>("subtitles")))
                 "setLeveling" -> player.setLeveling(call.argument<Boolean>("on") ?: false)
                 "setVolume" -> player.setVolume(call.argument<Number>("volume")?.toFloat() ?: 1f)
@@ -280,7 +283,7 @@ class ExoTunerHost(
             // shared by this ExoPlayer's renderers and its load control.
             val aligner = AvStartAligner()
             return ExoPlayer.Builder(context, Renderers(context, leveler, this, aligner, effects, keyframes))
-                .setTrackSelector(DefaultTrackSelector(context))
+                .setTrackSelector(AudioTrackSelector(RuleTrackSelector(context)))
                 .setLoadControl(
                     AlignedLoadControl(
                         // Design D7: up to 60 s ahead, never over 100 MB (4K on
@@ -459,7 +462,7 @@ class ExoTunerHost(
          *  (renderers announcing new capabilities would seek as well, and
          *  break the sound). */
         private fun selectRenderer() {
-            val selector = player.trackSelector as DefaultTrackSelector
+            val selector = (player.trackSelector as AudioTrackSelector).inner
             selector.parameters = selector.buildUponParameters()
                 .setRendererDisabled(Renderers.NONE, effects.on)
                 .build()
@@ -469,7 +472,7 @@ class ExoTunerHost(
 
         /** [url], read through OkHttp with [headers], clipped at [endMs], with
          *  [subs]'s text track beside it when it's side-loaded. */
-        private fun source(url: String, headers: Map<String, String>, endMs: Long?, subs: Subs = Subs.Off): MediaSource {
+        private fun source(url: String, headers: Map<String, String>, endMs: Long?, subs: Subs = Subs.Off, slot: AudioSlot): MediaSource {
             val data = OkHttpDataSource.Factory(http)
                 .setUserAgent("Nightingale TV")
                 .setDefaultRequestProperties(headers)
@@ -486,10 +489,10 @@ class ExoTunerHost(
                         DefaultHlsExtractorFactory(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES, true)
                     )
                     .setAllowChunklessPreparation(true)
-                    .createMediaSource(MediaItem.fromUri(url))
+                    .createMediaSource(MediaItem.Builder().setUri(url).setTag(slot).build())
             } else {
                 ProgressiveMediaSource.Factory(data, extractors)
-                    .createMediaSource(MediaItem.fromUri(url))
+                    .createMediaSource(MediaItem.Builder().setUri(url).setTag(slot).build())
             }
             if (subs is Subs.Side) source = MergingMediaSource(source, sideLoaded(subs))
             if (endMs != null && endMs > 0L) {
@@ -525,10 +528,10 @@ class ExoTunerHost(
          *  agent goes to OkHttp's own setting (as a header too, it would be
          *  sent twice). Interlaced video is the device decoder's to handle,
          *  as in other Android TV apps. */
-        private fun liveSource(url: String, headers: Map<String, String>): MediaSource {
+        private fun liveSource(url: String, headers: Map<String, String>, slot: AudioSlot): MediaSource {
             val uri = Uri.parse(url)
             if (uri.scheme.equals("rtsp", ignoreCase = true)) {
-                return RtspMediaSource.Factory().createMediaSource(MediaItem.fromUri(url))
+                return RtspMediaSource.Factory().createMediaSource(MediaItem.Builder().setUri(url).setTag(slot).build())
             }
             val agent = headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
             val data = OkHttpDataSource.Factory(http)
@@ -543,7 +546,7 @@ class ExoTunerHost(
                         DefaultHlsExtractorFactory(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES, true)
                     )
                     .setAllowChunklessPreparation(true)
-                    .createMediaSource(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+                    .createMediaSource(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).setTag(slot).build())
             } else {
                 ProgressiveMediaSource.Factory(
                     data,
@@ -554,7 +557,7 @@ class ExoTunerHost(
                         .setTsSubtitleFormats(
                             listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).setAccessibilityChannel(1).build())
                         ),
-                ).createMediaSource(MediaItem.fromUri(url))
+                ).createMediaSource(MediaItem.Builder().setUri(url).setTag(slot).build())
             }
         }
 
@@ -566,6 +569,7 @@ class ExoTunerHost(
             exact: Boolean,
             live: Boolean = false,
             subs: Subs = Subs.Off,
+            audio: AudioChoice.Rule = AudioChoice.Rule(),
         ) {
             undecodable = false
             completed = false
@@ -575,16 +579,16 @@ class ExoTunerHost(
             moved = false
             startsPaused = false
             queuedItem = null
-            current = Item(url, headers, endMs, subs, live)
+            current = Item(url, headers, endMs, subs, live, slot = AudioSlot(audio))
             useSubtitles(subs)
             if (live) {
                 player.setSeekParameters(SeekParameters.DEFAULT)
-                player.setMediaSource(liveSource(url, headers))
+                player.setMediaSource(liveSource(url, headers, current!!.slot))
                 player.prepare()
                 player.playWhenReady = true
                 return
             }
-            var source = source(url, headers, endMs, subs)
+            var source = source(url, headers, endMs, subs, current!!.slot)
             // Design D5: a keyframe start, not a clipping start, so the
             // position stays on the file's own timeline. Outside the clipping,
             // which never starts a period before the position asked for.
@@ -599,10 +603,18 @@ class ExoTunerHost(
          *  that item is loaded to its clipped end, and plays on into it. It
          *  starts exactly at [startMs] on its file's own timeline (its window's
          *  default position, not a clipping start). */
-        fun enqueue(url: String, headers: Map<String, String>, startMs: Long?, endMs: Long?, subs: Subs = Subs.Off) {
+        fun enqueue(
+            url: String,
+            headers: Map<String, String>,
+            startMs: Long?,
+            endMs: Long?,
+            subs: Subs = Subs.Off,
+            audio: AudioChoice.Rule = AudioChoice.Rule(),
+        ) {
             clearQueue()
-            val source = StartAtSource(source(url, headers, endMs, subs), (startMs ?: 0L) * 1000)
-            queuedItem = Item(url, headers, endMs, subs, false, startMs)
+            val slot = AudioSlot(audio)
+            val source = StartAtSource(source(url, headers, endMs, subs, slot), (startMs ?: 0L) * 1000)
+            queuedItem = Item(url, headers, endMs, subs, false, startMs, slot)
             queuedSubs = subs
             if (player.mediaItemCount == 0) {
                 current = queuedItem
@@ -718,6 +730,16 @@ class ExoTunerHost(
             send(mapOf("e" to "position", "ms" to player.currentPosition))
         }
 
+        /** The audio rule of the item playing (audio-tracks D3): tracks are
+         *  selected again in place, so the new track is heard at once while
+         *  the picture plays on. */
+        fun setAudio(rule: AudioChoice.Rule) {
+            val slot = current?.slot ?: return
+            if (slot.rule == rule) return
+            slot.rule = rule
+            (player.trackSelector as AudioTrackSelector).reselect()
+        }
+
         /** What the item playing shows as subtitles. A side-loaded track it
          *  wasn't opened with re-prepares it where it is, with the track
          *  added (and what's queued after it). */
@@ -730,9 +752,9 @@ class ExoTunerHost(
                 current = updated
                 useSubtitles(next)
                 player.setSeekParameters(SeekParameters.EXACT)
-                player.setMediaSource(source(updated.url, updated.headers, updated.endMs, next), position)
+                player.setMediaSource(source(updated.url, updated.headers, updated.endMs, next, updated.slot), position)
                 queuedItem?.let { q ->
-                    player.addMediaSource(StartAtSource(source(q.url, q.headers, q.endMs, q.subs), (q.startMs ?: 0L) * 1000))
+                    player.addMediaSource(StartAtSource(source(q.url, q.headers, q.endMs, q.subs, q.slot), (q.startMs ?: 0L) * 1000))
                 }
                 player.prepare()
                 player.playWhenReady = playing
@@ -978,11 +1000,40 @@ class ExoTunerHost(
             send(mapOf("e" to "advanced"))
         }
 
+        /** The audio tracks of the item playing, in the file's order, for the
+         *  picker (audio-tracks D2): what the rule reads, and which plays. */
+        private fun sendAudioTracks(tracks: Tracks) {
+            val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+            val list = audio.mapIndexed { position, group ->
+                val index = (0 until group.length).firstOrNull { group.isTrackSelected(it) }
+                    ?: (0 until group.length).firstOrNull { group.isTrackSupported(it) } ?: 0
+                val f = group.getTrackFormat(index)
+                mapOf(
+                    "position" to position,
+                    "language" to f.language,
+                    "title" to f.label,
+                    "channels" to (if (f.channelCount == Format.NO_VALUE) null else f.channelCount),
+                    "codec" to (f.codecs ?: f.sampleMimeType),
+                    "default" to (f.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0),
+                    "commentary" to (f.roleFlags and C.ROLE_FLAG_COMMENTARY != 0),
+                    "description" to (f.roleFlags and C.ROLE_FLAG_DESCRIBES_VIDEO != 0),
+                    "selected" to group.isSelected,
+                    "supported" to group.isSupported,
+                )
+            }
+            send(mapOf("e" to "audio", "tracks" to list))
+            audio.firstOrNull { it.isSelected }?.let { g ->
+                val f = g.getTrackFormat((0 until g.length).first { g.isTrackSelected(it) })
+                log("info exo: audio #${audio.indexOf(g)} ${f.language ?: "-"} ${f.label ?: ""} ${f.sampleMimeType} ${f.channelCount}ch of ${audio.size}")
+            }
+        }
+
         /** This open's video couldn't be decoded, and that was said. */
         private var undecodable = false
 
         override fun onTracksChanged(tracks: Tracks) {
             selectSubtitles(tracks)
+            sendAudioTracks(tracks)
             send(mapOf("e" to "tracks"))
             val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
             if (text.isNotEmpty()) {
@@ -1768,6 +1819,8 @@ private data class Item(
     val subs: Subs,
     val live: Boolean,
     val startMs: Long? = null,
+    /** Its audio rule, the tag its MediaItem carries (audio-tracks D3). */
+    val slot: AudioSlot = AudioSlot(AudioChoice.Rule()),
 )
 
 /** What an item shows as subtitles (the Dart `SubtitleChoice`). */

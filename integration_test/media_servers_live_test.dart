@@ -24,7 +24,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
-import 'package:media_kit/media_kit.dart' hide SubtitleTrack;
+import 'package:media_kit/media_kit.dart' hide AudioTrack, SubtitleTrack;
 import 'package:nightingale_tv/app_scope.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel.dart';
@@ -42,6 +42,7 @@ import 'package:nightingale_tv/server/live_tv.dart';
 import 'package:nightingale_tv/server/server_clients.dart';
 import 'package:nightingale_tv/ui/guide_view.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
+import 'package:nightingale_tv/library/index_builder.dart';
 
 final _env = Platform.environment;
 
@@ -76,9 +77,15 @@ class Recording implements MediaServer {
           Set<String> channelRoots = const {},
           bool providerIds = false,
           void Function(String status)? onStatus,
-          void Function(List<ServerLibrary> libraries)? onLibraries}) =>
+          void Function(List<ServerLibrary> libraries)? onLibraries,
+          IndexFinish? finish}) =>
       inner.fetchLibraryIndex(
-          pools: pools, channelRoots: channelRoots, providerIds: providerIds, onStatus: onStatus, onLibraries: onLibraries);
+          pools: pools,
+          channelRoots: channelRoots,
+          providerIds: providerIds,
+          onStatus: onStatus,
+          onLibraries: onLibraries,
+          finish: finish);
   @override
   Future<List<String>> idsUnder(String rootId) => inner.idsUnder(rootId);
   @override
@@ -107,9 +114,15 @@ class Recording implements MediaServer {
 
   @override
   Future<Uri> transcodeUri(Uri template,
-      {required String playSessionId, required Duration startAt, SubtitleTrack? burn}) {
-    log.add('transcode:$playSessionId${burn == null ? '' : ' burn:${burn.id}'}');
-    return inner.transcodeUri(template, playSessionId: playSessionId, startAt: startAt, burn: burn);
+      {required String playSessionId, required Duration startAt, SubtitleTrack? burn, AudioTrack? audio}) {
+    log.add('transcode:$playSessionId${burn == null ? '' : ' burn:${burn.id}'}${audio == null ? '' : ' audio:${audio.serverId}'}');
+    return inner.transcodeUri(template, playSessionId: playSessionId, startAt: startAt, burn: burn, audio: audio);
+  }
+
+  @override
+  Future<List<AudioTrack>> audioTracks(String itemId) {
+    log.add('audio:$itemId');
+    return inner.audioTracks(itemId);
   }
 
   @override

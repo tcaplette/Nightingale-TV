@@ -157,6 +157,19 @@ abstract final class PlatformInfo {
     }
   }
 
+  /// Whether the system's "Audio description" accessibility setting is on
+  /// (Android 13 and later, audio-tracks D8); false elsewhere, and when it
+  /// can't be read.
+  static Future<bool> audioDescriptionRequested() async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('audioDescriptionRequested') ?? false;
+    } on Object catch (e) {
+      debugPrint('Audio description setting unavailable: $e');
+      return false;
+    }
+  }
+
   /// The household's names for Android's own crash reports to leave out
   /// (error-reporting D4).
   static Future<void> setReportNames(List<String> names) async {

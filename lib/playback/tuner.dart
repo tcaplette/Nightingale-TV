@@ -26,6 +26,7 @@ import 'index_cache.dart';
 import 'playback_diagnostics.dart';
 import 'playback_proxy.dart';
 import 'report_plan.dart';
+import 'audio_tracks.dart';
 import 'subtitles.dart';
 import 'tuner_player.dart';
 import 'youtube_tuning.dart';
@@ -112,6 +113,8 @@ class Tuner extends ChangeNotifier {
     HdrMark.instance.addListener(_onHdrMarked);
     unawaited(media.setCaptionSize(app.captionSize.value));
     app.captionSize.addListener(_onCaptionSizeChanged);
+    // The audio picker and the Audio button follow the tracks the player lists.
+    media.audioTracks.addListener(_onAudioTracks);
     app.addListener(_onSettingsChanged);
     _startProxy();
   }
@@ -930,6 +933,125 @@ class Tuner extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Audio tracks (audio-tracks spec) -------------------------------------------
+
+  /// The track picked for a program (or a live channel's stream): it plays
+  /// while that program plays, through its breaks and later parts
+  /// (audio-tracks D4). Picks of regular and described tracks save the
+  /// profile's preferences too; a commentary pick saves nothing.
+  ({String source, AudioPick pick})? _audioPicked;
+
+  /// The pick's key for a live channel's stream.
+  static String _liveAudioKey(Channel ch) => 'live:${ch.id}';
+
+  /// What [source] (a program's source id, or a live channel's key) chooses
+  /// its audio by: the profile's rule, with the program's pick.
+  AudioRule _audioRuleFor(String source) {
+    final picked = _audioPicked;
+    return app.audioRule(picked: picked != null && picked.source == source ? picked.pick : null);
+  }
+
+  /// The source the program on screen picks by; null with nothing playing
+  /// or on YouTube.
+  String? get _audioSource {
+    final ch = channel;
+    if (ch == null || ch.isYouTube) return null;
+    if (isLive || _live != null) return _liveAudioKey(ch);
+    return _playing?.item.sourceId;
+  }
+
+  /// The audio tracks of the program on screen (audio-tracks D2), the one
+  /// heard selected: a conversion's from its decision, otherwise the
+  /// player's own list. Empty while unknown, and on YouTube.
+  List<AudioTrack> get audioTracks {
+    if (channel?.isYouTube ?? true) return const [];
+    final job = _activeForPlaying;
+    if (job != null && job.audioTracks.isNotEmpty) {
+      final heard = job.audio ?? job.audioTracks.first;
+      return [for (final t in job.audioTracks) t.copyWith(selected: t.position == heard.position)];
+    }
+    return media.audioTracks.value;
+  }
+
+  /// The track the player last said it plays, for the diagnostics.
+  String? _audioPlaying;
+
+  void _onAudioTracks() {
+    final now = media.audioTracks.value.where((t) => t.selected).firstOrNull;
+    final text = now == null ? null : '$now of ${media.audioTracks.value.length}';
+    if (text != null && text != _audioPlaying) _diagnostics?.event('audio playing: $text');
+    _audioPlaying = text;
+    notifyListeners();
+  }
+
+  /// The conversion playing the item on screen, if one is.
+  _Transcode? get _activeForPlaying {
+    final job = _active, playing = _playing;
+    return job != null && playing != null && job.item.sourceId == playing.item.sourceId && !isLive ? job : null;
+  }
+
+  /// The picker's or the Audio key's choice (audio-tracks spec, "Saved audio
+  /// preferences", "A commentary pick stays with its program"): [track]
+  /// plays now, within moments when played directly, by reopening a
+  /// conversion where it is otherwise.
+  Future<void> pickAudio(AudioTrack track) async {
+    final source = _audioSource;
+    if (source == null) return;
+    _audioPicked = (source: source, pick: AudioPick.of(track));
+    final playback = app.settings.playback;
+    if (!track.isCommentary) {
+      final language = track.language;
+      final described = track.isDescription;
+      if (language != playback.audioLanguage || described != playback.audioDescription) {
+        await app.setPlayback(playback.copyWith(
+            audioLanguage: language == null ? null : () => language, audioDescription: () => described));
+      }
+    }
+    _diagnostics?.event('audio picked: $track${track.isCommentary ? ' (this program only)' : ''}');
+    final job = _activeForPlaying;
+    if (job != null && job.audioTracks.isNotEmpty) {
+      if (job.audio?.position != track.position) _reopenForAudio();
+    } else if (!track.supported && _playing != null && !isLive) {
+      // The device can't play it as it is: converted, from where it is.
+      _reopenForAudio(convert: true);
+    } else {
+      await media.setAudio(_audioRuleFor(source));
+    }
+    notifyListeners();
+  }
+
+  /// The Audio key (audio-tracks spec, "Audio key"): the next track of the
+  /// program, wrapping around, as a pick. Returns what the toast says.
+  Future<String> nextAudio() async {
+    final tracks = audioTracks;
+    if (tracks.length < 2) return tr.audioOnlyOne;
+    // From the track last asked for this program: presses come faster than
+    // a player switches, and each one steps on from the one before.
+    final picked = _audioPicked;
+    final asked = picked != null && picked.source == _audioSource ? picked.pick.position : null;
+    final at = asked != null && asked < tracks.length ? asked : tracks.indexWhere((t) => t.selected);
+    final next = tracks[(at + 1) % tracks.length];
+    await pickAudio(next);
+    return tr.audioValue(audioLabel(next));
+  }
+
+  /// A conversion's audio track changed, or a track the device can't play
+  /// was picked ([convert]): it opens again at the same place with it.
+  void _reopenForAudio({bool convert = false}) {
+    if (paused || status != TunerStatus.playing && status != TunerStatus.tuning) return;
+    // Still opening: as with subtitles, once its picture is up.
+    if (status == TunerStatus.tuning) {
+      _audioReopenPending = true;
+      return;
+    }
+    _diagnostics?.event('audio track changed${convert ? ' to one the device can\'t play' : ' during a conversion'}; reopening');
+    final generation = ++_generation;
+    unawaited(convert ? _fallBack(generation) : _playCurrent(generation, trigger: 'audio', quiet: true, exact: true));
+  }
+
+  /// An audio change came while the conversion was still opening.
+  bool _audioReopenPending = false;
+
   Future<void> channelUp() => _step(1);
   Future<void> channelDown() => _step(-1);
 
@@ -974,6 +1096,7 @@ class Tuner extends ChangeNotifier {
   Future<void> _playCurrent(int generation,
       {bool atSegmentEnd = false, String? trigger, bool quiet = false, bool exact = false, String? youTubeEnded}) async {
     _subtitleReopenPending = false;
+    _audioReopenPending = false;
     _programEnd?.cancel();
     _cancelPrefetch();
     _awaitingFirstFrame = false;
@@ -1087,12 +1210,14 @@ class Tuner extends ChangeNotifier {
     final transcodable = playback.transcodeIfNeeded && isProgram;
     Uri? template;
     var directStream = false;
+    var audioTracks = const <AudioTrack>[];
     if (transcodable || android) {
       final source = item.sourceId;
       final saved = app.savedDecision(source, cap);
       if (saved != null) {
         template = saved.template;
         directStream = saved.directStream;
+        audioTracks = saved.audio;
         _diagnostics?.event('saved decision for $source at cap ${cap ?? 'none'}: ${_decided(template, directStream)}');
       } else if (cap != null || android) {
         _armStartup(generation);
@@ -1102,6 +1227,7 @@ class Tuner extends ChangeNotifier {
           final decision = await app.decide(source, cap, startAt: startAt);
           template = decision.template;
           directStream = decision.directStream;
+          audioTracks = decision.audio;
           _diagnostics?.tuneWaited('playback-info', waited.elapsed);
           _diagnostics?.event('decision for $source at cap ${cap == null ? 'none' : '$cap kbps'}: ${_decided(template, directStream)}');
         } on Object catch (e, stack) {
@@ -1123,7 +1249,7 @@ class Tuner extends ChangeNotifier {
     serverKind = client.kind.name;
     if (template != null) {
       if (!await _openTranscode(generation, current, item, template, startAt, client,
-          capKbps: cap, directStream: directStream)) {
+          capKbps: cap, directStream: directStream, audioTracks: audioTracks)) {
         return;
       }
     } else {
@@ -1148,7 +1274,12 @@ class Tuner extends ChangeNotifier {
         if (generation != _generation) return;
         _readingFrom(routed);
         await media.open(routed,
-            headers: headers, start: startAt, end: current.itemTo, exact: !keyframe, subtitles: _openChoice(pick, null));
+            headers: headers,
+            start: startAt,
+            end: current.itemTo,
+            exact: !keyframe,
+            subtitles: _openChoice(pick, null),
+            audio: _audioRuleFor(item.sourceId));
         _diagnostics?.openReturned();
       } on Object catch (e, stack) {
         if (generation != _generation) return;
@@ -1176,6 +1307,11 @@ class Tuner extends ChangeNotifier {
     error = null;
     _endSegmentAt(current.end, generation);
     _playing = pick;
+    // A pick stays with its program, through its breaks and later parts,
+    // until a different program starts (audio-tracks D4).
+    if (_audioPicked case final picked? when pick != null && _isProgramPart(current) && picked.source != pick.item.sourceId) {
+      _audioPicked = null;
+    }
     if (pick == null) return;
     final (:item, :client, :key) = pick;
     // A new viewing is reported from its first picture (see [_beginReport]);
@@ -1513,7 +1649,12 @@ class Tuner extends ChangeNotifier {
         cache: (source: item.sourceId, etag: item.etag, size: item.size), start: next.start, preload: true);
     if (stale()) return;
     final enqueueing = _enqueueing =
-        media.enqueue(routed, headers: headers, start: next.start, end: segment.itemTo, subtitles: _openChoice(pick, null));
+        media.enqueue(routed,
+            headers: headers,
+            start: next.start,
+            end: segment.itemTo,
+            subtitles: _openChoice(pick, null),
+            audio: _audioRuleFor(item.sourceId));
     try {
       await enqueueing;
     } on Object catch (e) {
@@ -1635,6 +1776,11 @@ class Tuner extends ChangeNotifier {
     if (_subtitleReopenPending) {
       _subtitleReopenPending = false;
       _reopenForSubtitles();
+      return;
+    }
+    if (_audioReopenPending) {
+      _audioReopenPending = false;
+      _reopenForAudio();
       return;
     }
     // The stream is up: the app's own requests may go now.
@@ -1787,12 +1933,24 @@ class Tuner extends ChangeNotifier {
     _report = null;
     if (report == null) return;
     report.ended = true;
+    _noteWatched(report);
     if (!report.started || !report.reports || !report.startSent) return;
     final position = report.onDemand
         ? report.at
         : stoppedPosition(report.item, report.reached, resumePoint: report.resumePoint, cut: report.cut);
     _stoppedQueue.add((report.client, _reportAt(report, position)));
     _stoppedTimer ??= Timer(stoppedReportDelay, () => unawaited(flushReports()));
+  }
+
+  /// The profile's watch history (lineup-rewrite D7), whatever "Update
+  /// watch status" is: a viewing that got past [watchedShare] of its
+  /// program (on demand, where it stopped; on a channel, the furthest it
+  /// got, unless Truncate cut it) counts as watched now.
+  void _noteWatched(_Report report) {
+    if (!report.started) return;
+    final reached = report.onDemand ? report.at : (report.cut ? Duration.zero : report.reached);
+    if (reached.inMilliseconds < report.item.runtime.inMilliseconds * watchedShare) return;
+    unawaited(app.recordWatched(report.item, _clock()));
   }
 
   /// Sends the queued "stopped" reports: at a picture, [stoppedReportDelay]
@@ -1868,9 +2026,11 @@ class Tuner extends ChangeNotifier {
   /// [capKbps] is the cap it was decided under (null for none).
   Future<bool> _openTranscode(int generation, ScheduledProgram current, MediaEntry item, Uri template,
       Duration startAt, MediaServer client,
-      {required int? capKbps, bool fallback = false, bool directStream = false}) async {
+      {required int? capKbps, bool fallback = false, bool directStream = false, List<AudioTrack> audioTracks = const []}) async {
     // A track the server has to draw in, when it's the one captions show.
     final known = captions ? _subtitlesKnown[item.sourceId] : null;
+    // The audio track converted: the decision lists them (audio-tracks D4).
+    final audio = _audioRuleFor(item.sourceId).choose(audioTracks);
     final job = _active = _Transcode(
         playSessionId: _newSessionId(),
         client: client,
@@ -1881,11 +2041,15 @@ class Tuner extends ChangeNotifier {
         capKbps: capKbps,
         fallback: fallback,
         directStream: directStream,
-        burn: known == null ? null : _burnOf(_trackFor(item, known)));
+        burn: known == null ? null : _burnOf(_trackFor(item, known)),
+        audioTracks: audioTracks,
+        audio: audio);
+    if (audio != null) _diagnostics?.event('audio for ${item.title}: $audio of ${audioTracks.length}');
     _mayFallBack = false;
     _armStartup(generation, restart: false);
     try {
-      final url = await client.transcodeUri(template, playSessionId: job.playSessionId, startAt: startAt, burn: job.burn);
+      final url =
+          await client.transcodeUri(template, playSessionId: job.playSessionId, startAt: startAt, burn: job.burn, audio: audio);
       // A stream in the source's own times plays from the join point to the
       // part's end; one that starts where it joined, from 0.
       final start = job.sourceTime ? startAt : null;
@@ -1907,6 +2071,9 @@ class Tuner extends ChangeNotifier {
     } on Object catch (e, stack) {
       if (generation != _generation) return false;
       ErrorReports.capture(e, stack, area: 'playback');
+      // Its server is down and another has a copy: that one plays (a saved
+      // decision skips the request that would have found it down).
+      if (e is ServerException && e.unreachable && await _failOver(generation)) return false;
       _fail('$e');
       return false;
     }
@@ -2019,6 +2186,11 @@ class Tuner extends ChangeNotifier {
     return true;
   }
 
+  /// Converts the program on screen now, as a failed direct play does
+  /// (the live checks: a test clip under every Quality cap).
+  @visibleForTesting
+  Future<void> debugFallBack() => _fallBack(_generation);
+
   Future<void> _fallBack(int generation) async {
     _mayFallBack = false;
     final current = segment;
@@ -2052,7 +2224,7 @@ class Tuner extends ChangeNotifier {
       template = limitConversion(template, sourceBitrate: decision.sourceBitrate, sourceCodec: decision.sourceCodec);
     }
     if (await _openTranscode(generation, current, item, template, startAt, client,
-        capKbps: cap, fallback: true)) {
+        capKbps: cap, fallback: true, audioTracks: decision.audioTracks)) {
       await _applyCaptions();
     }
   }
@@ -3121,7 +3293,11 @@ class Tuner extends ChangeNotifier {
     _diagnostics?.opened('live-${source.kind.name}-${stream.method.json}', Uri.parse(scrubUrl(stream.uri.toString())));
     _expectFirstFrame(Duration.zero);
     try {
-      await media.open(stream.uri, headers: stream.headers, live: true, subtitles: captions ? const StreamCaptions() : null);
+      await media.open(stream.uri,
+          headers: stream.headers,
+          live: true,
+          subtitles: captions ? const StreamCaptions() : null,
+          audio: _audioRuleFor(_liveAudioKey(session.channel)));
       _diagnostics?.openReturned();
     } on Object catch (e, stack) {
       if (identical(_live, session)) {
@@ -3442,7 +3618,9 @@ class Tuner extends ChangeNotifier {
       // A fallback that plays settles the program as a transcode, so its
       // later parts don't fail first.
       final job = _active;
-      if (job != null && job.fallback) app.saveDecision(job.item.sourceId, job.capKbps, job.template);
+      if (job != null && job.fallback) {
+        app.saveDecision(job.item.sourceId, job.capKbps, job.template, audio: job.audioTracks);
+      }
     }
     if (status == s) {
       _syncSampler();
@@ -3534,6 +3712,7 @@ class Tuner extends ChangeNotifier {
     app.volumeLeveling.removeListener(_onLevelingChanged);
     HdrMark.instance.removeListener(_onHdrMarked);
     app.captionSize.removeListener(_onCaptionSizeChanged);
+    media.audioTracks.removeListener(_onAudioTracks);
     app.removeListener(_onSettingsChanged);
     _seekTimer?.cancel();
     _pausedJobTimer?.cancel();
@@ -3647,7 +3826,9 @@ class _Transcode {
       this.sourceTime = false,
       this.fallback = false,
       this.directStream = false,
-      this.burn});
+      this.burn,
+      this.audioTracks = const [],
+      this.audio});
 
   /// A new id per job, so stopping the last part's job can never stop the
   /// next one.
@@ -3677,6 +3858,11 @@ class _Transcode {
 
   /// The subtitle track the server draws into its picture (subtitles D4).
   final SubtitleTrack? burn;
+
+  /// The item's audio tracks as its decision listed them, and the one this
+  /// job converts (audio-tracks D4); null for the server's own choice.
+  final List<AudioTrack> audioTracks;
+  final AudioTrack? audio;
 
   String get itemId => item.id;
 }

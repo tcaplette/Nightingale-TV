@@ -118,6 +118,8 @@ Future<void> main(List<String> args) async {
   household.backups = BackupScheduler(household, BackupStore(Directory('${household.root.root.path}/backups')));
   // The household's names are kept out of every report.
   HouseholdNames(household);
+  // Its servers and library, as counts (multi-server-memory D6).
+  ErrorReports.serversContext = () => household.app?.serversReport();
   unawaited(ErrorReports.startReporting().then((_) async {
     await ErrorReports.forceErrorForChecks();
     // Video reports (Android): this version's automatic report armed.

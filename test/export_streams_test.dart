@@ -16,7 +16,9 @@ import 'package:nightingale_tv/export/export_settings.dart';
 import 'package:nightingale_tv/export/export_streams.dart';
 import 'package:nightingale_tv/export/lineup_server.dart';
 import 'package:nightingale_tv/ondemand/on_demand_queue.dart';
+import 'package:nightingale_tv/playback/audio_tracks.dart';
 
+import 'fake_playback.dart';
 import 'fixtures.dart';
 
 Uint8List _packet(int pid, List<int> payload, {bool start = true, bool keyframe = false, int? pts}) {
@@ -286,6 +288,39 @@ void main() {
     streams.warm(app);
     await pumpEventQueue();
     expect(chunks.asked.toSet(), {const BlackCard().key, for (final c in app.channels) TuningCardSpec(c).key});
+  });
+
+  test("each encoder plays the profile's audio track, asked for once per item (audio-tracks D7)", () async {
+    final client = FakeClient([], userId: 'u1');
+    app.client = client;
+    client.audioFor = (_) => [
+          AudioTrack(position: 0, serverId: '1', language: 'eng', title: 'Main', isDefault: true),
+          AudioTrack(position: 1, serverId: '2', language: 'spa', title: 'Comentario del director'),
+          AudioTrack(position: 2, serverId: '3', language: 'spa'),
+        ];
+    await app.setPlayback(app.settings.playback.copyWith(audioLanguage: () => 'spa'));
+    Future<void> encoderStarted(int n) async {
+      for (var i = 0; i < 150 && encoders.length < n; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(encoders.length, greaterThanOrEqualTo(n));
+    }
+
+    var (_, a) = await read(await open(0, number(0)), 188 * 10);
+    await encoderStarted(1);
+    // The stream stops, then the same channel is tuned again: a new
+    // encoder for the same item, with no second request.
+    await a.cancel();
+    await streams.stopAll();
+    final first = encoders.length;
+    (_, a) = await read(await open(0, number(0)), 188 * 10);
+    await encoderStarted(first + 1);
+    for (final e in encoders) {
+      final map = e.arguments.indexed.where((p) => p.$2 == '-map').map((p) => e.arguments[p.$1 + 1]).toList();
+      expect(map, contains('0:a:2?'), reason: 'Spanish, not the Spanish commentary: ${e.arguments}');
+    }
+    expect(client.audioRequests, hasLength(1), reason: 'once per item: ${client.audioRequests}');
+    await a.cancel();
   });
 
   test('two viewers of a channel share one stream', () async {

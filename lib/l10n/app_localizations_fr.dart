@@ -3381,12 +3381,28 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String placedMovies(Object genreText) {
+    return 'des films $genreText';
+  }
+
+  @override
+  String get placedMovies2 => 'des films';
+
+  @override
   String get everyMovie2 => 'chaque film';
 
   @override
   String everyShow(Object genreText) {
     return 'chaque série $genreText';
   }
+
+  @override
+  String placedShows(Object genreText) {
+    return 'des séries $genreText';
+  }
+
+  @override
+  String get placedShows2 => 'des séries';
 
   @override
   String or(Object genresCount, Object last) {
@@ -6414,13 +6430,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get youTubeTerms =>
-      'En vous connectant, vous acceptez les conditions d\'utilisation de YouTube et la politique de confidentialité de Nightingale TV.';
+      'En vous connectant, vous acceptez les conditions d\'utilisation de YouTube, les conditions d\'utilisation de Nightingale TV et la politique de confidentialité de Nightingale TV.';
 
   @override
   String get youTubeTermsOfService => 'Conditions d\'utilisation de YouTube';
 
   @override
   String get privacyPolicy => 'Politique de confidentialité';
+
+  @override
+  String get termsOfService => 'Conditions d\'utilisation';
 
   @override
   String youTubeEnterCode(String address) {
@@ -6485,6 +6504,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get useMyOwnClient => 'Utiliser mon propre client';
+
+  @override
+  String get youTubeOwnClientHint =>
+      'Impossible de vous connecter avec le client de Nightingale TV ? Utilisez votre propre client Google.';
+
+  @override
+  String get useMyOwnGoogleClient => 'Utiliser mon propre client Google';
 
   @override
   String get signInToYouTubeAgain => 'Reconnectez-vous à YouTube';
@@ -6662,6 +6688,82 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get undoLineupCleanup => 'Annuler le nettoyage de la grille';
+
+  @override
+  String get undoLineupRebuild => 'Annuler la reconstruction de la grille';
+
+  @override
+  String get lineupRebuiltTitle => 'Vos chaînes ont été reconstruites';
+
+  @override
+  String lineupRebuiltMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count chaînes',
+      one: '1 chaîne',
+    );
+    return 'Chaque série, film et chanson passe maintenant sur une seule chaîne, pour que vos chaînes ne se répètent plus. Votre bibliothèque forme maintenant $_temp0. Pour revenir à l\'ancienne grille, restaurez le point d\'annulation dans Sauvegardes.';
+  }
+
+  @override
+  String channelsSetting(String value) {
+    return 'Chaînes : $value';
+  }
+
+  @override
+  String channelsAutomaticUpTo(int capacity) {
+    return 'Automatique (jusqu\'à $capacity)';
+  }
+
+  @override
+  String channelsFillUpTo(int capacity) {
+    String _temp0 = intl.Intl.pluralLogic(
+      capacity,
+      locale: localeName,
+      other:
+          'Votre bibliothèque remplit jusqu\'à $capacity chaînes sans répétitions.',
+      one: 'Votre bibliothèque remplit 1 chaîne sans répétitions.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get channelsAutomaticHelp =>
+      'Automatique crée chaque chaîne que votre bibliothèque remplit, jusqu\'à 60.';
+
+  @override
+  String get howManyChannels => 'Combien de chaînes ?';
+
+  @override
+  String get musicChannels => 'Chaînes musicales';
+
+  @override
+  String musicChannelsValue(String value) {
+    return 'Chaînes musicales : $value';
+  }
+
+  @override
+  String get musicChannelsHelp =>
+      'Chaînes radio et de clips créées à partir de votre musique. Celles que vous avez créées restent.';
+
+  @override
+  String get lineupSettings => 'Grille';
+
+  @override
+  String get clearWatchHistory => 'Effacer l\'historique de visionnage';
+
+  @override
+  String get clearWatchHistoryQuestion =>
+      'Effacer l\'historique de visionnage ?';
+
+  @override
+  String clearWatchHistoryMessage(String name) {
+    return 'Ce que cette appli retient de ce que $name a regardé est effacé, sur chaque appareil du foyer : les programmes vus récemment n\'attendent plus en fin de chaîne. Ce que retiennent vos serveurs et partages reste.';
+  }
+
+  @override
+  String get watchHistoryCleared => 'Historique de visionnage effacé';
 
   @override
   String undoTitle(Object action, Object time) {
@@ -7212,4 +7314,27 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get accountServerIntro =>
       'Gardez les profils, chaînes et réglages de ce serveur à l\'unisson avec les téléviseurs du foyer. Les comptes du serveur et leurs profils restent sur le serveur.';
+
+  @override
+  String get audioMono => 'Mono';
+
+  @override
+  String get audioStereo => 'Stéréo';
+
+  @override
+  String get audioCommentary => 'Commentaire';
+
+  @override
+  String get audioDescriptionTrack => 'Audiodescription';
+
+  @override
+  String get audioButton => 'Audio';
+
+  @override
+  String audioValue(Object name) {
+    return 'Audio : $name';
+  }
+
+  @override
+  String get audioOnlyOne => 'Une seule piste audio';
 }

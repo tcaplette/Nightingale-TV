@@ -30,6 +30,7 @@ class StreamContext {
     void Function(Duration)? recordStartup,
     bool Function(String sourceId)? isSilent,
     void Function(String sourceId)? markSilent,
+    Future<int> Function(String sourceId)? audioTrack,
     LogoMode Function()? logoMode,
     Future<String?> Function()? logoPng,
     this.songCard,
@@ -40,6 +41,7 @@ class StreamContext {
         recordStartup = recordStartup ?? ((_) {}),
         isSilent = isSilent ?? ((_) => false),
         markSilent = markSilent ?? ((_) {}),
+        audioTrack = audioTrack ?? ((_) async => 0),
         logoMode = logoMode ?? (() => LogoMode.off),
         logoPng = logoPng ?? (() async => null);
 
@@ -79,6 +81,10 @@ class StreamContext {
   /// Items found to have no audio track.
   final bool Function(String sourceId) isSilent;
   final void Function(String sourceId) markSilent;
+
+  /// The position of the audio track to play from [sourceId] (the
+  /// profile's choice, audio-tracks D7).
+  final Future<int> Function(String sourceId) audioTrack;
 
   /// The channel's logo setting right now, and its logo's PNG file.
   final LogoMode Function() logoMode;
@@ -379,6 +385,7 @@ class ChannelStream {
       final song = plan.segment.item?.kind == MediaKind.song ? ctx.songCard : null;
       final card = song == null ? null : await song(plan.segment);
       final url = await ctx.openSource(plan.sourceId);
+      final audioTrack = await ctx.audioTrack(plan.sourceId);
       plan.opened = true;
       if (_stopped) return _release(plan);
       plan.logo = logo != null;
@@ -392,6 +399,7 @@ class ChannelStream {
                 frames: plan.frames,
                 quality: ctx.quality,
                 encoder: plan.encoder = ctx.encoder,
+                audioTrack: audioTrack,
               )
             : EncodeArgs.segment(
           input: url,
@@ -402,6 +410,7 @@ class ChannelStream {
           audio: !ctx.isSilent(plan.sourceId),
           hold: plan.segment.isCommercial,
           logo: logo,
+          audioTrack: audioTrack,
         ),
       );
       plan.process = process;

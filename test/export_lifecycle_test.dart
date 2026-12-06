@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:media_kit/media_kit.dart' hide AudioTrack;
 import 'package:nightingale_tv/data/app_storage.dart';
 import 'package:nightingale_tv/export/export_service.dart';
 import 'package:nightingale_tv/export/ssdp_responder.dart';

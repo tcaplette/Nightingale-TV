@@ -1,0 +1,126 @@
+{
+ "Audio Test (2026)": {
+  "Part": {
+   "id": 25,
+   "key": "/library/parts/25/1796474747/file.mkv",
+   "container": "mkv",
+   "file": "/data/media/Movies/Audio Test (2026)/Audio Test (2026).mkv",
+   "Stream": [
+    {
+     "id": 49,
+     "streamType": 1,
+     "codec": "h264",
+     "index": 0,
+     "language": "English",
+     "languageTag": "en",
+     "languageCode": "eng",
+     "displayTitle": "720p",
+     "extendedDisplayTitle": "720p (H.264)"
+    },
+    {
+     "id": 50,
+     "streamType": 2,
+     "selected": true,
+     "default": true,
+     "codec": "aac",
+     "index": 1,
+     "channels": 2,
+     "language": "English",
+     "languageTag": "en",
+     "languageCode": "eng",
+     "title": "Main",
+     "displayTitle": "English (AAC Stereo)",
+     "extendedDisplayTitle": "Main (English AAC Stereo)"
+    },
+    {
+     "id": 51,
+     "streamType": 2,
+     "codec": "aac",
+     "index": 2,
+     "channels": 2,
+     "language": "English",
+     "languageTag": "en",
+     "languageCode": "eng",
+     "title": "Director's commentary",
+     "displayTitle": "English (AAC Stereo)",
+     "extendedDisplayTitle": "Director's commentary (English AAC Stereo)"
+    },
+    {
+     "id": 52,
+     "streamType": 2,
+     "codec": "aac",
+     "index": 3,
+     "channels": 2,
+     "language": "Español",
+     "languageTag": "es",
+     "languageCode": "spa",
+     "displayTitle": "Español (AAC Stereo)",
+     "extendedDisplayTitle": "Español (AAC Stereo)"
+    },
+    {
+     "id": 53,
+     "streamType": 2,
+     "codec": "aac",
+     "index": 4,
+     "channels": 2,
+     "language": "English",
+     "languageTag": "en",
+     "languageCode": "eng",
+     "title": "Audio Description",
+     "visualImpaired": true,
+     "displayTitle": "English Descriptive (AAC Stereo)",
+     "extendedDisplayTitle": "Audio Description (English AAC Stereo Descriptive)"
+    }
+   ]
+  }
+ },
+ "Commentary First (2026)": {
+  "Part": {
+   "id": 26,
+   "key": "/library/parts/26/1796474746/file.mkv",
+   "container": "mkv",
+   "file": "/data/media/Movies/Commentary First (2026)/Commentary First (2026).mkv",
+   "Stream": [
+    {
+     "id": 54,
+     "streamType": 1,
+     "codec": "h264",
+     "index": 0,
+     "language": "English",
+     "languageTag": "en",
+     "languageCode": "eng",
+     "displayTitle": "720p",
+     "extendedDisplayTitle": "720p (H.264)"
+    },
+    {
+     "id": 55,
+     "streamType": 2,
+     "selected": true,
+     "default": true,
+     "codec": "aac",
+     "index": 1,
+     "channels": 2,
+     "language": "English",
+     "languageTag": "en",
+     "languageCode": "eng",
+     "title": "Commentary",
+     "displayTitle": "English (AAC Stereo)",
+     "extendedDisplayTitle": "Commentary (English AAC Stereo)"
+    },
+    {
+     "id": 56,
+     "streamType": 2,
+     "codec": "aac",
+     "index": 2,
+     "channels": 2,
+     "language": "English",
+     "languageTag": "en",
+     "languageCode": "eng",
+     "title": "Main",
+     "displayTitle": "English (AAC Stereo)",
+     "extendedDisplayTitle": "Main (English AAC Stereo)"
+    }
+   ]
+  }
+ }
+}

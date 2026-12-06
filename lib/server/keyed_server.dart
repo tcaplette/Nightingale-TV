@@ -3,6 +3,7 @@ import '../library/library_index.dart';
 import 'live_tv.dart';
 import 'media_server.dart';
 import 'server_set.dart';
+import '../library/index_builder.dart';
 
 /// An added server's client as the rest of the app sees it (multi-server
 /// D2): it takes and gives the ids the library holds (`s2~48213`), and the
@@ -54,7 +55,8 @@ class KeyedServer implements MediaServer {
       Set<String> channelRoots = const {},
       bool providerIds = false,
       void Function(String status)? onStatus,
-      void Function(List<ServerLibrary> libraries)? onLibraries}) async {
+      void Function(List<ServerLibrary> libraries)? onLibraries,
+      IndexFinish? finish}) async {
     final index = await inner.fetchLibraryIndex(
         pools: [
           for (final p in pools)
@@ -65,6 +67,7 @@ class KeyedServer implements MediaServer {
         channelRoots: {for (final r in channelRoots) _raw(r)},
         providerIds: providerIds,
         onStatus: onStatus,
+        finish: finish,
         onLibraries: onLibraries == null
             ? null
             : (libraries) => onLibraries([
@@ -97,11 +100,14 @@ class KeyedServer implements MediaServer {
 
   @override
   Future<Uri> transcodeUri(Uri template,
-          {required String playSessionId, required Duration startAt, SubtitleTrack? burn}) =>
-      inner.transcodeUri(template, playSessionId: playSessionId, startAt: startAt, burn: burn);
+          {required String playSessionId, required Duration startAt, SubtitleTrack? burn, AudioTrack? audio}) =>
+      inner.transcodeUri(template, playSessionId: playSessionId, startAt: startAt, burn: burn, audio: audio);
 
   @override
   Future<List<SubtitleTrack>> subtitleTracks(String itemId) => inner.subtitleTracks(_raw(itemId));
+
+  @override
+  Future<List<AudioTrack>> audioTracks(String itemId) => inner.audioTracks(_raw(itemId));
 
   @override
   Uri? subtitleUri(String itemId, SubtitleTrack track, {Duration startAt = Duration.zero, String? format}) =>

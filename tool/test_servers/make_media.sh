@@ -5,8 +5,10 @@
 #   H.264/DTS; 2 movies; 4 subtitle test movies (two embedded tracks neither
 #   flagged default, one embedded default track, an external .en.srt sidecar
 #   only, and HEVC Main10 with an embedded default track), every cue naming
-#   its track and time; a Commercials folder of 40 clips and a chaptered
-#   reel; 30 tagged songs; 6 music videos.
+#   its track and time; 2 audio track test movies (audio-tracks D10: four
+#   AAC tracks at -10/-20/-30/-40 dB with languages, titles and dispositions,
+#   so volumedetect tells which plays); a Commercials folder of 40 clips and
+#   a chaptered reel; 30 tagged songs; 6 music videos.
 # Output goes to $NIGHTINGALE_TEST_MEDIA (default ~/.cache/nightingale-test-media).
 # Re-running skips files that already exist.
 set -euo pipefail
@@ -196,6 +198,41 @@ spawn subbed "$sub Transcode (2026)/Sub Test Transcode (2026).mkv" $SUB_SECS "Su
 ext="$sub External (2026)/Sub Test External (2026)"
 spawn subbed "$ext.mkv" $SUB_SECS "Sub Test External" "$H264_SUB" ""
 [[ -s "$ext.en.srt" ]] || { mkdir -p "$(dirname "$ext")"; srt "$ext.en.srt" $SUB_SECS "EXTERNAL SIDECAR"; }
+wait
+running=0
+
+# --- Audio tracks (audio-tracks D10) ----------------------------------------
+# audio_clip <out> <label> <track spec>...: each spec is
+# "language|title|disposition|dB|Hz", one AAC track each, in order. The
+# levels tell the tracks apart (volumedetect); passthrough keeps the muxer
+# from flagging the first track default on its own.
+AUDIO_SECS=600
+audio_clip() {
+  local out="$1" label="$2"; shift 2
+  [[ -s "$out" ]] && return 0
+  mkdir -p "$(dirname "$out")"
+  local inputs=() maps=() meta=() i=0
+  for spec in "$@"; do
+    IFS='|' read -r lang title disp db hz <<<"$spec"
+    inputs+=(-f lavfi -i "sine=f=$hz:d=$AUDIO_SECS:sample_rate=48000")
+    maps+=(-map $((i + 1)):a "-filter:a:$i" "volume=${db}dB")
+    meta+=("-metadata:s:a:$i" "language=$lang" "-disposition:a:$i" "$disp")
+    [[ -n "$title" ]] && meta+=("-metadata:s:a:$i" "title=$title")
+    i=$((i + 1))
+  done
+  local tmp="${out%.mkv}.part.mkv"
+  # shellcheck disable=SC2086
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=1280x720:r=30000/1001:d=$AUDIO_SECS" "${inputs[@]}" \
+    -map 0:v "${maps[@]}" \
+    -vf "drawtext=fontfile=$FONT:text='$(esc "$label")':fontsize=56:fontcolor=white:box=1:boxcolor=black@0.6:x=(w-tw)/2:y=h-140" \
+    $H264_SUB -c:a aac -b:a 128k -ac 2 "${meta[@]}" -default_mode passthrough -metadata title="$label" "$tmp"
+  mv "$tmp" "$out"
+}
+spawn audio_clip "$OUT/Movies/Audio Test (2026)/Audio Test (2026).mkv" "Audio Test" \
+  "eng|Main|default|-10|440" "eng|Director's commentary|comment|-20|550" "spa||0|-30|660" \
+  "eng|Audio Description|visual_impaired|-40|770"
+spawn audio_clip "$OUT/Movies/Commentary First (2026)/Commentary First (2026).mkv" "Commentary First" \
+  "eng|Commentary|default+comment|-20|550" "eng|Main|0|-10|440"
 wait
 running=0
 

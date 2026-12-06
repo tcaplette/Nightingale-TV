@@ -601,7 +601,11 @@ class _LoginScreenState extends State<LoginScreen> {
         return [
           // Upright, the consent comes first; on a TV it's beside the form.
           if (ScreenLayout.of(context).isPortrait) ...[const YouTubeConsent(), const SizedBox(height: 32)],
-          YouTubeCodeStep(code: _s.youtube.code, codeBox: (code) => _codeBox(g, code), onCancel: _flow.back),
+          YouTubeCodeStep(
+              code: _s.youtube.code,
+              codeBox: (code) => _codeBox(g, code),
+              onCancel: _flow.back,
+              onOwnClient: _flow.ownClientOffered && !_s.busy ? () => _flow.showGoogleClient(fromCode: true) : null),
         ];
       case SignInStage.youtubeClient:
         return [
@@ -610,6 +614,7 @@ class _LoginScreenState extends State<LoginScreen> {
             onUse: (client) => unawaited(_flow.startYouTube(client: client)),
             onUseShared: _sharedClientOffered ? () => unawaited(_flow.startYouTube(client: GoogleClient.shared)) : null,
             sharedTooMany: _sharedClientOffered && !AppScope.read(context).youTubeFitsSharedClient(widget.againKey!),
+            onBack: _s.ownClientFromCode ? _flow.back : null,
           ),
         ];
       // Drawn on its own page (_youTubePicker).

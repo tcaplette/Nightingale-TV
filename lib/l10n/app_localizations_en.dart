@@ -3331,12 +3331,28 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String placedMovies(Object genreText) {
+    return '$genreText movies';
+  }
+
+  @override
+  String get placedMovies2 => 'movies';
+
+  @override
   String get everyMovie2 => 'every movie';
 
   @override
   String everyShow(Object genreText) {
     return 'every $genreText show';
   }
+
+  @override
+  String placedShows(Object genreText) {
+    return '$genreText shows';
+  }
+
+  @override
+  String get placedShows2 => 'shows';
 
   @override
   String or(Object genresCount, Object last) {
@@ -6296,13 +6312,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get youTubeTerms =>
-      'By signing in you agree to YouTube\'s Terms of Service and the Nightingale TV privacy policy.';
+      'By signing in you agree to YouTube\'s Terms of Service, the Nightingale TV terms of service and the Nightingale TV privacy policy.';
 
   @override
   String get youTubeTermsOfService => 'YouTube Terms of Service';
 
   @override
   String get privacyPolicy => 'Privacy policy';
+
+  @override
+  String get termsOfService => 'Terms of service';
 
   @override
   String youTubeEnterCode(String address) {
@@ -6367,6 +6386,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get useMyOwnClient => 'Use my own client';
+
+  @override
+  String get youTubeOwnClientHint =>
+      'Can\'t sign in with Nightingale TV\'s client? Use your own Google client.';
+
+  @override
+  String get useMyOwnGoogleClient => 'Use my own Google client';
 
   @override
   String get signInToYouTubeAgain => 'Sign in to YouTube again';
@@ -6538,6 +6564,80 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get undoLineupCleanup => 'Undo lineup cleanup';
+
+  @override
+  String get undoLineupRebuild => 'Undo lineup rebuild';
+
+  @override
+  String get lineupRebuiltTitle => 'Your channels were rebuilt';
+
+  @override
+  String lineupRebuiltMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count channels',
+      one: '1 channel',
+    );
+    return 'Every show, movie and song now airs on one channel, so your channels no longer repeat each other. Your library makes $_temp0 now. To go back to the old lineup, restore the undo point in Backups.';
+  }
+
+  @override
+  String channelsSetting(String value) {
+    return 'Channels: $value';
+  }
+
+  @override
+  String channelsAutomaticUpTo(int capacity) {
+    return 'Automatic (up to $capacity)';
+  }
+
+  @override
+  String channelsFillUpTo(int capacity) {
+    String _temp0 = intl.Intl.pluralLogic(
+      capacity,
+      locale: localeName,
+      other: 'Your library fills up to $capacity channels without repeats.',
+      one: 'Your library fills 1 channel without repeats.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get channelsAutomaticHelp =>
+      'Automatic makes every channel your library fills, up to 60.';
+
+  @override
+  String get howManyChannels => 'How many channels?';
+
+  @override
+  String get musicChannels => 'Music channels';
+
+  @override
+  String musicChannelsValue(String value) {
+    return 'Music channels: $value';
+  }
+
+  @override
+  String get musicChannelsHelp =>
+      'Radio and music video channels made from your music. Ones you made yourself stay.';
+
+  @override
+  String get lineupSettings => 'Lineup';
+
+  @override
+  String get clearWatchHistory => 'Clear watch history';
+
+  @override
+  String get clearWatchHistoryQuestion => 'Clear watch history?';
+
+  @override
+  String clearWatchHistoryMessage(String name) {
+    return 'What this app remembers $name watched is removed, on every device in the household, so recently watched programs no longer wait at the back of the channels. What your servers and shares remember stays.';
+  }
+
+  @override
+  String get watchHistoryCleared => 'Watch history cleared';
 
   @override
   String undoTitle(Object action, Object time) {
@@ -7076,4 +7176,27 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountServerIntro =>
       'Keep this server\'s profiles, channels and settings in step with the household\'s TVs. The server\'s accounts and their profiles stay on the server.';
+
+  @override
+  String get audioMono => 'Mono';
+
+  @override
+  String get audioStereo => 'Stereo';
+
+  @override
+  String get audioCommentary => 'Commentary';
+
+  @override
+  String get audioDescriptionTrack => 'Audio description';
+
+  @override
+  String get audioButton => 'Audio';
+
+  @override
+  String audioValue(Object name) {
+    return 'Audio: $name';
+  }
+
+  @override
+  String get audioOnlyOne => 'Only one audio track';
 }

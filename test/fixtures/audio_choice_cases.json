@@ -1,0 +1,248 @@
+{
+  "about": "The audio-tracks automatic choice (design D3): each case's tracks, preferences and the position of the expected pick (null for none). lib/playback/audio_tracks.dart's chooseAudio and Android's AudioChoice.kt both run every case.",
+  "cases": [
+    {
+      "name": "commentary flagged default plays the main track",
+      "tracks": [
+        {"language": "eng", "title": "Commentary", "channels": 2, "default": true, "commentary": true},
+        {"language": "eng", "channels": 6}
+      ],
+      "expect": 1
+    },
+    {
+      "name": "preferred language wins over the default flag",
+      "tracks": [{"language": "eng", "default": true}, {"language": "spa"}],
+      "preferred": "spa",
+      "expect": 1
+    },
+    {
+      "name": "no preference follows the default flag",
+      "tracks": [{"language": "eng"}, {"language": "fre", "default": true}],
+      "expect": 1
+    },
+    {
+      "name": "audio description on picks the described track",
+      "tracks": [{"language": "eng", "default": true}, {"language": "eng", "title": "Audio Description", "description": true}],
+      "description": true,
+      "expect": 1
+    },
+    {
+      "name": "audio description off skips a described track flagged default",
+      "tracks": [{"language": "eng", "default": true, "description": true}, {"language": "eng"}],
+      "expect": 1
+    },
+    {
+      "name": "commentary by title alone, flagged default",
+      "tracks": [{"language": "eng", "title": "Director's Commentary", "default": true}, {"language": "eng"}],
+      "expect": 1
+    },
+    {
+      "name": "only commentary tracks: the default-flagged one",
+      "tracks": [{"language": "eng", "commentary": true}, {"language": "eng", "commentary": true, "default": true}],
+      "expect": 1
+    },
+    {
+      "name": "preferred language only as commentary is skipped",
+      "tracks": [{"language": "eng", "default": true}, {"language": "spa", "title": "Comentario del director"}],
+      "preferred": "spa",
+      "expect": 0
+    },
+    {
+      "name": "two tracks in the preferred language: the default-flagged one",
+      "tracks": [{"language": "eng"}, {"language": "spa", "channels": 2}, {"language": "spa", "channels": 6, "default": true}],
+      "preferred": "spa",
+      "expect": 2
+    },
+    {
+      "name": "two tracks in the preferred language, neither default: the first",
+      "tracks": [{"language": "eng", "default": true}, {"language": "spa", "channels": 6}, {"language": "spa", "channels": 2}],
+      "preferred": "spa",
+      "expect": 1
+    },
+    {
+      "name": "description in the preferred language first",
+      "tracks": [
+        {"language": "eng", "default": true},
+        {"language": "eng", "description": true},
+        {"language": "spa"},
+        {"language": "spa", "description": true}
+      ],
+      "preferred": "spa",
+      "description": true,
+      "expect": 3
+    },
+    {
+      "name": "description on but none in the preferred language: any described track",
+      "tracks": [{"language": "spa"}, {"language": "eng", "default": true}, {"language": "eng", "description": true}],
+      "preferred": "spa",
+      "description": true,
+      "expect": 2
+    },
+    {
+      "name": "description on and no described track: the preferred language",
+      "tracks": [{"language": "eng", "default": true}, {"language": "spa"}],
+      "preferred": "spa",
+      "description": true,
+      "expect": 1
+    },
+    {
+      "name": "a commentary pick stays",
+      "tracks": [{"language": "eng", "default": true}, {"language": "eng", "commentary": true}],
+      "picked": {"position": 1, "language": "eng"},
+      "expect": 1
+    },
+    {
+      "name": "a pick matches by language when the list is in another order",
+      "tracks": [{"language": "eng", "default": true}, {"language": "fre"}, {"language": "spa"}],
+      "picked": {"position": 1, "language": "spa"},
+      "expect": 2
+    },
+    {
+      "name": "a pick past the list's end matches by language",
+      "tracks": [{"language": "eng", "default": true}, {"language": "spa"}],
+      "picked": {"position": 5, "language": "spa"},
+      "expect": 1
+    },
+    {
+      "name": "a pick that matches nothing falls back to the automatic choice",
+      "tracks": [{"language": "eng"}, {"language": "fre", "default": true}],
+      "picked": {"position": 4, "language": "jpn"},
+      "expect": 1
+    },
+    {
+      "name": "a pick on an untagged track matches by position",
+      "tracks": [{"language": "eng", "default": true}, {}],
+      "picked": {"position": 1, "language": "spa"},
+      "expect": 1
+    },
+    {
+      "name": "no tracks",
+      "tracks": [],
+      "preferred": "eng",
+      "expect": null
+    },
+    {
+      "name": "no languages and no default: the first",
+      "tracks": [{}, {}, {}],
+      "preferred": "eng",
+      "expect": 0
+    },
+    {
+      "name": "a two-letter preference matches a three-letter track",
+      "tracks": [{"language": "eng", "default": true}, {"language": "spa"}],
+      "preferred": "es",
+      "expect": 1
+    },
+    {
+      "name": "terminologic and bibliographic codes match",
+      "tracks": [{"language": "eng", "default": true}, {"language": "deu"}],
+      "preferred": "ger",
+      "expect": 1
+    },
+    {
+      "name": "a region tag matches its language",
+      "tracks": [{"language": "en-US", "default": true}, {"language": "pt-BR"}],
+      "preferred": "por",
+      "expect": 1
+    },
+    {
+      "name": "AD as a whole word is audio description",
+      "tracks": [{"language": "eng", "title": "English AD", "default": true}, {"language": "eng", "title": "English"}],
+      "expect": 1
+    },
+    {
+      "name": "AD inside a word is not",
+      "tracks": [{"language": "eng", "title": "Ladder mix", "default": true}, {"language": "eng"}],
+      "expect": 0
+    },
+    {
+      "name": "DVS is audio description",
+      "tracks": [{"language": "eng", "title": "DVS", "default": true}, {"language": "eng"}],
+      "description": false,
+      "expect": 1
+    },
+    {
+      "name": "German commentary title",
+      "tracks": [{"language": "ger", "title": "Kommentar", "default": true}, {"language": "ger"}],
+      "preferred": "ger",
+      "expect": 1
+    },
+    {
+      "name": "French audio description title, description on",
+      "tracks": [{"language": "fre", "default": true}, {"language": "fre", "title": "Audiodescription"}],
+      "preferred": "fre",
+      "description": true,
+      "expect": 1
+    },
+    {
+      "name": "Japanese commentary title",
+      "tracks": [{"language": "jpn", "title": "オーディオコメンタリー", "default": true}, {"language": "jpn"}],
+      "expect": 1
+    },
+    {
+      "name": "Chinese audio description title",
+      "tracks": [{"language": "chi", "default": true}, {"language": "chi", "title": "口述影像"}],
+      "description": true,
+      "expect": 1
+    },
+    {
+      "name": "a described commentary counts as description",
+      "tracks": [{"language": "eng", "default": true}, {"language": "eng", "commentary": true, "description": true}],
+      "description": true,
+      "expect": 1
+    },
+    {
+      "name": "only described tracks with description off: the default-flagged one",
+      "tracks": [{"language": "eng", "description": true}, {"language": "eng", "description": true, "default": true}],
+      "expect": 1
+    },
+    {
+      "name": "one track",
+      "tracks": [{"language": "eng", "commentary": true}],
+      "preferred": "spa",
+      "expect": 0
+    },
+    {
+      "name": "the Audio Test clip with no preference",
+      "tracks": [
+        {"language": "eng", "title": "Main", "channels": 2, "default": true},
+        {"language": "eng", "title": "Director's commentary", "channels": 2, "commentary": true},
+        {"language": "spa", "channels": 2},
+        {"language": "eng", "title": "Audio Description", "channels": 2, "description": true}
+      ],
+      "expect": 0
+    },
+    {
+      "name": "the Audio Test clip preferring Spanish",
+      "tracks": [
+        {"language": "eng", "title": "Main", "channels": 2, "default": true},
+        {"language": "eng", "title": "Director's commentary", "channels": 2, "commentary": true},
+        {"language": "spa", "channels": 2},
+        {"language": "eng", "title": "Audio Description", "channels": 2, "description": true}
+      ],
+      "preferred": "spa",
+      "expect": 2
+    },
+    {
+      "name": "the Audio Test clip with audio description on",
+      "tracks": [
+        {"language": "eng", "title": "Main", "channels": 2, "default": true},
+        {"language": "eng", "title": "Director's commentary", "channels": 2, "commentary": true},
+        {"language": "spa", "channels": 2},
+        {"language": "eng", "title": "Audio Description", "channels": 2, "description": true}
+      ],
+      "preferred": "eng",
+      "description": true,
+      "expect": 3
+    },
+    {
+      "name": "the Commentary First clip",
+      "tracks": [
+        {"language": "eng", "title": "Commentary", "channels": 2, "default": true, "commentary": true},
+        {"language": "eng", "title": "Main", "channels": 2}
+      ],
+      "preferred": "eng",
+      "expect": 1
+    }
+  ]
+}

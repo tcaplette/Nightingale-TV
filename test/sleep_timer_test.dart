@@ -23,8 +23,12 @@ void main() {
   late List<bool> screenOn;
   late List<String> messages;
 
+  // Three channels of a day each (lineup-rewrite): All Shows (Echo), 2000s
+
+  // Comedy TV and 2000s Drama TV.
+
   final library = fakeLibrary(
-    shows: {'Alpha': 20, 'Beta': 20, 'Gamma': 20, 'Delta': 20},
+    shows: {'Alpha': 59, 'Beta': 59, 'Gamma': 59, 'Delta': 59, 'Echo': 66},
     genres: {
       'Alpha': ['Comedy'],
       'Beta': ['Comedy'],

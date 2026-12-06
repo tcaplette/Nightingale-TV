@@ -131,6 +131,21 @@ void main() {
     }
   });
 
+  test('a profile not signed in yet lists no server (no placeholder main server), and adding one asks for the sign-in',
+      () async {
+    final signedIn = (await admin.get('/api/v1/profiles/${id()}/servers')).json! as Map;
+    expect(signedIn['signedIn'], isTrue);
+    expect(signedIn['servers'], hasLength(1));
+    final made = await admin.post('/api/v1/profiles', {'name': 'Fresh'});
+    expect(made.status, 200, reason: '${made.json}');
+    final fresh = household.profiles.firstWhere((p) => p.name == 'Fresh').id;
+    final servers = (await admin.get('/api/v1/profiles/$fresh/servers')).json! as Map;
+    expect(servers, {'signedIn': false, 'servers': <Object?>[], 'order': <Object?>[]});
+    final add = await admin.post('/api/v1/profiles/$fresh/servers', {'action': 'start'});
+    expect(add.status, 503);
+    expect((add.json! as Map)['error'], 'Sign in to this profile first.');
+  });
+
   test('adding a server with its sign-in steps, then order, quality limit and remove; no token is ever sent', () async {
     final bodies = <String>[];
     Future<Answer> keep(Future<Answer> a) async {

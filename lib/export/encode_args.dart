@@ -163,7 +163,9 @@ abstract final class EncodeArgs {
   /// [from], to stdout. [audio] false gives it silence. With [hold] (a
   /// commercial), a file that ends early holds its last picture, with
   /// silence, for the frames left. With a [logo] that shows, it's laid over
-  /// the picture; without one, the logo isn't an input at all.
+  /// the picture; without one, the logo isn't an input at all. [audioTrack]
+  /// is the position among the source's audio tracks of the one to play
+  /// (the profile's choice, audio-tracks D7).
   static List<String> segment({
     required Uri input,
     required Duration from,
@@ -173,6 +175,7 @@ abstract final class EncodeArgs {
     bool audio = true,
     bool hold = false,
     SegmentLogo? logo,
+    int audioTrack = 0,
   }) {
     // Inputs, numbered as they're added: the source, then silence if
     // needed, then the logo.
@@ -193,7 +196,7 @@ abstract final class EncodeArgs {
       '-map',
       withLogo == null ? '0:v:0' : '[v]',
       '-map',
-      silence == null ? '0:a:0?' : '$silence:a:0',
+      silence == null ? '0:a:$audioTrack?' : '$silence:a:0',
       if (withLogo == null) ...['-vf', _filters(quality, encoder, frames, hold: hold)],
       ..._video(quality, encoder),
       ..._audio(frames),
@@ -213,6 +216,7 @@ abstract final class EncodeArgs {
     required int frames,
     required ExportQuality quality,
     required VideoEncoder encoder,
+    int audioTrack = 0,
   }) => [
     ..._nice,
     ..._device(encoder),
@@ -229,7 +233,7 @@ abstract final class EncodeArgs {
     '-map',
     '0:v:0',
     '-map',
-    '1:a:0?',
+    '1:a:$audioTrack?',
     '-vf',
     _filters(quality, encoder, frames),
     ..._video(quality, encoder),

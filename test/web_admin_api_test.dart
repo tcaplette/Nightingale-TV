@@ -28,6 +28,7 @@ import 'package:nightingale_tv/setup/web_files.dart';
 
 import 'package:nightingale_tv/server/server_set.dart';
 import 'package:nightingale_tv/server/sign_in_flow.dart';
+import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/youtube/google_sign_in.dart';
 import 'package:nightingale_tv/server/youtube/youtube_api.dart';
 import 'package:nightingale_tv/server/youtube/youtube_client_config.dart';
@@ -663,6 +664,42 @@ void main() {
       expect(google.requests, isEmpty);
     });
 
+    test('server mode: the code never offers Use my own Google client, and its route is refused', () async {
+      final start = (await admin.post('${base()}/youtube/start', ownBody)).json! as Map;
+      expect(start['ownClientOffered'], isFalse);
+      final r = await admin.post('${base()}/youtube/start/${start['run']}/own-client', const <String, Object?>{});
+      expect(r.status, 409);
+      await admin.call('DELETE', '${base()}/youtube/start/${start['run']}');
+    });
+
+    test('with Nightingale TV\'s client (outside server mode): its code offers the own client, which stops the wait, '
+        'and the own client then adds YouTube (youtube-unverified-signin 2.3)', () async {
+      GoogleClient.ownOnlyOverride = false;
+      GoogleClient.sharedOverride = const GoogleClient(id: 'shared-client', secret: 'shared-client-secret');
+      addTearDown(() => GoogleClient.sharedOverride = null);
+      final shared = (await admin.post('${base()}/youtube/start', const <String, Object?>{})).json! as Map;
+      expect(shared['ownClientOffered'], isTrue);
+      final own = await admin.post('${base()}/youtube/start/${shared['run']}/own-client', const <String, Object?>{});
+      expect(own.status, 200, reason: '${own.json}');
+      expect(own.json, {'state': 'client'});
+      expect((await admin.get('${base()}/youtube/start/${shared['run']}')).status, 404, reason: 'no longer waited for');
+      // Back: a new code from Nightingale TV's client.
+      final again = (await admin.post('${base()}/youtube/start', const <String, Object?>{})).json! as Map;
+      expect(again['userCode'], isNot(shared['userCode']));
+      expect(again['ownClientOffered'], isTrue);
+      // Use this client: the own client's code offers nothing more, and adds YouTube with it.
+      final start = (await admin.post('${base()}/youtube/start', ownBody)).json! as Map;
+      expect(start['ownClientOffered'], isFalse);
+      google.approveAs = 'mom';
+      final done = (await admin.get('${base()}/youtube/start/${start['run']}?code=${start['userCode']}')).json! as Map;
+      expect(done['state'], 'done', reason: '$done');
+      final app = (household.appFor(mom.id) ?? await household.appForSetup(mom.id))!;
+      final yt = app.servers.byKey(done['serverKey'] as String)!;
+      expect(yt.kind, ServerKind.youtube);
+      expect(yt.session!.clientId, 'own-client');
+      if (done['color'] != null) await admin.call('DELETE', '${base()}/youtube/start/${start['run']}');
+    });
+
     test('a Desktop client is refused with Google\'s reason', () async {
       final r = await admin.post('${base()}/youtube/start', {'clientId': 'desktop-client', 'clientSecret': 'desktop-secret'});
       expect(r.status, 400);
@@ -701,6 +738,10 @@ void main() {
       expect(key, isNot('main'));
       final app = (await household.appForSetup(mom.id))!;
       expect(app.servers.byKey(key)!.session!.clientId, 'own-client');
+      // The Servers page says it as the TV does: YouTube, on the user's own client.
+      final listed = (((await admin.get('${base()}/servers')).json! as Map)['servers'] as List).cast<Map>();
+      expect(listed.firstWhere((s) => s['key'] == key), allOf(containsPair('kindLabel', 'YouTube'), containsPair('googleClient', 'own')));
+      expect(listed.firstWhere((s) => s['key'] == 'main').containsKey('googleClient'), isFalse);
       if (app.guideColorsOn) {
         expect((signedIn.done['color'] as Map)['key'], key);
         final c = await admin.post('${base()}/youtube/start/${signedIn.run}/color', {'name': 'wine'});

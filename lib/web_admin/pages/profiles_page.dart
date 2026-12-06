@@ -84,6 +84,23 @@ class _ProfileCard extends StatelessWidget {
             Wrap(spacing: 8, children: [
               TextButton(onPressed: () => context.go('/profiles/${p.id}/library'), child: Text(tr.libraryLabel2)),
               OutlinedButton(onPressed: onEdit, child: Text(tr.edit2)),
+              // What the app remembers this profile watched (lineup-rewrite D7).
+              TextButton(
+                key: ValueKey('clear-watch-history-${p.id}'),
+                onPressed: () async {
+                  final ok = await confirm(context,
+                      title: tr.clearWatchHistoryQuestion,
+                      message: tr.clearWatchHistoryMessage(p.name),
+                      action: tr.clear);
+                  if (!ok || !context.mounted) return;
+                  final done = await attempt(context, () => context.api.post('profiles/${p.id}/watch-history/clear'),
+                      profileId: p.id);
+                  if (done != null && context.mounted) {
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr.watchHistoryCleared)));
+                  }
+                },
+                child: Text(tr.clearWatchHistory),
+              ),
               if (session.isAdmin)
                 TextButton(
                   onPressed: () async {

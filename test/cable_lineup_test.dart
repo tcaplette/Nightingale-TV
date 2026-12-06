@@ -16,9 +16,15 @@ import 'fixtures.dart';
 import 'lineup_dedup_test.dart' show lineupProblems;
 import 'lineup_fixture.dart';
 
-/// The fixture items (show ids) [c]'s regular loop plays.
-Set<String> showIds(Channel c) => {
-      for (final id in c.playlist)
+/// The fixture items (show ids) [c]'s regular loop plays, and with
+/// [library], the shows that are its members (a Daytime lineup's shows
+/// air in the block, not the loop).
+Set<String> showIds(Channel c, [LibraryIndex? library]) => {
+      for (final id in [
+        ...c.playlist,
+        if (library != null)
+          for (final k in c.source.seriesKeys) ...?library.episodesBySeries[k]?.map((e) => e.id),
+      ])
         if (id.contains('-x')) id.substring(0, id.indexOf('-x')),
     };
 
@@ -88,7 +94,7 @@ void main() {
       expect(index.series.single.genres, ['Drama', 'Comedy', 'Horror']);
     });
 
-    test('a show tagged Comedy and Drama airs on Laugh Track and Drama Central', () {
+    test('a show tagged Comedy and Drama airs on one channel', () {
       final library = fakeLibrary(shows: {'C1': 40, 'C2': 40, 'X': 40, 'D1': 40, 'D2': 40}, genres: {
         'C1': ['Comedy'],
         'C2': ['Comedy'],
@@ -97,75 +103,59 @@ void main() {
         'D2': ['Drama', 'Comedy'],
       });
       final channels = ChannelGenerator(library, anchor: day).generate();
-      Set<String> shows(String name) => {for (final id in byName(channels, name).playlist) id.split('-e').first};
-      expect(shows('Laugh Track'), {'C1', 'C2', 'X', 'D2'});
-      expect(shows('Drama Central'), {'X', 'D1', 'D2'});
+      for (final show in ['X', 'D2']) {
+        expect([for (final c in channels) if (c.playlist.any((id) => id.startsWith('$show-e'))) c.name], hasLength(1),
+            reason: show);
+      }
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
     test('Sci-Fi and Fantasy are genres of their own', () {
-      final library = fakeLibrary(shows: {'T': 40, 'F1': 40, 'F2': 40, 'O': 10}, genres: {
+      // All Shows holds a day of its own, so no genre channel folds into it.
+      final library = fakeLibrary(shows: {'T': 40, 'F1': 40, 'F2': 40, 'O': 40}, genres: {
         'T': ['Horror', 'Fantasy'],
         'F1': ['Fantasy'],
         'F2': ['Science Fiction'],
         'O': ['News'],
       });
       final channels = ChannelGenerator(library, anchor: day).generate();
-      expect({for (final id in byName(channels, 'Fantasy TV').playlist) id.split('-e').first}, {'T', 'F1'});
-      expect(channels.where((c) => c.name == 'Sci-Fi TV' || c.name == 'Fright Night'), isEmpty,
+      final fantasy = channels.firstWhere((c) => c.playlist.contains('F1-e1'));
+      expect(fantasy.source.genres, ['Fantasy']);
+      expect({for (final id in fantasy.playlist) id.split('-e').first}, {'T', 'F1'});
+      expect(channels.where((c) => c.source.genres.contains('Sci-Fi') || c.source.genres.contains('Horror')), isEmpty,
           reason: 'one show each');
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test("the test server's library gives design D3's lineup", () {
+    test("the test server's library: one home per show, the most specific channel first", () {
       final library = testServerLibrary().index(ServerShape.jellyfin);
       final generator = ChannelGenerator(library, anchor: day, planOf: automatic);
       final channels = generator.generate();
-      // Genres biggest first, then decades oldest first, then decade +
-      // genre, then the show channel, then the movie side
-      // (genre-decade-channels D5).
+      // Every comedy and drama has a decade + genre channel, which comes
+      // before Laugh Track and Drama Central (lineup-rewrite D2): All Shows,
+      // then the pairs biggest first, the show channel, the movie side.
       expect(channels.map((c) => c.name), [
         'All Shows',
-        'Laugh Track',
-        'Drama Central',
-        'Adventure TV',
-        'Action TV',
-        'Fantasy TV',
-        'Crime & Justice',
-        'Sci-Fi TV',
-        'Mystery & Thrills',
-        'Romance TV',
-        'Toon TV',
-        'Discovery Zone',
-        '90s TV',
-        '2000s TV',
-        '2010s TV',
-        '2020s TV',
+        '2000s Comedy TV',
+        '2010s Comedy TV',
+        '90s Fantasy TV',
         '90s Crime TV',
+        '2000s Drama TV',
         'Seinfeld',
         'Movie Channel',
-        'Comedy Movies',
-        'Action Movies',
-        'Drama Movies',
       ]);
       expect(channels.map((c) => c.number), [for (var i = 1; i <= channels.length; i++) i]);
-      // Every show of its genre, a show on each of its genres' channels.
-      expect(showIds(byName(channels, 'Laugh Track')),
-          {'30rock', 'rick', 'calif', 'tyson', 'lotus', 'archer', 'shameless', 'eastbound'});
-      expect(showIds(byName(channels, 'Drama Central')), {'lotus', 'sopranos', 'twinpeaks', 'calif', 'eastbound', 'shameless'});
-      expect(showIds(byName(channels, 'Adventure TV')), {'highlander', 'archer', 'rick'});
-      expect(showIds(byName(channels, 'Action TV')), {'archer', 'tyson', 'highlander'});
-      expect(showIds(byName(channels, 'Mystery & Thrills')), {'ff2', 'twinpeaks', 'highlander'});
-      expect(showIds(byName(channels, 'Discovery Zone')), {'ff', 'ff2'});
-      expect(showIds(byName(channels, '90s TV')), {'highlander', 'sopranos', 'twinpeaks', 'ff'});
-      expect(showIds(byName(channels, '90s Crime TV')), {'twinpeaks', 'sopranos', 'ff'});
+      expect(showIds(byName(channels, '2000s Comedy TV')), {'30rock', 'archer'});
+      expect(showIds(byName(channels, '2010s Comedy TV')), {'tyson', 'rick', 'shameless'});
+      expect(showIds(byName(channels, '90s Fantasy TV')), {'highlander', 'twinpeaks'});
+      expect(showIds(byName(channels, '90s Crime TV')), {'ff', 'sopranos'});
+      expect(showIds(byName(channels, '2000s Drama TV')), {'calif', 'eastbound'});
+      expect(showIds(byName(channels, 'All Shows')), {'ff2', 'lotus'});
       for (final (name, icon) in [
-        ('Action TV', 'bolt'),
-        ('Adventure TV', 'public'),
-        ('Sci-Fi TV', 'rocket_launch'),
-        ('Fantasy TV', 'castle'),
-        ('Mystery & Thrills', 'search'),
-        ('90s TV', 'tv'),
+        ('2000s Comedy TV', 'theater_comedy'),
+        ('90s Fantasy TV', 'castle'),
         ('90s Crime TV', 'local_police'),
-        ('Comedy Movies', 'theater_comedy'),
+        ('Movie Channel', 'movie'),
       ]) {
         expect(byName(channels, name).icon.value, icon, reason: name);
       }
@@ -176,7 +166,7 @@ void main() {
         expect(c.order, PlaybackOrder.random, reason: c.name);
       }
       expect(showIds(byName(channels, 'Seinfeld')), {'seinfeld'});
-      expect(showIds(byName(channels, 'All Shows')), isNot(contains('seinfeld')));
+      expect(byName(channels, 'Movie Channel').playlist, hasLength(38), reason: 'no movie genre or decade holds a day');
       expect(lineupProblems(library, channels, generator.blocks), isEmpty);
     });
   });
@@ -200,40 +190,43 @@ void main() {
   });
 
   group('movie homes', () {
-    test("every comedy movie airs in Laugh Track's evenings and on Comedy Movies", () {
-      final library = testServerLibrary().index(ServerShape.jellyfin);
+    test("a comedy movie airs in Laugh Track's Evening or on Comedy Movies, never both", () {
+      final library = eveningLibrary().index(ServerShape.jellyfin);
       final generator = ChannelGenerator(library, anchor: day, planOf: automatic);
       final channels = generator.generate();
       final evening = generator.blocks.firstWhere((b) => b.generated == Daypart.evening && b.channelId == 'auto:genre:Comedy');
-      expect(evening.playlist, hasLength(23));
-      expect(evening.playlist.map((id) => library[id]!.title), containsAll(['Dumb and Dumber', 'The Princess Bride']));
-      expect(byName(channels, 'Comedy Movies').playlist.toSet(), evening.playlist.toSet());
-      // A movie tagged Action and Comedy is in both evenings.
-      final action = generator.blocks.firstWhere((b) => b.generated == Daypart.evening && b.channelId == 'auto:genre:Action');
-      expect(action.playlist.toSet().intersection(evening.playlist.toSet()), isNotEmpty);
-      expect(byName(channels, 'Movie Channel').playlist, hasLength(38));
+      final movies = byName(channels, 'Comedy Movies').playlist.toSet();
+      expect(evening.playlist, isNotEmpty);
+      expect(evening.playlist.toSet().intersection(movies), isEmpty);
+      expect({...evening.playlist, ...movies}, {for (final m in library.movies) m.id});
+      expect(evening.source.exact, isTrue);
+      expect(channels.where((c) => c.id == 'auto:movies'), isEmpty, reason: 'every movie has a home');
+      expect(lineupProblems(library, channels, generator.blocks), isEmpty);
     });
 
     test('movies of a genre with no show channel get a movie genre channel', () {
       final library = FixtureLibrary(items: [
-        FixtureItem('d1', 'Drama 1', year: 2001, genres: ['Drama'], episodes: seasons(1, 1, 20)),
-        FixtureItem('d2', 'Drama 2', year: 2002, genres: ['Drama'], episodes: seasons(1, 1, 20)),
-      ], movies: {'Horror': 15, 'Drama': 3}).index(ServerShape.jellyfin);
+        FixtureItem('d1', 'Drama 1', year: 2001, genres: ['Drama'], episodes: seasons(1, 2, 20)),
+        FixtureItem('d2', 'Drama 2', year: 2002, genres: ['Drama'], episodes: seasons(1, 2, 20)),
+      ], movies: {'Horror': 18}).index(ServerShape.jellyfin);
       final generator = ChannelGenerator(library, anchor: day);
       final channels = generator.generate();
-      expect(byName(channels, 'Horror Movies').playlist, hasLength(15));
-      expect(generator.blocks.where((b) => b.generated == Daypart.evening), isEmpty, reason: 'Drama has 3 movies');
+      expect(byName(channels, 'Horror Movies').playlist, hasLength(18), reason: '28 hours of horror');
+      expect(generator.blocks.where((b) => b.generated == Daypart.evening), isEmpty, reason: 'no drama movies');
+      expect(lineupProblems(library, channels, generator.blocks), isEmpty);
     });
 
     test('too few movies: no evening, and they air on Movie Channel only', () {
       final library = FixtureLibrary(items: [
-        FixtureItem('f1', 'Doc 1', year: 2001, genres: ['Documentary'], episodes: seasons(1, 1, 20)),
-        FixtureItem('f2', 'Doc 2', year: 2002, genres: ['Documentary'], episodes: seasons(1, 1, 20)),
-        FixtureItem('o1', 'Other', year: 2003, genres: ['News'], episodes: seasons(1, 1, 5)),
+        FixtureItem('f1', 'Doc 1', year: 2001, genres: ['Documentary'], episodes: seasons(1, 2, 20)),
+        FixtureItem('f2', 'Doc 2', year: 2002, genres: ['Documentary'], episodes: seasons(1, 2, 20)),
+        // A day for All Shows, so it doesn't fold the documentaries in.
+        FixtureItem('o1', 'Other', year: 2003, genres: ['News'], episodes: seasons(1, 1, 70)),
       ], movies: {'Documentary': 3, 'Western': 4}).index(ServerShape.jellyfin);
       final generator = ChannelGenerator(library, anchor: day);
       final channels = generator.generate();
-      expect(byName(channels, 'Discovery Zone'), isNotNull);
+      expect(channels.where((c) => c.source.genres.contains('Documentary') && !c.id.startsWith('auto:movies')), hasLength(1),
+          reason: 'a channel for the documentaries');
       expect(generator.blocks.where((b) => b.generated == Daypart.evening), isEmpty);
       expect(byName(channels, 'Movie Channel').playlist, hasLength(7));
       expect(channels.where((c) => c.id.startsWith('auto:movies:')), isEmpty);
@@ -265,35 +258,57 @@ void main() {
 
   group('dayparts', () {
     test('the same show airs at the same time every day, with its next episodes', () {
-      final library = testServerLibrary().index(ServerShape.jellyfin);
+      final library = testServerGenreLibrary().index(ServerShape.jellyfin);
       final generator = ChannelGenerator(library, anchor: day, planOf: automatic);
-      final laugh = byName(generator.generate(), 'Laugh Track');
-      final daytime = generator.blocks.firstWhere((b) => b.channelId == laugh.id && b.generated == Daypart.daytime);
+      final drama = byName(generator.generate(), 'Drama Central');
+      final daytime = generator.blocks.firstWhere((b) => b.channelId == drama.id && b.generated == Daypart.daytime);
       expect((daytime.startMinute, daytime.endMinute, daytime.days.length), (6 * 60, 18 * 60, 7));
+      // The most episodes first, while the shows left for the regular loop
+      // hold a day: Californication (26 hours) stays in the loop with
+      // Eastbound & Down.
       expect(daytime.lineup.map((s) => (s.seriesKey, s.count)),
-          [
-            for (final id in ['30rock', 'rick', 'calif', 'tyson', 'archer', 'shameless', 'lotus', 'eastbound'])
-              (keyOf(library, id), 2)
-          ]);
-      final s = ChannelSchedule.build(laugh, library, generator.blocks, const BreakContext(plan: BreakPlan.automatic))!;
-      final rock = library.episodesBySeries[keyOf(library, '30rock')]!;
-      int number(ScheduledProgram p) => rock.indexOf(p.item!);
+          [for (final id in ['shameless', 'lotus']) (keyOf(library, id), 2)]);
+      final s = ChannelSchedule.build(drama, library, generator.blocks, const BreakContext(plan: BreakPlan.automatic))!;
+      final shameless = library.episodesBySeries[keyOf(library, 'shameless')]!;
+      int number(ScheduledProgram p) => shameless.indexOf(p.item!);
       for (final d in [1, 2]) {
-        expect(s.programAt(at(6, 0, d)).item!.seriesKey, keyOf(library, '30rock'));
-        expect(s.programAt(at(6, 30, d)).item!.seriesKey, keyOf(library, '30rock'));
-        expect(s.programAt(at(7, 0, d)).item!.seriesKey, keyOf(library, 'rick'));
+        expect(s.programAt(at(6, 0, d)).item!.seriesKey, keyOf(library, 'shameless'));
+        expect(s.programAt(at(6, 30, d)).item!.seriesKey, keyOf(library, 'shameless'));
+        expect(s.programAt(at(7, 0, d)).item!.seriesKey, keyOf(library, 'lotus'));
       }
       expect(number(s.programAt(at(6, 30, 1))), number(s.programAt(at(6, 0, 1))) + 1);
-      expect(number(s.programAt(at(6, 0, 2))), greaterThan(number(s.programAt(at(6, 30, 1)))));
-      // Evening movies from 6 PM, the shows again at midnight.
-      expect(s.programAt(at(18, 0, 1)).item!.kind, MediaKind.movie);
-      expect(s.programAt(at(0, 0, 2)).blockTitle, isNull);
+      // 12 a day of its 24 episodes: the next day's 6:00 is 12 on.
+      expect(number(s.programAt(at(6, 0, 2))), (number(s.programAt(at(6, 0, 1))) + 12) % shameless.length);
+      // The regular loop plays the shows left out of the lineup.
+      final night = {for (final p in s.programsBetween(at(18, 0, 1), at(6, 0, 2))) p.item!.seriesKey};
+      expect(night, {keyOf(library, 'calif'), keyOf(library, 'eastbound')});
+      // No movies were placed in its evening: the regular loop plays.
+      expect(s.programAt(at(18, 0, 1)).blockTitle, isNull);
+      expect(s.programAt(at(18, 0, 1)).item!.kind, MediaKind.episode);
+    });
+
+    test("Movie Night plays the movies placed in it from 6 PM, and the shows return at midnight", () {
+      final library = eveningLibrary().index(ServerShape.jellyfin);
+      final generator = ChannelGenerator(library, anchor: day, planOf: automatic);
+      final laugh = byName(generator.generate(), 'Laugh Track');
+      final evening = generator.blocks.firstWhere((b) => b.channelId == laugh.id && b.generated == Daypart.evening);
+      final placed = evening.playlist.toSet();
+      final s = ChannelSchedule.build(laugh, library, generator.blocks, const BreakContext(plan: BreakPlan.automatic))!;
+      for (final d in [1, 2, 3]) {
+        final night = s.programsBetween(at(18, 0, d), at(23, 0, d)).where((p) => p.item?.kind == MediaKind.movie);
+        expect(night, isNotEmpty);
+        expect(night.every((p) => placed.contains(p.item!.id)), isTrue);
+        expect(s.programAt(at(0, 30, d + 1)).blockTitle, isNull);
+        expect(s.programAt(at(0, 30, d + 1)).item!.kind, MediaKind.episode);
+      }
     });
 
     test('30 shows: the 12 biggest make the Daytime lineup', () {
-      final library = fakeLibrary(shows: {
+      // No show years, so no decade channel takes them; Other gets a
+      // channel of its own.
+      final library = fakeLibrary(showYear: null, shows: {
         for (var i = 1; i <= 30; i++) 'S$i': 10 + i,
-        'Other': 40,
+        'Other': 70,
       }, genres: {
         for (var i = 1; i <= 30; i++) 'S$i': ['Comedy'],
         'Other': ['Drama'],
@@ -305,7 +320,7 @@ void main() {
     });
 
     test('only genre channels get them', () {
-      final library = testServerLibrary().index(ServerShape.jellyfin);
+      final library = testServerGenreLibrary().index(ServerShape.jellyfin);
       final channels = ChannelGenerator(library, anchor: day).generate();
       final custom = Channel(
           id: 'user:x',
@@ -314,7 +329,7 @@ void main() {
           icon: const ChannelIcon.builtin('tv'),
           source: const ChannelSource(genres: ['Comedy']),
           order: PlaybackOrder.cyclic,
-          playlist: byName(channels, 'Laugh Track').playlist,
+          playlist: byName(channels, 'Drama Central').playlist,
           anchor: day,
           auto: false);
       final blocks = ChannelGenerator.dayparts(
@@ -455,70 +470,102 @@ void main() {
       expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
     });
 
-    test('a show whose channel retires returns to All Shows and its genre channel', () async {
+    test('a show whose channel retires airs on one other generated channel', () async {
       final library = testServerLibrary();
       app = await signedInApp(dir, library.index(ServerShape.jellyfin));
-      expect(showIds(app.channelById('auto:all-shows')!), isNot(contains('seinfeld')));
+      expect([for (final c in app.allChannels) if (showIds(c, app.library).contains('seinfeld')) c.id], ['auto:show:seinfeld|1989']);
       await refresh(library.copyWith(items: [
         for (final s in library.items) s.id == 'seinfeld' ? s.withEpisodes(seasons(1, 1, 40)) : s,
       ]));
-      expect(app.allChannels.where((c) => c.id.startsWith('auto:show:') && showIds(c).contains('seinfeld')), isEmpty);
-      expect(showIds(app.channelById('auto:all-shows')!), contains('seinfeld'));
-      expect(showIds(app.channelById('auto:genre:Comedy')!), contains('seinfeld'));
+      final airing = [for (final c in app.allChannels) if (showIds(c, app.library).contains('seinfeld')) c.id];
+      expect(airing, hasLength(1));
+      expect(airing.single, isNot(startsWith('auto:show:')));
+      expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
     });
 
     test('refreshes rebuild generated blocks, starting over only when their content changes', () async {
-      final library = testServerLibrary();
+      final library = testServerGenreLibrary();
       app = await signedInApp(dir, library.index(ServerShape.jellyfin));
       await refresh(library);
-      final daytime = daypart('auto:genre:Comedy', Daypart.daytime)!;
-      expect(daypart('auto:genre:Comedy', Daypart.evening), isNotNull);
-      expect(daypart('auto:genre:Documentary', Daypart.evening), isNull, reason: 'Discovery Zone has no movies');
+      final daytime = daypart('auto:genre:Drama', Daypart.daytime)!;
+      expect(daypart('auto:genre:Drama', Daypart.evening), isNull, reason: 'no movies were placed in it');
       final old = DateTime(2026, 1, 1);
       daytime.anchor = old;
       await refresh(library);
-      expect(daypart('auto:genre:Comedy', Daypart.daytime)!.anchor, old, reason: 'nothing changed');
+      expect(daypart('auto:genre:Drama', Daypart.daytime)!.anchor, old, reason: 'nothing changed');
 
+      // A big new drama: it leads the lineup now (80 episodes, 29 hours).
       await refresh(library.copyWith(items: [
         ...library.items,
-        FixtureItem('new', 'New Sitcom', year: 2024, genres: ['Comedy'], episodes: seasons(1, 1, 10)),
+        FixtureItem('new', 'New Drama', genres: ['Drama'], episodes: seasons(1, 4, 20)),
       ]));
-      final after = daypart('auto:genre:Comedy', Daypart.daytime)!;
-      expect(after.lineup.map((s) => s.seriesKey), contains('new sitcom|2024'));
+      final after = daypart('auto:genre:Drama', Daypart.daytime)!;
+      expect(after.lineup.map((s) => s.seriesKey), contains('new drama|'));
       expect(after.anchor, isNot(old), reason: 'the lineup starts over');
       expect(after.generated, Daypart.daytime);
+      expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
     });
 
     test("the user's edit makes a generated block theirs; a deleted one stays deleted", () async {
-      final library = testServerLibrary();
+      final library = testServerGenreLibrary();
       app = await signedInApp(dir, library.index(ServerShape.jellyfin));
       await refresh(library);
-      final evening = daypart('auto:genre:Comedy', Daypart.evening)!.copy();
-      await app.saveBlock(evening.copy());
-      expect(daypart('auto:genre:Comedy', Daypart.evening)!.generated, Daypart.evening, reason: 'saved unchanged');
-      await app.saveBlock(evening..startMinute = 20 * 60);
-      expect(daypart('auto:genre:Comedy', Daypart.evening)!.generated, isNull);
-      final daytime = daypart('auto:genre:Drama', Daypart.daytime)!.copy()..enabled = false;
-      await app.saveBlock(daytime);
-      expect(daypart('auto:genre:Drama', Daypart.daytime)!.generated, isNull, reason: 'disabling is an edit');
-      await app.deleteBlock(daypart('auto:genre:Sci-Fi', Daypart.daytime)!);
+      final drama = daypart('auto:genre:Drama', Daypart.daytime)!.copy();
+      await app.saveBlock(drama.copy());
+      expect(daypart('auto:genre:Drama', Daypart.daytime)!.generated, Daypart.daytime, reason: 'saved unchanged');
+      await app.saveBlock(drama..startMinute = 8 * 60);
+      expect(daypart('auto:genre:Drama', Daypart.daytime)!.generated, isNull);
+      final toons = daypart('auto:genre:Animation', Daypart.daytime)!.copy()..enabled = false;
+      await app.saveBlock(toons);
+      expect(daypart('auto:genre:Animation', Daypart.daytime)!.generated, isNull, reason: 'disabling is an edit');
+      await app.deleteBlock(daypart('auto:genre:Action', Daypart.daytime)!);
 
       await refresh(library);
+      final mine = daypart('auto:genre:Drama', Daypart.daytime)!;
+      expect((mine.startMinute, mine.generated), (8 * 60, null));
+      expect(app.blocks.where((b) => b.channelId == 'auto:genre:Drama' && b.startMinute == 6 * 60), isEmpty);
+      expect(daypart('auto:genre:Animation', Daypart.daytime)!.enabled, isFalse);
+      expect(daypart('auto:genre:Action', Daypart.daytime), isNull);
+    });
+
+    test("the user moves the evening: its movies still air only in that block", () async {
+      final library = eveningLibrary();
+      app = await signedInApp(dir, library.index(ServerShape.jellyfin));
+      await refresh(library);
+      final evening = daypart('auto:genre:Comedy', Daypart.evening)!;
+      final movies = evening.playlist.toSet();
+      expect(movies, isNotEmpty);
+      await app.saveBlock(evening.copy()..startMinute = 20 * 60);
+      expect(daypart('auto:genre:Comedy', Daypart.evening)!.generated, isNull);
+      await refresh(library);
       final mine = daypart('auto:genre:Comedy', Daypart.evening)!;
-      expect((mine.startMinute, mine.generated), (20 * 60, null));
-      expect(app.blocks.where((b) => b.channelId == 'auto:genre:Comedy' && b.startMinute == 18 * 60), isEmpty);
-      expect(daypart('auto:genre:Drama', Daypart.daytime)!.enabled, isFalse);
-      expect(daypart('auto:genre:Sci-Fi', Daypart.daytime), isNull);
+      expect(mine.startMinute, 20 * 60);
+      expect(mine.playlist.toSet(), movies);
+      for (final c in app.allChannels) {
+        expect(c.playlist.toSet().intersection(movies), isEmpty, reason: '${c.name} airs none of them');
+      }
+      expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
+      // Turned off, the block lets them go: each takes one generated home.
+      await app.saveBlock(mine.copy()..enabled = false);
+      await refresh(library);
+      for (final m in movies) {
+        expect([for (final c in app.allChannels) if (c.playlist.contains(m)) c.id], hasLength(1), reason: m);
+      }
     });
 
     test("a retired genre channel's generated blocks go with it", () async {
-      final library = testServerLibrary();
+      final library = testServerGenreLibrary();
       app = await signedInApp(dir, library.index(ServerShape.jellyfin));
       await refresh(library);
-      expect(daypart('auto:genre:Documentary', Daypart.daytime), isNotNull);
-      await refresh(without(library, {'ff2'}));
-      expect(app.channelById('auto:genre:Documentary'), isNull, reason: 'one show left');
-      expect(app.blocks.where((b) => b.channelId == 'auto:genre:Documentary'), isEmpty);
+      expect(daypart('auto:genre:Action', Daypart.daytime), isNotNull);
+      app.channelById('auto:genre:Action')!.favorite = true;
+      await refresh(without(library, {'tyson'}));
+      expect(app.channelById('auto:genre:Action'), isNull, reason: 'one show left');
+      expect(app.blocks.where((b) => b.channelId == 'auto:genre:Action'), isEmpty);
+      // Its favorite went to the channel that took Highlander (D4).
+      expect(app.allChannels.firstWhere((c) => showIds(c, app.library).contains('highlander')).favorite, isTrue);
+      expect(app.currentChannelId('auto:genre:Action'), app.allChannels.firstWhere((c) => showIds(c, app.library).contains('highlander')).id);
+      expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
     });
   });
 
@@ -569,25 +616,23 @@ void main() {
       return app;
     }
 
-    test('six show channels: the biggest and the favorite stay; the rest go to genre channels', () async {
+    test('six show channels: the biggest stays; the rest hand their settings to the channels that take their shows', () async {
       final storage = await savedProfile();
       final backups = <String>[];
       final app = await launch(storage, backups);
-      expect(backups, ['before-lineup-cleanup']);
+      expect(backups, ['before-lineup-rewrite']);
       expect(app.settings.lineupVersion, AppSettings.currentLineupVersion);
+      expect(app.settings.lineupRewriteNotice, isTrue);
       final library = app.library;
-      expect({for (final c in app.allChannels) if (c.id.startsWith('auto:show:')) c.name}, {'Seinfeld', '30 Rock'});
-      expect(showIds(app.channelById('auto:genre:Sci-Fi')!), containsAll(['highlander', 'rick']));
-      // Highlander's channel went to a genre channel airing it, its
-      // settings with it.
+      expect({for (final c in app.allChannels) if (c.id.startsWith('auto:show:')) c.name}, {'Seinfeld'});
+      // 30 Rock's channel, a favorite, went to the channel airing it.
+      final rock = app.allChannels.firstWhere((c) => showIds(c, app.library).contains('30rock'));
+      expect(rock.favorite, isTrue);
+      // Highlander's channel went to the channel airing it, its settings
+      // and group with it.
       final taker = app.channelById(app.settings.groups.single.channelIds.single)!;
-      expect(taker.id, startsWith('auto:genre:'));
-      expect(showIds(taker), contains('highlander'));
-      expect(showIds(app.channelById('auto:genre:Drama')!), containsAll(['calif', 'sopranos']));
-      expect(showIds(app.channelById('auto:genre:Comedy')!), isNot(contains('30rock')));
+      expect(showIds(taker, app.library), contains('highlander'));
       expect(taker.commercialPlan, BreakPlan.off);
-      expect(app.blocks.where((b) => b.generated != null).map((b) => b.channelId), everyElement(startsWith('auto:genre:')));
-      expect(daypartOf(app, 'auto:genre:Comedy', Daypart.evening), isNotNull);
       final numbers = [for (final c in app.allChannels) if (c.auto && !c.isLive) c.number];
       expect(numbers, [for (var i = 1; i <= numbers.length; i++) i]);
       expect(lineupProblems(library, app.allChannels, app.blocks), isEmpty);
@@ -595,7 +640,7 @@ void main() {
       await app.close();
 
       final again = await launch(storage, backups);
-      expect(backups, ['before-lineup-cleanup'], reason: 'it runs once');
+      expect(backups, ['before-lineup-rewrite'], reason: 'it runs once');
       expect(await File('${dir.path}/channels.json').readAsString(), saved);
       await again.close();
     });
@@ -609,7 +654,7 @@ void main() {
       expect(await File('${dir.path}/channels.json').readAsString(), before);
       final next = await launch(storage, []);
       expect(next.settings.lineupVersion, AppSettings.currentLineupVersion);
-      expect(next.allChannels.where((c) => c.id.startsWith('auto:show:')), hasLength(2));
+      expect(next.allChannels.where((c) => c.id.startsWith('auto:show:')), hasLength(1));
       await next.close();
     });
   });

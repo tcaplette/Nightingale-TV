@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../convert/convert_speeds.dart';
 import '../../data/app_storage.dart';
+import '../../playback/audio_tracks.dart';
 import '../media_server.dart';
 import 'secret_store.dart';
 import 'smb_connection.dart';
@@ -140,6 +141,12 @@ class SmbProfile implements SmbProfileContext {
 
   @override
   Future<String?> helperFor(String serverId) async => await helpers?.call(serverId);
+
+  /// The profile's audio rule (set by the app; no preference until then).
+  AudioRule Function() audioRuleOf = () => const AudioRule();
+
+  @override
+  AudioRule get audioRule => audioRuleOf();
 
   /// Whether a helper had share [serverId] lately (see ConvertHelpers.knownFor).
   bool Function(String serverId)? helperKnown;

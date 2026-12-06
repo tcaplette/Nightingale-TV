@@ -159,6 +159,41 @@ void main() {
     expect(h.app!.servers.multiple, isFalse);
     expect(find.textContaining('Basement Plex'), findsNothing);
   });
+
+  testWidgets('with five servers, the counts are worked out once per library, not on every status update (multi-server-memory D5)',
+      (tester) async {
+    await start(tester);
+    final app = h.app!;
+    await tester.runAsync(() async {
+      for (final (i, kind) in [ServerKind.jellyfin, ServerKind.emby, ServerKind.plex].indexed) {
+        final session = ServerSession(
+            kind: kind,
+            serverUrl: 'http://more-$i.example',
+            serverName: 'More $i',
+            serverId: 'more-$i',
+            userId: 'u',
+            userName: 'u',
+            accessToken: 't',
+            deviceId: 'd');
+        await app.addServer(session, FakeClient([], serverUrl: session.serverUrl), refresh: false);
+      }
+    });
+    await settle(tester);
+    expect(app.servers.ordered, hasLength(5));
+    List<String> shown() => [for (final e in find.byType(Text).evaluate()) (e.widget as Text).data ?? ''];
+    final before = shown();
+    // A new library (as a scan's end brings), then a scan's status lines.
+    app.library = app.library.withYouTubeVideos(app.library.youtubeVideos);
+    final walks = app.serverCountWalks;
+    for (var i = 0; i < 50; i++) {
+      app.syncStatus = 'Scanning More 1 (2 of 5): $i';
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      app.notifyListeners();
+      await tester.pump();
+    }
+    expect(app.serverCountWalks - walks, 1, reason: 'once for the new library');
+    expect(shown(), before);
+  });
 }
 
 /// Whether focus is inside the card that names [server].

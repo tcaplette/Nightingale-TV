@@ -1,11 +1,14 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/channels/schedule.dart';
 import 'package:nightingale_tv/library/library_index.dart';
+import 'package:nightingale_tv/platform/platform_info.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
+import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/server_set.dart';
 
 import 'fake_playback.dart';
@@ -70,11 +73,12 @@ void main() {
   Channel genre(String name) => app.channels.firstWhere(
       (c) => c.source.genres.contains(name) || c.source.seriesKeys.contains('${name.toLowerCase()}|2000'));
 
-  final comedy = fakeItems(shows: const {'Alpha': 20, 'Beta': 20}, genres: const {
+  // A day of each genre, so each gets a channel (lineup-rewrite).
+  final comedy = fakeItems(shows: const {'Alpha': 59, 'Beta': 59}, genres: const {
     'Alpha': ['Comedy'],
     'Beta': ['Comedy'],
   });
-  final drama = fakeItems(shows: const {'Gamma': 20, 'Delta': 20}, genres: const {
+  final drama = fakeItems(shows: const {'Gamma': 59, 'Delta': 59}, genres: const {
     'Gamma': ['Drama'],
     'Delta': ['Drama'],
   });
@@ -138,6 +142,54 @@ void main() {
     await tuner.tune(app.channels.first);
     await settle();
     expect(tuner.debugPlayingKey, 's2');
+  });
+
+  test('on Android, a program whose first server is down opens from the next copy (its playback decision fails)', () async {
+    PlatformInfo.debugOverride = TargetPlatform.android;
+    addTearDown(PlatformInfo.debugReset);
+    final mirror = FakeServer('Mirror', items: renamed(comedy, 'x'), url: 'https://mirror.example', serverId: 'm');
+    await start(comedy, mirror);
+    await app.moveServer('s2', -1);
+    expect(app.decidesEverySegment, isTrue);
+    // Down before the program opens; not yet known to be. Its playback
+    // decision can't be asked.
+    mirror.down = true;
+    mirror.client.decisionError = ServerException('Could not reach the server');
+    expect(app.servers.byKey('s2')!.state, ServerState.ok);
+    await tuneIntoPart(app.channels.first);
+    for (var i = 0; i < 100 && tuner.debugPlayingKey != 'main'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(tuner.debugPlayingKey, 'main', reason: '${tuner.error}');
+    expect(tuner.status, isNot(TunerStatus.error));
+    expect(app.servers.byKey('s2')!.state, ServerState.unreachable);
+  });
+
+  test('on Android, a program with a saved decision whose server is down opens from the next copy', () async {
+    PlatformInfo.debugOverride = TargetPlatform.android;
+    addTearDown(PlatformInfo.debugReset);
+    final mirror = FakeServer('Mirror', items: renamed(comedy, 'x'), url: 'https://mirror.example', serverId: 'm');
+    await start(comedy, mirror);
+    await app.moveServer('s2', -1);
+    // Played from the mirror once, converted: its decision is kept.
+    mirror.client.converts.addAll({for (final e in renamed(comedy, 'x').episodes) e['Id']! as String: false});
+    await tuneIntoPart(app.channels.first);
+    for (var i = 0; i < 100 && tuner.status != TunerStatus.playing; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(tuner.debugPlayingKey, 's2');
+    // Down now: the saved decision opens without asking, and converting
+    // can't start.
+    mirror.down = true;
+    mirror.client.decisionError = ServerException('Could not reach the server');
+    mirror.client.transcodeError = ServerException('Could not reach the server');
+    await tuner.tune(app.channels.first);
+    for (var i = 0; i < 100 && tuner.debugPlayingKey != 'main'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(tuner.debugPlayingKey, 'main', reason: '${tuner.error}');
+    expect(tuner.status, isNot(TunerStatus.error));
+    expect(app.servers.byKey('s2')!.state, ServerState.unreachable);
   });
 
   test("with the only copy's server down, the channel fails as it always has", () async {

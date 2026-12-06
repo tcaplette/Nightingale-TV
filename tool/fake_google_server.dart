@@ -3,7 +3,11 @@
 // catalog is real, embeddable public videos, so YouTube's own player plays
 // them. Run the app with --dart-define=NTV_GOOGLE_FAKE=http://<host>:<port>.
 //
-//   dart run tool/fake_google_server.dart [port]
+//   dart run tool/fake_google_server.dart [port] [--block-shared]
+//
+// --block-shared: Nightingale TV's client (the bundled one and
+// "shared-client") is blocked, as Google blocks accounts while its project
+// is in Testing: its codes stay pending, and only an own client signs in.
 //
 // The own client it accepts is "own-client" / "own-client-secret"; it also
 // accepts the app's bundled client (assets/youtube/client/).
@@ -32,7 +36,9 @@ const _videos = {
 };
 
 Future<void> main(List<String> args) async {
-  final port = args.isEmpty ? 8765 : int.parse(args.first);
+  final blockShared = args.contains('--block-shared');
+  final rest = [for (final a in args) if (!a.startsWith('--')) a];
+  final port = rest.isEmpty ? 8765 : int.parse(rest.first);
   final google = await FakeGoogle.startOn(port);
   var day = 0;
   for (final MapEntry(key: id, value: (title, videos)) in _videos.entries) {
@@ -55,12 +61,14 @@ Future<void> main(List<String> args) async {
         google
           ..clients.add(id)
           ..clientSecrets[id] = secret;
+        if (blockShared) google.blockedClients.add(id);
       }
     }
   }
+  if (blockShared) google.blockedClients.add('shared-client');
   google
     ..clients.add('shared-client')
     ..accounts['live'] = FakeAccount('live', title: 'Live Check', subscriptions: [..._videos.keys, ...extras])
     ..approveAs = 'live';
-  stdout.writeln('fake Google on ${google.url}');
+  stdout.writeln('fake Google on ${google.url}${blockShared ? ' (Nightingale TV\'s client blocked)' : ''}');
 }

@@ -50,7 +50,13 @@ class StatusCard extends StatelessWidget {
               const SizedBox(height: 16),
               SizedBox(
                 width: 1100,
-                child: Text(message!, textAlign: TextAlign.center, style: g.body(28, color: g.textDim)),
+                // A long error (a server's own text, a URL) never runs off the
+                // screen.
+                child: Text(message!,
+                    textAlign: TextAlign.center,
+                    maxLines: 6,
+                    overflow: TextOverflow.ellipsis,
+                    style: g.body(28, color: g.textDim)),
               ),
             ],
           ],

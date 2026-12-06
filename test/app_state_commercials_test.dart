@@ -14,8 +14,10 @@ import 'fixtures.dart';
 
 void main() {
   late Directory dir;
+  // Two channels of a day each (lineup-rewrite): All Shows (Gamma) and
+  // 2000s Comedy TV.
   final library = fakeLibrary(
-    shows: {'Alpha': 30, 'Beta': 30, 'Gamma': 20},
+    shows: {'Alpha': 59, 'Beta': 59, 'Gamma': 66},
     genres: {
       'Alpha': ['Comedy'],
       'Beta': ['Comedy'],

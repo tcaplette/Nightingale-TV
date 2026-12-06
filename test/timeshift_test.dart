@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:media_kit/media_kit.dart' hide AudioTrack;
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/channels/schedule.dart';
@@ -26,8 +26,12 @@ void main() {
   late Tuner tuner;
   late DateTime now;
 
+  // Three channels of a day each (lineup-rewrite): All Shows (Echo), 2000s
+
+  // Comedy TV and 2000s Drama TV.
+
   final library = fakeLibrary(
-    shows: {'Alpha': 20, 'Beta': 20, 'Gamma': 20, 'Delta': 20},
+    shows: {'Alpha': 59, 'Beta': 59, 'Gamma': 59, 'Delta': 59, 'Echo': 66},
     genres: {
       'Alpha': ['Comedy'],
       'Beta': ['Comedy'],

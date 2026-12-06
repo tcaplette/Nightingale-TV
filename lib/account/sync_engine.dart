@@ -235,6 +235,8 @@ class SyncEngine {
         return (RecordCodec.liveSources(pid, await s.readRaw(name)), RecordCodec.scopeOf(pid, SyncSchema.liveSource));
       case SyncSchema.smbSharesFile:
         return (RecordCodec.smbShares(pid, await s.readRaw(name)), RecordCodec.scopeOf(pid, SyncSchema.smbShare));
+      case SyncSchema.watchHistoryFile:
+        return (RecordCodec.seen(pid, await s.readRaw(name)), RecordCodec.scopeOf(pid, SyncSchema.seen));
       case SyncSchema.serversFile || SyncSchema.sessionFile || SyncSchema.signInHintFile:
         return (
           RecordCodec.serverSet(pid,
@@ -414,6 +416,9 @@ class SyncEngine {
       if (pull) await _pull();
       await _touch();
       _backoff = _minBackoff;
+      // Closed while this sync ran (signed out, the profile closed): its
+      // folder may be gone, and nothing more is written.
+      if (_closed) return;
       state.syncedAt = _clock();
       await state.save();
       _setStatus();
@@ -601,6 +606,8 @@ class SyncEngine {
           (byFile['${r.key.split('/').first}/${SyncSchema.liveSourcesFile}'] ??= {})[r.id] = r.data;
         case SyncSchema.smbShare:
           (byFile['${r.key.split('/').first}/${SyncSchema.smbSharesFile}'] ??= {})[r.id] = r.data;
+        case SyncSchema.seen:
+          (byFile['${r.key.split('/').first}/${SyncSchema.watchHistoryFile}'] ??= {})[r.id] = r.data;
         case SyncSchema.serverSet:
           (byFile['${r.key}/${SyncSchema.serversFile}'] ??= {})[r.id] = r.data;
         case SyncSchema.smbPlay:
@@ -637,6 +644,7 @@ class SyncEngine {
         SyncSchema.blocksFile => RecordCodec.applyById(pid, SyncSchema.block, local, e.value),
         SyncSchema.liveSourcesFile => RecordCodec.applyLiveSources(pid, local, e.value),
         SyncSchema.smbSharesFile => RecordCodec.applySmbShares(pid, local, e.value),
+        SyncSchema.watchHistoryFile => RecordCodec.applySeen(local, e.value),
         SyncSchema.serversFile => RecordCodec.applyServers(local, e.value.values.firstOrNull as Map<String, Object?>?),
         _ => RecordCodec.applySmbPlay(local, e.value),
       };

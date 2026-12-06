@@ -346,6 +346,24 @@ class BlockSchedule {
     return slots.isEmpty ? null : BlockSchedule._(block, const [], slots, shows.length, slotOf, align, const []);
   }
 
+  /// Where [airing] starts (lineup-rewrite D9): a mix's position in [items]
+  /// (counting on past the end), or each show's next episode in
+  /// [showEpisodes], by show.
+  List<int> cursorAt(Airing airing) => [..._cursorAt(airing)];
+
+  /// A mix's programs in order; empty for a lineup.
+  List<MediaEntry> get items => _items;
+
+  /// A lineup's shows' episodes in airing order, in the cursor's order of
+  /// shows; empty for a mix.
+  List<List<MediaEntry>> get showEpisodes {
+    final out = List<List<MediaEntry>>.filled(_showCount, const []);
+    for (final s in _slots) {
+      out[s.show] = s.episodes;
+    }
+    return out;
+  }
+
   /// Airings overlapping [from, to), in order.
   List<Airing> airingsBetween(DateTime from, DateTime to) {
     final result = <Airing>[];

@@ -78,7 +78,7 @@ void main() {
   layoutSweep();
   // A Linux window shows the sign-in steps as a TV does, and they scroll
   // there too (a share's many folders).
-  group('Linux', () => layoutSweep(windows: const [Size(1920, 1080)], platform: TargetPlatform.linux, only: (name) => name.startsWith('SMB:')));
+  group('Linux', () => layoutSweep(windows: const [Size(1920, 1080)], platform: TargetPlatform.linux, only: (name) => name.startsWith('SMB:') || name.startsWith('YouTube: shared') || name.startsWith('YouTube: own client from')));
 }
 
 /// The sweep at [windows]; `language_fit_test.dart` also runs it in every
@@ -363,6 +363,21 @@ void layoutSweep(
       google.approveAs = null;
       await f.startYouTube(client: ownClient);
     }),
+    // youtube-unverified-signin 3.1: Nightingale TV's code with the three
+    // consent QR codes and Use my own Google client under the code.
+    'YouTube: shared code': youTube((f) async {
+      GoogleClient.sharedOverride = const GoogleClient(id: 'shared-client', secret: 'shared-client-secret');
+      addTearDown(() => GoogleClient.sharedOverride = null);
+      google.approveAs = null;
+      await f.startYouTube();
+    }),
+    'YouTube: own client from the code step': youTube((f) async {
+      GoogleClient.sharedOverride = const GoogleClient(id: 'shared-client', secret: 'shared-client-secret');
+      addTearDown(() => GoogleClient.sharedOverride = null);
+      google.approveAs = null;
+      await f.startYouTube();
+      f.showGoogleClient(fromCode: true);
+    }),
     'YouTube: picker': youTube((f) async {
       google.approveAs = 'mom';
       await f.startYouTube(client: ownClient);
@@ -489,7 +504,7 @@ void layoutSweep(
           Positioned(
               right: 90,
               top: 300,
-              child: PlayerOptions(tuner: h.tuner, onCaptions: () {}, onQuality: () {})),
+              child: PlayerOptions(tuner: h.tuner, onCaptions: () {}, onAudio: () {}, onQuality: () {})),
         ])),
     'quality picker': over((context, h) => showQualityPicker(context, h.tuner)),
     'backup & restore': (tester, h) async {

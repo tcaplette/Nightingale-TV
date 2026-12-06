@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/channels/channel_generator.dart';
+import 'package:nightingale_tv/channels/lineup_allocator.dart';
 import 'package:nightingale_tv/commercials/break_plan.dart';
 import 'package:nightingale_tv/commercials/commercial_pool.dart';
 import 'package:nightingale_tv/library/library_index.dart';
 
 import 'fixtures.dart';
+import 'lineup_dedup_test.dart' show lineupProblems;
 
 void main() {
   List<Channel> generate(LibraryIndex library) => ChannelGenerator(library, anchor: DateTime(2026, 10, 20)).generate();
@@ -51,44 +53,66 @@ void main() {
   });
 
   group('music channels', () {
-    test('an 80s-heavy library: Music Radio, Rock Radio and 80s Radio, after the movies', () {
+    test('an 80s-heavy library (900 songs, 52 hours): every song on one radio channel, after the movies', () {
       final library = fakeLibrary(movies: 6, songs: [
         ...fakeMusic(300, prefix: 'rock80', year: 1984, genres: ['Rock']),
         ...fakeMusic(100, prefix: 'pop80', year: 1986, genres: ['Pop']),
         ...fakeMusic(500, prefix: 'pop90', year: 1995, genres: ['Pop']),
       ]);
       final channels = generate(library);
-      expect(music(channels), ['Music Radio', 'Pop Radio', 'Rock Radio', '90s Radio', '80s Radio']);
+      final radio = [for (final c in channels) if (c.id.startsWith('auto:radio')) c];
+      expect(radio, isNotEmpty);
       final movies = channels.indexWhere((c) => c.id == 'auto:movies');
       expect(channels.indexWhere((c) => c.isMusic), greaterThan(movies));
-      final radio = channels.firstWhere((c) => c.name == '80s Radio');
-      expect(radio.icon.value, 'radio');
-      expect(radio.order, PlaybackOrder.random);
-      expect(radio.commercialPlan, BreakPlan.off);
-      expect(radio.source.decades, [1980]);
-      expect(radio.playlist, hasLength(400));
-      expect(channels.firstWhere((c) => c.name == 'Rock Radio').playlist, hasLength(300));
+      for (final c in radio) {
+        expect(c.icon.value, 'radio');
+        expect(c.order, PlaybackOrder.random);
+        expect(c.commercialPlan, BreakPlan.off);
+      }
+      final homes = <String, String>{};
+      for (final c in radio) {
+        for (final id in c.source.items) {
+          expect(homes[id], isNull, reason: '$id is on ${homes[id]} and ${c.name}');
+          homes[id] = c.name;
+        }
+      }
+      expect(homes, hasLength(900));
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('near-duplicates are skipped: a genre that is nearly the whole library', () {
+    test('a genre that is nearly the whole library is not a copy of Music Radio', () {
       final library = fakeLibrary(songs: [
         ...fakeMusic(900, prefix: 'rock', genres: ['Rock']),
         ...fakeMusic(50, prefix: 'jazz', genres: ['Jazz'], year: 1962),
       ]);
-      // Rock and the 80s are 95% of everything: only Music Radio.
-      expect(music(generate(library)), ['Music Radio']);
+      // Rock and the 80s are 95% of everything: each song still airs once.
+      final channels = generate(library);
+      final members = [for (final c in channels) if (c.isMusic) ...c.source.items];
+      expect(members, hasLength(950));
+      expect(members.toSet(), hasLength(950));
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('music videos: Music Videos plus genre and decade channels of 40 or more', () {
+    test('music videos: Music Videos plus genre and decade channels of a day or more', () {
       final library = fakeLibrary(musicVideos: [
-        ...fakeMusic(35, prefix: 'mv-pop80', videos: true, genres: ['Pop'], year: 1984),
-        ...fakeMusic(25, prefix: 'mv-pop90', videos: true, genres: ['Pop'], year: 1995),
-        ...fakeMusic(25, prefix: 'mv-rap80', videos: true, genres: ['Rap'], year: 1988),
-        ...fakeMusic(25, prefix: 'mv-rap90', videos: true, genres: ['Hip Hop'], year: 1999),
+        ...fakeMusic(350, prefix: 'mv-pop80', videos: true, genres: ['Pop'], year: 1984),
+        ...fakeMusic(250, prefix: 'mv-pop90', videos: true, genres: ['Pop'], year: 1995),
+        ...fakeMusic(250, prefix: 'mv-rap80', videos: true, genres: ['Rap'], year: 1988),
+        ...fakeMusic(250, prefix: 'mv-rap90', videos: true, genres: ['Hip Hop'], year: 1999),
       ]);
       final channels = generate(library);
-      expect(music(channels), ['Music Videos', 'Pop Music Videos', 'Hip-Hop Music Videos', '80s Music Videos', '90s Music Videos']);
-      expect(channels.firstWhere((c) => c.name == 'Music Videos').icon.value, 'music_video');
+      final videos = [for (final c in channels) if (c.id.startsWith('auto:music-videos')) c];
+      expect(videos.length, greaterThan(1));
+      for (final c in videos) {
+        expect(c.icon.value, 'music_video');
+      }
+      expect(lineupProblems(library, channels), isEmpty);
+      // Under a day of music videos: Music Videos alone holds them all.
+      final small = fakeLibrary(musicVideos: [
+        ...fakeMusic(35, prefix: 'mv-pop80', videos: true, genres: ['Pop'], year: 1984),
+        ...fakeMusic(25, prefix: 'mv-rap90', videos: true, genres: ['Hip Hop'], year: 1999),
+      ]);
+      expect(music(generate(small)), ['Music Videos']);
     });
 
     test('a small collection: 10 music videos and 100 songs make the two all-music channels only', () {
@@ -101,14 +125,23 @@ void main() {
 
     test('a huge library: 3,000 songs, the same 3,000 every time', () {
       final songs = fakeMusic(8000, artists: 400);
-      final first = generate(fakeLibrary(songs: songs)).firstWhere((c) => c.name == 'Music Radio');
-      final again = generate(fakeLibrary(songs: songs)).firstWhere((c) => c.name == 'Music Radio');
+      Channel biggest(List<Channel> channels) =>
+          (channels.where((c) => c.isMusic).toList()..sort((a, b) => b.source.items.length.compareTo(a.source.items.length))).first;
+      final channels = generate(fakeLibrary(songs: songs));
+      final first = biggest(channels);
+      final again = biggest(generate(fakeLibrary(songs: songs)));
       expect(first.playlist, hasLength(maxMusicPlaylist));
       expect(again.playlist, first.playlist);
-      // Most of the sample survives a library that grows.
-      final bigger = generate(fakeLibrary(songs: [...songs, ...fakeMusic(200, prefix: 'new')]))
-          .firstWhere((c) => c.name == 'Music Radio');
-      expect(bigger.playlist.toSet().intersection(first.playlist.toSet()).length, greaterThan(2800));
+      // Most of the sample survives a library that grows: its songs keep
+      // their home at a refresh (lineup-rewrite D4).
+      final bigger = fakeLibrary(songs: [...songs, ...fakeMusic(200, prefix: 'new')]);
+      final refreshed = LineupAllocator(bigger, current: {
+        for (final c in channels) c.id: (shows: c.source.seriesKeys, items: c.source.items),
+      }).allocate();
+      final grown = refreshed.channels.firstWhere((a) => a.id == first.id);
+      expect(grown.items.toSet().containsAll(first.source.items), isTrue);
+      final sample = buildPlaylist(bigger, ChannelGenerator.sourceFor(grown), first.order, seed: first.seed);
+      expect(sample.toSet().intersection(first.playlist.toSet()).length, greaterThan(2800));
     });
 
     test('never the same artist twice in a row', () {

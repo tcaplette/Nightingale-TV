@@ -10,6 +10,7 @@ import 'caption_size.dart';
 import 'caption_style.dart';
 import 'device_effects.dart';
 import 'hdr_mark.dart';
+import 'audio_tracks.dart';
 import 'subtitles.dart';
 import 'tuner_player.dart';
 import 'video_hole.dart';
@@ -118,6 +119,8 @@ class ExoTunerPlayer implements TunerPlayer {
         _position.add(_at);
       case 'tracks':
         _tracks.add(null);
+      case 'audio':
+        audioTracks.value = audioTracksFrom(raw['tracks']);
       case 'completed':
         _completed.add(raw['v'] == true);
       case 'error':
@@ -194,10 +197,12 @@ class ExoTunerPlayer implements TunerPlayer {
       Duration? end,
       bool exact = true,
       bool live = false,
-      SubtitleChoice? subtitles}) async {
+      SubtitleChoice? subtitles,
+      AudioRule audio = const AudioRule()}) async {
     _at = live ? Duration.zero : start ?? Duration.zero;
     _isPlaying = false;
     cues.value = ExoCues.none;
+    audioTracks.value = const [];
     final id = await _ready;
     if (id == null) throw StateError('The Android player did not start.');
     await _call<void>('open', {
@@ -208,8 +213,17 @@ class ExoTunerPlayer implements TunerPlayer {
       'exact': exact,
       'live': live,
       'subtitles': subtitlesArgument(subtitles),
+      'audio': audio.toJson(),
     });
   }
+
+  /// An `audio` event's tracks (ExoTunerHost.sendAudioTracks), in the file's
+  /// order.
+  @visibleForTesting
+  static List<AudioTrack> audioTracksFrom(Object? raw) => [
+        for (final (i, t) in (raw is List ? raw : const []).whereType<Map<Object?, Object?>>().indexed)
+          AudioTrack.fromJson(t.cast<String, Object?>(), position: i),
+      ];
 
   /// [choice] as ExoTunerHost takes it.
   @visibleForTesting
@@ -240,14 +254,27 @@ class ExoTunerPlayer implements TunerPlayer {
   /// clipped at [end].
   @override
   Future<void> enqueue(Uri url,
-          {required Map<String, String> headers, Duration? start, Duration? end, SubtitleChoice? subtitles}) =>
+          {required Map<String, String> headers,
+          Duration? start,
+          Duration? end,
+          SubtitleChoice? subtitles,
+          AudioRule audio = const AudioRule()}) =>
       _call<void>('enqueue', {
         'url': url.toString(),
         'headers': headers,
         'startMs': start?.inMilliseconds,
         'endMs': end?.inMilliseconds,
         'subtitles': subtitlesArgument(subtitles),
+        'audio': audio.toJson(),
       });
+
+  @override
+  final ValueNotifier<List<AudioTrack>> audioTracks = ValueNotifier(const []);
+
+  /// The selector chooses again in place (AudioTrackSelector): ExoPlayer
+  /// switches the audio while the picture plays on.
+  @override
+  Future<void> setAudio(AudioRule rule) => _call<void>('audio', {'audio': rule.toJson()});
 
   @override
   Future<bool> advance() async => await _call<bool>('advance') ?? false;

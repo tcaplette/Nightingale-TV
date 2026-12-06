@@ -3,7 +3,9 @@
 # (make_media.sh): video no Android device plays as it is, a damaged file,
 # and files named, described and captioned in every way a share can have
 # them. They are kept apart from the test library so a share and a media
-# server holding that library stay the same.
+# server holding that library stay the same. The share serves that library
+# too (/srv/media), so its audio track test movies (make_media.sh, "Audio
+# Test" and "Commentary First") are on the share without a copy here.
 #
 #   Formats/   movies in WMV (VC-1), AVI (MPEG-4 ASP), MPEG-2, DTS, TrueHD (needs docker),
 #              HDR10 HEVC and MJPEG, one cut-off file, one with no video

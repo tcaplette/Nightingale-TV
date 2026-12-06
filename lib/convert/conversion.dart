@@ -42,6 +42,7 @@ class ConversionSpec {
     this.job,
     this.helper,
     this.hasAudio = true,
+    this.audio = 0,
   });
 
   /// The largest picture a device converts HDR to: tone-mapping is done in
@@ -79,15 +80,27 @@ class ConversionSpec {
   final String? helper;
   final bool hasAudio;
 
+  /// The audio track converted: its place among the file's audio tracks
+  /// (audio-tracks D5).
+  final int audio;
+
   /// Holding a track drawn in, the picture has to be converted.
   bool get convertsVideo => !copyVideo || burn != null;
 
-  ConversionSpec copyWith({int? videoBitrate, Duration? startAt, int? Function()? burn, String? job, String? Function()? helper}) =>
+  ConversionSpec copyWith(
+          {int? videoBitrate,
+          Duration? startAt,
+          int? Function()? burn,
+          String? job,
+          String? Function()? helper,
+          int? audio,
+          bool? copyAudio,
+          int? channels}) =>
       ConversionSpec(
         copyVideo: copyVideo,
-        copyAudio: copyAudio,
+        copyAudio: copyAudio ?? this.copyAudio,
         videoBitrate: videoBitrate ?? this.videoBitrate,
-        channels: channels,
+        channels: channels ?? this.channels,
         width: width,
         height: height,
         tonemap: tonemap,
@@ -97,6 +110,7 @@ class ConversionSpec {
         job: job ?? this.job,
         helper: helper == null ? this.helper : helper(),
         hasAudio: hasAudio,
+        audio: audio ?? this.audio,
       );
 
   /// `VideoBitrate` is named as Jellyfin's URLs name it, so the tuner's
@@ -115,6 +129,7 @@ class ConversionSpec {
         'job': ?job,
         'helper': ?helper,
         if (!hasAudio) 'mute': '1',
+        if (audio > 0) 'au': '$audio',
       };
 
   factory ConversionSpec.fromQuery(Map<String, String> q) => ConversionSpec(
@@ -131,6 +146,7 @@ class ConversionSpec {
         job: q['job'],
         helper: q['helper'],
         hasAudio: q['mute'] != '1',
+        audio: (int.tryParse(q['au'] ?? '') ?? 0).clamp(0, 63),
       );
 
   static int? _size(String? s) => switch (int.tryParse(s ?? '')) {
@@ -179,7 +195,7 @@ class ConversionSpec {
         '0:v:0',
         if (video) ...['-vf', '$picture,$upload'],
       ],
-      if (hasAudio) ...['-map', '0:a:0?'],
+      if (hasAudio) ...['-map', '0:a:$audio?'],
       '-sn',
       '-dn',
       '-map_metadata',

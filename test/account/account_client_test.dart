@@ -155,8 +155,10 @@ void main() {
   });
 
   test('a call made before resume waits for the saved sign-in, and goes out signed in', () async {
+    // Once: two readings of the clock can fall either side of a second.
+    final expiresAt = inAnHour();
     await store.write(AccountSignIn(
-        session: jsonEncode(_session(expiresAt: inAnHour(), access: 'saved')),
+        session: jsonEncode(_session(expiresAt: expiresAt, access: 'saved')),
         userId: '11111111-1111-4111-8111-111111111111',
         email: 'sam@example.org',
         householdId: 'h'));
@@ -171,7 +173,7 @@ void main() {
     });
     // Straight after start: the engine may pull before resume() has run.
     await c.pull('d', 0);
-    expect(auth.single, contains(_jwt(inAnHour(), 'saved').split('.')[1]), reason: 'the user\'s token, not the publishable key');
+    expect(auth.single, contains(_jwt(expiresAt, 'saved').split('.')[1]), reason: 'the user\'s token, not the publishable key');
     await c.dispose();
   });
 

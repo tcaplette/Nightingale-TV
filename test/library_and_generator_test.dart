@@ -6,10 +6,12 @@ import 'package:http/testing.dart';
 import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/commercials/commercial_pool.dart';
 import 'package:nightingale_tv/channels/channel_generator.dart';
+import 'package:nightingale_tv/channels/lineup_allocator.dart';
 import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 import 'package:nightingale_tv/library/library_index.dart';
 
 import 'fixtures.dart';
+import 'lineup_dedup_test.dart' show lineupProblems;
 
 void main() {
   group('LibraryIndex.fromJellyfinItems', () {
@@ -323,8 +325,9 @@ void main() {
   });
 
   group('ChannelGenerator', () {
-    test('builds mix, genre, show and movie channels without near-duplicates', () {
+    test('builds mix, genre and movie channels, every show in one home', () {
       final library = fakeLibrary(
+        showYear: null,
         shows: {'Toons': 80, 'Sitcom': 40, 'Mystery Kids': 30},
         genres: {
           'Toons': ['Animation', 'Comedy', 'Kids'],
@@ -334,17 +337,18 @@ void main() {
         movies: 14,
       );
       final channels = ChannelGenerator(library, anchor: DateTime(2026)).generate();
-      final names = channels.map((c) => c.name).toList();
-      expect(names.first, 'All Shows');
-      // Comedy (Toons and Sitcom) is biggest. Animation and Kids cover the
-      // same two shows: only one of them. Family and Mystery have one show
-      // each. Three shows have no room for a marathon.
-      expect(names, ['All Shows', 'Laugh Track', 'Toon TV', 'Movie Channel']);
+      // 55 hours of shows: Comedy and Animation (or Kids, the same shows)
+      // could each hold two, but the most-specific, least-full rule leaves
+      // each with one; Family and Mystery have one show each; three shows
+      // have no room for a marathon. All Shows holds them all.
+      expect(channels.map((c) => c.name), ['All Shows', 'Movie Channel']);
+      expect(channels.first.source.seriesKeys, hasLength(3));
       // Numbers are unique and sequential from 1.
       expect(channels.map((c) => c.number), [for (var i = 0; i < channels.length; i++) i + 1]);
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('each show airs on one genre channel; marathon shows only on their own', () {
+    test('each show airs on one channel; marathon shows only on their own', () {
       final library = fakeLibrary(
         shows: {'Seinfeld': 180, 'Tyson': 70, 'Archer': 40, 'Office': 50, 'Simpsons': 45, 'Monk': 30, 'Psych': 35},
         genres: {
@@ -361,24 +365,21 @@ void main() {
       final channels = ChannelGenerator(library,
               anchor: DateTime(2026), options: const GeneratorOptions(maxShowChannels: 2, showsPerShowChannel: 1))
           .generate();
-      final genre = channels.where((c) => c.id.startsWith('auto:genre:')).toList();
-      expect(genre, hasLength(greaterThanOrEqualTo(2)));
       String showOf(String id) => id.split('-e').first;
       final seen = <String, String>{};
-      for (final c in genre) {
+      for (final c in channels) {
         for (final show in c.playlist.map(showOf).toSet()) {
           expect(seen[show], isNull, reason: '$show is on ${seen[show]} and ${c.name}');
           seen[show] = c.name;
         }
       }
       expect(channels.where((c) => c.id.startsWith('auto:show:')).map((c) => c.name), ['Seinfeld', 'Tyson']);
-      expect(seen.keys, isNot(contains('Seinfeld')));
-      expect(seen.keys, isNot(contains('Tyson')));
-      // Comedy is every show (All Shows again), so Office, comedy only, is on All Shows.
-      expect(seen.keys.toSet(), {'Archer', 'Simpsons', 'Monk', 'Psych'});
+      expect((seen['Seinfeld'], seen['Tyson']), ('Seinfeld', 'Tyson'));
+      expect(seen.keys.toSet(), {'Seinfeld', 'Tyson', 'Archer', 'Office', 'Simpsons', 'Monk', 'Psych'});
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('each movie genre channel holds every movie of its genre', () {
+    test('each movie airs on one movie channel, the least full of its genres', () {
       final library = LibraryIndex.fromJellyfinItems(seriesItems: const [], episodeItems: const [], movieItems: [
         for (var i = 1; i <= 60; i++)
           {
@@ -389,20 +390,23 @@ void main() {
           },
       ]);
       final channels = ChannelGenerator(library, anchor: DateTime(2026)).generate();
-      expect(channels.firstWhere((c) => c.id == 'auto:movies').playlist, hasLength(60));
-      final genre = channels.where((c) => c.id.startsWith('auto:movies:')).toList();
-      // Biggest first; no cap, and a movie airs on every channel of its genres.
-      expect(genre.map((c) => c.name), ['Action Movies', 'Comedy Movies', 'Drama Movies', 'Thriller & Mystery Movies']);
-      for (final c in genre) {
-        final g = c.source.genres.single;
-        expect(c.playlist.toSet(), {
-          for (final m in library.movies)
-            if (titleGenres(m.genres).contains(g)) m.id,
-        }, reason: c.name);
+      final movie = [for (final c in channels) if (c.id.startsWith('auto:movies')) c];
+      final homes = <String, String>{};
+      for (final c in movie) {
+        for (final id in c.playlist) {
+          expect(homes[id], isNull, reason: '$id is on ${homes[id]} and ${c.name}');
+          homes[id] = c.name;
+        }
+        if (c.id.startsWith('auto:movies:')) {
+          final g = c.source.genres.single;
+          expect(c.playlist.every((id) => titleGenres(library[id]!.genres).contains(g)), isTrue, reason: c.name);
+        }
       }
+      expect(homes, hasLength(60), reason: 'every movie has a home');
+      expect(lineupProblems(library, channels), isEmpty);
     });
 
-    test('a show with two genres airs on both genre channels', () {
+    test('a show with two genres airs on one channel; hiding it keeps its shows there', () {
       final library = fakeLibrary(
         shows: {'A': 40, 'B': 40, 'C': 40, 'D': 40, 'E': 40},
         genres: {
@@ -414,15 +418,17 @@ void main() {
         },
       );
       final channels = ChannelGenerator(library, anchor: DateTime(2026)).generate();
-      final comedy = channels.firstWhere((c) => c.id == 'auto:genre:Comedy');
-      final family = channels.firstWhere((c) => c.id == 'auto:genre:Family');
       Set<String> shows(Channel c) => c.playlist.map((id) => id.split('-e').first).toSet();
-      expect(shows(family), {'A', 'B', 'D'});
-      expect(shows(comedy), {'A', 'B', 'C', 'E'});
-      family.hidden = true;
-      expect(ChannelGenerator.spreadTitles(library, channels), isEmpty);
-      expect(buildPlaylist(library, comedy.source, comedy.order, seed: 1).map((id) => id.split('-e').first).toSet(),
-          {'A', 'B', 'C', 'E'});
+      for (final show in ['A', 'B', 'D']) {
+        expect([for (final c in channels) if (shows(c).contains(show)) c.name], hasLength(1), reason: show);
+      }
+      expect(lineupProblems(library, channels), isEmpty);
+      // A hidden generated channel is still the home of its shows.
+      final hidden = channels.firstWhere((c) => shows(c).contains('A'))..hidden = true;
+      final again = LineupAllocator(library, current: {
+        for (final c in channels) c.id: (shows: c.source.seriesKeys, items: c.source.items),
+      }).allocate();
+      expect(again.channels.firstWhere((a) => a.id == hidden.id).shows, hidden.source.seriesKeys);
     });
   });
 

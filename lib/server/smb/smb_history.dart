@@ -170,6 +170,16 @@ class SmbHistory {
     return Duration(milliseconds: newest?.resume ?? 0);
   }
 
+  /// When any device last watched it to the end (`last`); null when none
+  /// has.
+  DateTime? watchedOf(String key) {
+    var at = 0;
+    for (final e in [_mine[key], _others[key], _household[key]]) {
+      if (e != null && e.last > at) at = e.last;
+    }
+    return at == 0 ? null : DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
+  }
+
   /// When any device last played it (watched or stopped part-way); null
   /// when none has.
   DateTime? lastOf(String key) {

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../../playback/audio_tracks.dart';
 import '../languages.dart';
 
 /// A file's picture, as read of it.
@@ -56,10 +57,66 @@ class ProbeVideo {
 }
 
 class ProbeAudio {
-  const ProbeAudio({required this.codec, this.channels = 2});
+  const ProbeAudio(
+      {required this.codec,
+      this.channels = 2,
+      this.language,
+      this.tag,
+      this.title,
+      this.isDefault = false,
+      this.isCommentary = false,
+      this.isDescription = false});
 
   final String codec;
   final int channels;
+
+  /// ISO 639-2, and the language as the file wrote it (audio-tracks D6).
+  final String? language;
+  final String? tag;
+  final String? title;
+  final bool isDefault;
+  final bool isCommentary;
+  final bool isDescription;
+
+  /// `[codec, channels]`, with a third element holding what's set of the
+  /// rest (older probes have only the two).
+  List<Object?> toJson() {
+    final more = <String, Object?>{
+      'lang': ?language,
+      'tag': ?tag,
+      'title': ?title,
+      if (isDefault) 'default': true,
+      if (isCommentary) 'comment': true,
+      if (isDescription) 'ad': true,
+    };
+    return [codec, channels, if (more.isNotEmpty) more];
+  }
+
+  factory ProbeAudio.fromJson(List<Object?> a) {
+    final more = a.length > 2 && a[2] is Map ? (a[2] as Map).cast<String, Object?>() : const <String, Object?>{};
+    return ProbeAudio(
+      codec: a[0] as String,
+      channels: a[1] as int,
+      language: more['lang'] as String?,
+      tag: more['tag'] as String?,
+      title: more['title'] as String?,
+      isDefault: more['default'] == true,
+      isCommentary: more['comment'] == true,
+      isDescription: more['ad'] == true,
+    );
+  }
+
+  /// As the audio choice reads it, at [position] among the file's tracks.
+  AudioTrack toTrack(int position) => AudioTrack(
+      position: position,
+      language: language,
+      languageTag: tag,
+      title: title,
+      channels: channels,
+      codec: codec,
+      isDefault: isDefault,
+      isCommentary: isCommentary,
+      isDescription: isDescription);
 }
 
 class ProbeSubtitle {
@@ -110,6 +167,7 @@ class SmbProbe {
     this.cover = false,
     this.damaged = false,
     this.decodes,
+    this.audioDetails = false,
   });
 
   final int size;
@@ -141,6 +199,23 @@ class SmbProbe {
   /// before that was tried (only files the device converts are tried).
   final bool? decodes;
 
+  /// It was read with each audio track's language, title and flags
+  /// (audio-tracks D6); probes made before that weren't.
+  final bool audioDetails;
+
+  /// A probe made before audio details were read, of a file with more than
+  /// one audio track: probed again at the next scan, as there's a choice
+  /// to make. One with a single track is kept.
+  bool get staleAudio => audio.length > 1 && !audioDetails;
+
+  /// Whether a scan reads a file of [size] and [modified] (again): never
+  /// read, changed since [probe], or [staleAudio].
+  static bool wanted(SmbProbe? probe, {required int size, required int modified}) =>
+      probe == null || !probe.matches(size, modified) || probe.staleAudio;
+
+  /// [audio] as the audio choice reads it, in the file's order.
+  List<AudioTrack> get audioTracks => [for (final (i, a) in audio.indexed) a.toTrack(i)];
+
   SmbProbe withDecodes(bool value) => SmbProbe(
         size: size,
         modified: modified,
@@ -155,6 +230,7 @@ class SmbProbe {
         cover: cover,
         damaged: damaged,
         decodes: value,
+        audioDetails: audioDetails,
       );
 
   bool matches(int size, int modified) => this.size == size && this.modified == modified;
@@ -166,7 +242,8 @@ class SmbProbe {
         if (container.isNotEmpty) 'container': container,
         if (bitrate != 0) 'rate': bitrate,
         'video': ?video?.toJson(),
-        if (audio.isNotEmpty) 'audio': [for (final a in audio) [a.codec, a.channels]],
+        if (audio.isNotEmpty) 'audio': [for (final a in audio) a.toJson()],
+        if (audioDetails && audio.length > 1) 'audioDetails': true,
         if (subtitles.isNotEmpty) 'subs': [for (final s in subtitles) s.toJson()],
         if (chapters.isNotEmpty) 'chapters': [for (final c in chapters) c.inMilliseconds],
         if (tags.isNotEmpty) 'tags': tags,
@@ -183,8 +260,7 @@ class SmbProbe {
         bitrate: j['rate'] as int? ?? 0,
         video: j['video'] is Map<String, Object?> ? ProbeVideo.fromJson(j['video'] as Map<String, Object?>) : null,
         audio: [
-          for (final a in (j['audio'] as List? ?? const []).cast<List<Object?>>())
-            ProbeAudio(codec: a[0] as String, channels: a[1] as int)
+          for (final a in (j['audio'] as List? ?? const []).cast<List<Object?>>()) ProbeAudio.fromJson(a)
         ],
         subtitles: [
           for (final s in (j['subs'] as List? ?? const []).cast<Map<String, Object?>>()) ProbeSubtitle.fromJson(s)
@@ -194,6 +270,9 @@ class SmbProbe {
         cover: j['cover'] == true,
         damaged: j['damaged'] == true,
         decodes: j['dec'] as bool?,
+        // Details are only written for files with several tracks; with one
+        // there is nothing to choose, so it reads as having them.
+        audioDetails: j['audioDetails'] == true || (j['audio'] as List? ?? const []).length <= 1,
       );
 
   /// What ffprobe's [json] says ([json] null: it couldn't read the file).
@@ -221,8 +300,19 @@ class SmbProbe {
       audio: [
         for (final s in streams)
           if (s['codec_type'] == 'audio')
-            ProbeAudio(codec: '${s['codec_name'] ?? 'unknown'}', channels: (s['channels'] as num?)?.toInt() ?? 2)
+            if (tagsOf(s) case final tags)
+              ProbeAudio(
+                codec: '${s['codec_name'] ?? 'unknown'}',
+                channels: (s['channels'] as num?)?.toInt() ?? 2,
+                language: normalizeLanguage(tags['language'] as String?),
+                tag: tags['language'] as String?,
+                title: switch ((tags['title'] as String?)?.trim()) { final t? when t.isNotEmpty => t, _ => null },
+                isDefault: flag(s, 'default'),
+                isCommentary: flag(s, 'comment'),
+                isDescription: flag(s, 'visual_impaired') || flag(s, 'descriptions'),
+              )
       ],
+      audioDetails: true,
       subtitles: [
         for (final s in streams)
           if (s['codec_type'] == 'subtitle')

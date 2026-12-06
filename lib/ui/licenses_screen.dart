@@ -51,10 +51,12 @@ class _LicensesScreenState extends State<LicensesScreen> {
           children: [
             Text(tr.licencesHelp, style: g.body(24, color: g.textDim)),
             const SizedBox(height: 20),
-            // The privacy policy, always in reach, and the own-client guide
-            // (youtube-subscriptions D14).
+            // The privacy policy and the terms of service, always in reach,
+            // and the own-client guide (youtube-subscriptions D14,
+            // youtube-unverified-signin D5).
             Wrap(spacing: 32, runSpacing: 24, children: [
               LinkQr(url: YouTubeLinks.privacy, label: tr.privacyPolicy, short: YouTubeLinks.privacyShort, size: 140),
+              LinkQr(url: YouTubeLinks.appTerms, label: tr.termsOfService, short: YouTubeLinks.appTermsShort, size: 140),
               LinkQr(url: YouTubeLinks.clientGuide, label: tr.ownClientTitle, short: YouTubeLinks.clientGuideShort, size: 140),
             ]),
             const SizedBox(height: 28),

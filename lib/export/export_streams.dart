@@ -109,6 +109,15 @@ class ExportStreams implements ChannelStreamer {
   final _startups = <String, List<Duration>>{};
   final _silent = <String>{};
 
+  /// Each item's chosen audio track by profile and rule: asked for once
+  /// per item (audio-tracks D7).
+  final _audioTracks = <String, Future<int>>{};
+
+  Future<int> _audioTrackOf(AppState app, String profileId, String sourceId) {
+    final rule = app.audioRule();
+    return _audioTracks.putIfAbsent('$profileId|$rule|$sourceId', () => app.exportAudioTrack(sourceId, rule));
+  }
+
   /// Called when streams start or stop (for the screen).
   void Function()? onChange;
 
@@ -464,6 +473,7 @@ class _Session {
       recordStartup: (d) => owner._recordStartup(profileId, d),
       isSilent: owner._silent.contains,
       markSilent: owner._silent.add,
+      audioTrack: (id) => owner._audioTrackOf(app, profileId, id),
       logoMode: () => app.logoModeFor(app.channelById(channel.id) ?? channel),
       logoPng: () async => (await owner.chunks.art.logoFile(app, app.channelById(channel.id) ?? channel))?.path,
       songCard: (segment) async {

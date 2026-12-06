@@ -162,6 +162,27 @@ void main() {
       expect(b.engine.outbox.isEmpty, isTrue, reason: 'what was pulled isn\'t sent back');
     });
 
+    test("the audio preferences (audio-tracks D6) reach the other device, field by field", () async {
+      final a = await device('living'), b = await device('bedroom');
+      await b.write(SyncSchema.settingsFile, {
+        'playback': {'captions': true},
+      });
+      await b.engine.syncNow();
+      await a.engine.syncNow();
+      final mine = (await a.read(SyncSchema.settingsFile) as Map? ?? const {}).cast<String, Object?>();
+      await a.write(SyncSchema.settingsFile, {
+        ...mine,
+        'playback': {...(mine['playback'] as Map? ?? const {}).cast<String, Object?>(), 'audioLanguage': 'spa', 'audioDescription': true},
+      });
+      await a.engine.syncNow();
+      await b.engine.syncNow();
+      final playback = ((await b.read(SyncSchema.settingsFile) as Map)['playback'] as Map).cast<String, Object?>();
+      expect(playback['audioLanguage'], 'spa');
+      expect(playback['audioDescription'], true);
+      expect(playback['captions'], true, reason: "the other fields stay");
+      expect(b.host.reloads.last.files[_pid], contains(SyncSchema.settingsFile));
+    });
+
     test('offline edits are sent after a restart and reconnect, and the newer one wins', () async {
       final a = await device('living'), b = await device('bedroom');
       await a.write(SyncSchema.channelsFile, [channel('user:1', 1, 'One'), channel('user:2', 2, 'Two')]);
@@ -317,6 +338,36 @@ void main() {
       expect((marks.first as Map)['pos'], 2530000);
       expect(marks, hasLength(20), reason: 'the oldest went');
       expect(((await b.read(SyncSchema.settingsFile))! as Map)['installId'], 'b', reason: 'per device');
+    });
+
+    test('watch history (lineup-rewrite D8): a movie watched on one TV is counted on the other, the newer time kept',
+        () async {
+      final a = await device('living'), b = await device('bedroom');
+      await a.write(SyncSchema.watchHistoryFile, {
+        'seen': {
+          'movie-1': {'at': '2026-12-03T21:45:00.000Z'},
+          'ep-7': {'at': '2026-12-01T20:00:00.000Z', 'show': 'show a|2001'},
+        },
+      });
+      // The bedroom TV watched episode 7 again later.
+      await b.write(SyncSchema.watchHistoryFile, {
+        'seen': {
+          'ep-7': {'at': '2026-12-04T08:00:00.000Z', 'show': 'show a|2001'},
+        },
+      });
+      await a.engine.syncNow();
+      await b.engine.syncNow();
+      await a.engine.syncNow();
+      for (final d in [a, b]) {
+        expect(await d.read(SyncSchema.watchHistoryFile), {
+          'seen': {
+            'movie-1': {'at': '2026-12-03T21:45:00.000Z'},
+            'ep-7': {'at': '2026-12-04T08:00:00.000Z', 'show': 'show a|2001'},
+          },
+        }, reason: d.name);
+      }
+      expect(b.host.reloads.any((r) => r.files[_pid]?.contains(SyncSchema.watchHistoryFile) ?? false), isTrue,
+          reason: 'the app reads it again (and reorders nothing for it)');
     });
 
     test('a read-only share watched once on each TV counts 2 on both', () async {

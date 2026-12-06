@@ -557,6 +557,22 @@ void main() {
       await h.end(tester);
     });
 
+    testWidgets('a tap on the player, then Audio between Captions and Quality, opens the audio picker (audio-tracks)',
+        (tester) async {
+      final h = await start(tester);
+      await tester.tapAt(tester.getCenter(find.byType(TvPicture)), kind: PointerDeviceKind.touch);
+      await tester.pump(const Duration(milliseconds: 300));
+      final audio = find.bySemanticsLabel('Audio');
+      expect(audio, findsOneWidget);
+      expect(tester.getCenter(audio).dx, greaterThan(tester.getCenter(find.bySemanticsLabel('Captions')).dx));
+      expect(tester.getCenter(audio).dx, lessThan(tester.getCenter(find.bySemanticsLabel('Quality: Original')).dx));
+      await tester.tap(audio, kind: PointerDeviceKind.touch);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.descendant(of: find.byType(Dialog), matching: find.text('Only one audio track')), findsOneWidget);
+      await h.end(tester);
+    });
+
     testWidgets('a tap on the player, then Quality after Captions; 4 Mbps plays on from the same point (player-options)',
         (tester) async {
       final h = await start(tester);
@@ -607,16 +623,20 @@ void main() {
       await tester.tap(quality, kind: PointerDeviceKind.touch);
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(Dialog), findsNothing);
+      // Audio too: YouTube chooses it.
+      await tester.tap(find.bySemanticsLabel('Audio'), kind: PointerDeviceKind.touch);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(Dialog), findsNothing);
       h.tuner.channel = null;
       await h.end(tester);
     });
 
-    testWidgets('at the narrowest phone, the row with Sleep, Menu, Captions and Quality fits', (tester) async {
+    testWidgets('at the narrowest phone, the row with Sleep, Menu, Captions, Audio and Quality fits', (tester) async {
       final h = await start(tester, window: narrowPhone);
       await tester.tapAt(tester.getCenter(find.byType(TvPicture)), kind: PointerDeviceKind.touch);
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
-      for (final label in ['Sleep', 'Menu', 'Captions', 'Quality: Original']) {
+      for (final label in ['Sleep', 'Menu', 'Captions', 'Audio', 'Quality: Original']) {
         final r = tester.getRect(find.bySemanticsLabel(label));
         expect(r.left, greaterThanOrEqualTo(0), reason: label);
         expect(r.right, lessThanOrEqualTo(narrowPhone.width), reason: label);

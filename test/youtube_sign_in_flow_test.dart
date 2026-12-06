@@ -271,4 +271,79 @@ void main() {
     expect(google.refreshTokens, contains(await refreshOf(key)), reason: 'the new sign-in still works');
     back.dispose();
   });
+  group('Use my own Google client on the code step (youtube-unverified-signin D2)', () {
+    setUp(() => GoogleClient.sharedOverride = const GoogleClient(id: 'shared-client', secret: 'shared-client-secret'));
+    tearDown(() {
+      GoogleClient.sharedOverride = null;
+      GoogleClient.ownOnlyOverride = null;
+    });
+
+    test('offered on Nightingale TV\'s code; opening it shows the own-client screen and stops the poll', () async {
+      final f = flow();
+      await f.startYouTube();
+      expect(f.step.stage, SignInStage.youtubeCode);
+      expect(f.ownClientOffered, isTrue);
+      f.showGoogleClient(fromCode: true);
+      expect(f.step.stage, SignInStage.youtubeClient);
+      expect(f.step.ownClientFromCode, isTrue);
+      expect(f.step.youtube.code, isNull);
+      // The shared code is approved now: nobody waits for it any more.
+      final polls = google.requests.where((r) => r.startsWith('POST /token')).length;
+      google.approveAs = 'mom';
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(google.requests.where((r) => r.startsWith('POST /token')).length, polls);
+      expect(app.servers.added, isEmpty);
+      expect(f.step.stage, SignInStage.youtubeClient);
+      f.dispose();
+    });
+
+    test('Back from the own-client screen shows a new code from Nightingale TV\'s client, nothing added', () async {
+      final f = flow();
+      await f.startYouTube();
+      final first = f.step.youtube.code!.userCode;
+      f.showGoogleClient(fromCode: true);
+      f.back();
+      await until(f, (s) => s.stage == SignInStage.youtubeCode && s.youtube.code != null);
+      expect(f.step.youtube.code!.userCode, isNot(first));
+      expect(f.ownClientOffered, isTrue, reason: 'the code is the shared client\'s again');
+      expect(f.step.ownClientFromCode, isFalse);
+      expect(google.requests.where((r) => r == 'POST /device/code').length, 2);
+      expect(app.servers.added, isEmpty);
+      f.dispose();
+    });
+
+    test('Use this client there adds YouTube with the own client, and its picker has no limit', () async {
+      final f = flow();
+      await f.startYouTube();
+      f.showGoogleClient(fromCode: true);
+      await f.startYouTube(client: own);
+      expect(f.step.stage, SignInStage.youtubeCode);
+      expect(f.ownClientOffered, isFalse, reason: 'an own client\'s code never offers it');
+      expect(f.youTubeOwnClient, isTrue, reason: 'the picker shows no channel limit');
+      google.approveAs = 'mom';
+      await until(f, (s) => s.stage == SignInStage.youtubePicker);
+      await f.youTubePicked(f.step.youtube.subscriptions!);
+      final yt = app.servers.added.single;
+      expect(yt.kind, ServerKind.youtube);
+      expect(yt.session!.clientId, own.id);
+      f.dispose();
+    });
+
+    test('Back on the code step itself still returns to the connect step', () async {
+      final f = flow();
+      await f.startYouTube();
+      f.back();
+      expect(f.step.stage, SignInStage.server);
+      f.dispose();
+    });
+
+    test('server mode never offers it', () async {
+      GoogleClient.ownOnlyOverride = true;
+      final f = flow();
+      await f.startYouTube(client: own);
+      expect(f.step.stage, SignInStage.youtubeCode);
+      expect(f.ownClientOffered, isFalse);
+      f.dispose();
+    });
+  });
 }

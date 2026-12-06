@@ -123,6 +123,44 @@ void main() {
       expect(api.lastBody['PUT profiles/p1/servers/s2/youtube/channels'], {'ids': ['UCa']});
     });
 
+    testWidgets('an own client\'s code (server mode) offers no Use my own Google client', (tester) async {
+      await start(tester, '/profiles/p1/servers');
+      await toCode(tester);
+      await tester.tap(find.byKey(const ValueKey('client-continue')));
+      await tester.pumpAndSettle();
+      expect(find.text('ABC-DEF-001'), findsOneWidget);
+      expect(find.byKey(const ValueKey('use-own-google-client')), findsNothing);
+      expect(find.text('Terms of service'), findsOneWidget, reason: 'the Nightingale TV terms beside YouTube\'s');
+    });
+
+    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+      testWidgets('a code that offers it: Use my own Google client opens the form, Back gets a new code (${kind.name})',
+          (tester) async {
+        // The API offers it on Nightingale TV's code (never in server mode,
+        // whose codes are always an own client's); faked here.
+        api.offerOwn = true;
+        await start(tester, '/profiles/p1/servers');
+        await toCode(tester, kind: kind);
+        await tester.tap(find.byKey(const ValueKey('client-continue')), kind: kind);
+        await tester.pumpAndSettle();
+        final own = find.byKey(const ValueKey('use-own-google-client'));
+        expect(own, findsOneWidget);
+        expect(find.text("Can't sign in with Nightingale TV's client? Use your own Google client."), findsOneWidget);
+        await tester.ensureVisible(own);
+        await tester.tap(own, kind: kind);
+        await tester.pumpAndSettle();
+        expect(api.calls, contains('POST profiles/p1/youtube/start/run1/own-client'));
+        expect(find.byKey(const ValueKey('client-id')), findsOneWidget);
+        final back = find.byKey(const ValueKey('own-client-back'));
+        await tester.ensureVisible(back);
+        await tester.tap(back, kind: kind);
+        await tester.pumpAndSettle();
+        expect(api.lastBody['POST profiles/p1/youtube/start'], <String, Object?>{}, reason: 'Nightingale TV\'s client');
+        expect(find.textContaining('SHA-RED-'), findsOneWidget);
+        expect(find.byKey(const ValueKey('own-client-back')), findsNothing);
+      });
+    }
+
     testWidgets('a refused client stays on the client step with Google\'s reason', (tester) async {
       api.refuse = true;
       await start(tester, '/profiles/p1/servers');
@@ -160,11 +198,40 @@ void main() {
     });
   });
 
+  group('a profile with no server yet (youtube-unverified-signin 6.2)', () {
+    testWidgets('the Servers page lists no placeholder server, and Add a server signs the profile in, YouTube included',
+        (tester) async {
+      api.notSignedIn = true;
+      await start(tester, '/profiles/p1/servers');
+      expect(find.byKey(const ValueKey('servers-not-signed-in')), findsOneWidget);
+      expect(find.textContaining('Main server'), findsNothing);
+      await tester.tap(find.text('Add a server'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('POST profiles/p1/sign-in'));
+      expect(api.calls, isNot(contains('POST profiles/p1/servers')));
+      expect(find.byKey(const ValueKey('add-youtube')), findsOneWidget);
+    });
+
+    testWidgets("a refused Add a server shows the server's reason and Close, not an endless spinner", (tester) async {
+      api.refuseAdd = true;
+      await start(tester, '/profiles/p1/servers');
+      await tester.tap(find.text('Add a server'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to this profile first.'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('sign-in-refused-close')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to this profile first.'), findsNothing);
+    });
+  });
+
   group('a YouTube server on the Servers page (3.1)', () {
     testWidgets('its channel count, Channels, Google client; no quality limit; Remove says access ends', (tester) async {
       api.hasYouTube = true;
       await start(tester, '/profiles/p1/servers');
-      expect(find.text('2 channels'), findsOneWidget);
+      expect(find.text('2 channels · Google client: Your own'), findsOneWidget);
+      expect(find.text('Jellyfin · Main server · OK'), findsOneWidget);
+      expect(find.text('YouTube · OK'), findsOneWidget, reason: "the brand's spelling, not the kind's id");
       expect(find.byKey(const ValueKey('youtube-channels')), findsOneWidget);
       expect(find.byKey(const ValueKey('youtube-client')), findsOneWidget);
       expect(find.byType(DropdownMenu<int?>), findsOneWidget, reason: 'only the Jellyfin server has a quality limit');
@@ -320,12 +387,23 @@ class _Frame extends YouTubeFrame {
 
 class _Api {
   bool refuse = false;
+
+  /// The code is Nightingale TV's client's: it offers Use my own Google
+  /// client (youtube-unverified-signin D2).
+  bool offerOwn = false;
   bool hasYouTube = false;
   bool dailyLimit = false;
   bool noChannels = false;
   bool needsSignIn = false;
+
+  /// The profile has no server yet (a new profile on the Docker server).
+  bool notSignedIn = false;
+
+  /// Adding a server is refused with the server's reason.
+  bool refuseAdd = false;
   final calls = <String>[];
   final lastBody = <String, Object?>{};
+  int sharedCodes = 0;
   Map<String, String> lastQuery = {};
 
   /// The video the channel's schedule has on.
@@ -384,12 +462,19 @@ class _Api {
         return json({'on': false, 'palette': [], 'sources': []});
       case 'GET convert-helper':
         return json({'available': false});
+      case 'GET profiles/p1/servers' when notSignedIn:
+        return json({'signedIn': false, 'servers': [], 'order': []});
+      case 'POST profiles/p1/sign-in':
+        return json({'stage': 'server', 'busy': false, 'finished': false});
+      case 'POST profiles/p1/servers' when refuseAdd:
+        return json({'error': 'Sign in to this profile first.'}, status: 503);
       case 'GET profiles/p1/servers':
         return json({
+          'signedIn': true,
           'servers': [
-            {'key': 'main', 'main': true, 'name': 'Home', 'kind': 'jellyfin', 'url': 'http://jf', 'user': 'mom', 'state': 'ok', 'stateLabel': 'OK', 'qualityLimitKbps': null, 'episodes': 3, 'movies': 1, 'songs': 0},
+            {'key': 'main', 'main': true, 'name': 'Home', 'kind': 'jellyfin', 'kindLabel': 'Jellyfin', 'url': 'http://jf', 'user': 'mom', 'state': 'ok', 'stateLabel': 'OK', 'qualityLimitKbps': null, 'episodes': 3, 'movies': 1, 'songs': 0},
             if (hasYouTube)
-              {'key': 's2', 'main': false, 'name': 'YouTube', 'kind': 'youtube', 'url': 'https://www.youtube.com', 'user': 'Mom Cooks', 'state': 'ok', 'stateLabel': 'OK', 'qualityLimitKbps': null, 'episodes': 0, 'movies': 0, 'songs': 0, 'youtubeChannels': 2},
+              {'key': 's2', 'main': false, 'name': 'YouTube', 'kind': 'youtube', 'kindLabel': 'YouTube', 'googleClient': 'own', 'url': 'https://www.youtube.com', 'user': 'Mom Cooks', 'state': 'ok', 'stateLabel': 'OK', 'qualityLimitKbps': null, 'episodes': 0, 'movies': 0, 'songs': 0, 'youtubeChannels': 2},
           ],
           'order': ['main', if (hasYouTube) 's2'],
         });
@@ -399,7 +484,16 @@ class _Api {
         if (refuse) {
           return json({'error': "Google didn't accept this client. It must be of the type TVs and Limited Input devices."}, status: 400);
         }
-        return json({'run': 'run1', 'userCode': 'ABC-DEF-001', 'verificationUrl': 'https://www.google.com/device', 'expiresAt': '2026-11-24T12:00:00Z'});
+        return json({
+          'run': 'run1',
+          'userCode': (body as Map?)?['clientId'] == null ? 'SHA-RED-00${++sharedCodes}' : 'ABC-DEF-001',
+          'verificationUrl': 'https://www.google.com/device',
+          'expiresAt': '2026-11-24T12:00:00Z',
+          'ownClientOffered': offerOwn,
+        });
+      case 'POST profiles/p1/youtube/start/run1/own-client':
+        _answer({'state': 'cancelled'});
+        return json({'state': 'client'});
       case 'GET profiles/p1/youtube/start/run1':
         final w = _wait = Completer();
         return json(await w.future);

@@ -1,0 +1,129 @@
+{
+ "Audio Test": {
+  "MediaSources": [
+   {
+    "Id": "mediasource_67",
+    "Container": "mkv",
+    "SupportsDirectPlay": true,
+    "SupportsTranscoding": true,
+    "MediaStreams": [
+     {
+      "Codec": "h264",
+      "DisplayTitle": "720p H264",
+      "IsDefault": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "Type": "Video",
+      "Index": 0,
+      "IsExternal": false
+     },
+     {
+      "Codec": "aac",
+      "Language": "eng",
+      "Title": "Main",
+      "DisplayTitle": "English AAC stereo (Default)",
+      "ChannelLayout": "stereo",
+      "Channels": 2,
+      "IsDefault": true,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "Type": "Audio",
+      "Index": 1,
+      "IsExternal": false
+     },
+     {
+      "Codec": "aac",
+      "Language": "eng",
+      "Title": "Director's commentary",
+      "DisplayTitle": "English AAC stereo",
+      "ChannelLayout": "stereo",
+      "Channels": 2,
+      "IsDefault": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "Type": "Audio",
+      "Index": 2,
+      "IsExternal": false
+     },
+     {
+      "Codec": "aac",
+      "Language": "spa",
+      "DisplayTitle": "Spanish AAC stereo",
+      "ChannelLayout": "stereo",
+      "Channels": 2,
+      "IsDefault": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "Type": "Audio",
+      "Index": 3,
+      "IsExternal": false
+     },
+     {
+      "Codec": "aac",
+      "Language": "eng",
+      "Title": "Audio Description",
+      "DisplayTitle": "English AAC stereo",
+      "ChannelLayout": "stereo",
+      "Channels": 2,
+      "IsDefault": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "Type": "Audio",
+      "Index": 4,
+      "IsExternal": false
+     }
+    ]
+   }
+  ]
+ },
+ "Commentary First": {
+  "MediaSources": [
+   {
+    "Id": "mediasource_72",
+    "Container": "mkv",
+    "SupportsDirectPlay": true,
+    "SupportsTranscoding": true,
+    "MediaStreams": [
+     {
+      "Codec": "h264",
+      "DisplayTitle": "720p H264",
+      "IsDefault": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "Type": "Video",
+      "Index": 0,
+      "IsExternal": false
+     },
+     {
+      "Codec": "aac",
+      "Language": "eng",
+      "Title": "Commentary",
+      "DisplayTitle": "English AAC stereo (Default)",
+      "ChannelLayout": "stereo",
+      "Channels": 2,
+      "IsDefault": true,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "Type": "Audio",
+      "Index": 1,
+      "IsExternal": false
+     },
+     {
+      "Codec": "aac",
+      "Language": "eng",
+      "Title": "Main",
+      "DisplayTitle": "English AAC stereo",
+      "ChannelLayout": "stereo",
+      "Channels": 2,
+      "IsDefault": false,
+      "IsForced": false,
+      "IsHearingImpaired": false,
+      "Type": "Audio",
+      "Index": 2,
+      "IsExternal": false
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -6,9 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel.dart';
+import 'package:nightingale_tv/channels/channel_generator.dart';
 import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 
 import 'fixtures.dart';
+import 'lineup_dedup_test.dart' show lineupProblems;
 
 void main() {
   late Directory dir;
@@ -63,30 +65,39 @@ void main() {
     );
   }
 
-  Set<String> showsOn(Channel c) => {for (final id in c.playlist) id.split('-e').first};
-
-  test('a refresh opens an older lineup up: every show on each genre channel it matches', () async {
-    app = await signedInApp(dir, fakeLibrary(shows: shows, genres: genres, movies: 30), editChannels: (channels) {
-      // Saved by a version that gave each show one genre channel.
-      for (final c in channels) {
-        final source = c['source'] as Map<String, Object?>;
-        if (c['id'] == 'auto:genre:Comedy') source['excluded'] = ['A', 'B'];
-        if (c['id'] == 'auto:movies:Comedy') source['excluded'] = ['movie-1', 'movie-3'];
-      }
+  test("a refresh gives an older version's lineup one home per title (lineup-rewrite D13)", () async {
+    final library = fakeLibrary(shows: shows, genres: genres, movies: 30);
+    Map<String, Object?> filter(String id, int number, ChannelSource source) => Channel(
+          id: id,
+          number: number,
+          name: id,
+          icon: const ChannelIcon.builtin('tv'),
+          source: source,
+          order: PlaybackOrder.cyclic,
+          playlist: buildPlaylist(library, source, PlaybackOrder.cyclic, seed: 1),
+          anchor: DateTime(2026),
+        ).toJson();
+    app = await signedInApp(dir, library, editChannels: (channels) {
+      // Saved by an older version: filters, one with shows left out.
+      channels
+        ..clear()
+        ..addAll([
+          filter('auto:all-shows', 1, const ChannelSource()),
+          filter('auto:genre:Comedy', 2, const ChannelSource(genres: ['Comedy'], excluded: ['A', 'B'])),
+          filter('auto:genre:Family', 3, const ChannelSource(genres: ['Family'])),
+          filter('auto:movies', 4, const ChannelSource(includeEpisodes: false, includeMovies: true)),
+          filter('auto:movies:Comedy', 5,
+              const ChannelSource(genres: ['Comedy'], includeEpisodes: false, includeMovies: true, excluded: ['movie-1'])),
+        ]);
     });
     expect(app.channelById('auto:genre:Comedy')!.source.excluded, ['A', 'B']);
 
     app.client = server();
     await app.refreshLibrary(background: true);
-    expect(showsOn(app.channelById('auto:genre:Comedy')!), {'A', 'B', 'C', 'F'});
-    expect(showsOn(app.channelById('auto:genre:Family')!), {'A', 'B', 'D', 'G'});
-    for (final c in app.allChannels.where((c) => c.id.startsWith('auto:movies:'))) {
-      expect(c.source.excluded, isEmpty, reason: c.name);
-      final genre = c.source.genres.single;
-      expect(c.playlist.toSet(), {
-        for (final m in app.library.movies)
-          if (m.genres.contains(genre)) m.id,
-      }, reason: c.name);
+    expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
+    for (final c in app.allChannels.where((c) => c.auto)) {
+      expect(c.source.exact, isTrue, reason: c.id);
+      expect(c.source.excluded, isEmpty, reason: c.id);
     }
   });
 

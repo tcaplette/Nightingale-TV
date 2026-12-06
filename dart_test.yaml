@@ -3,3 +3,9 @@
 # starves those slices and different screen tests fail on each run, so at
 # most 4 files run at once.
 concurrency: 4
+
+# Tests that encode or play in real time (ffmpeg live, for minutes) fail when
+# a wide run (-j 12) starves them of CPU. A wide run leaves them out with
+# `-x realtime` and they run on their own after it: `flutter test -t realtime`.
+tags:
+  realtime:
