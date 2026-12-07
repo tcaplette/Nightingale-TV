@@ -51,7 +51,7 @@ async function round(how,opts){
   if(!all.includes('Your own Google client')) {fail(how+': no client step '+JSON.stringify(all.slice(0,30))); return ctx.browser().close()}
   for(const s of ['Turn on YouTube Data API v3.','Create an OAuth client of the type TVs and Limited Input devices.'])
     if(!all.some(l=>l===s)) fail(how+': step missing: '+s);
-  if(!all.some(l=>l.includes('coffeehauslabs.com/ntv/youtube-client'))) fail(how+': no guide link');
+  if(!all.some(l=>l.includes('coffeehauslabs.com/projects/nightingale-tv/youtube-client'))) fail(how+': no guide link');
   const cont=page.getByRole('button',{name:'Continue'});
   if(await enabled(cont)) fail(how+': Continue enabled with empty fields'); else ok(how+': Continue waits for both fields');
   if(how==='mouse'){
