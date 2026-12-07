@@ -166,6 +166,9 @@ abstract class TunerPlayer implements PlayerReadings {
   /// Draws captions at [size], on what's showing and whatever plays next.
   Future<void> setCaptionSize(CaptionSize size);
 
+  /// The look text captions are drawn in (caption-style D2).
+  Future<void> setCaptionLook(CaptionLook look);
+
   /// The output volume, 0–1 (the sleep timer's fade), for what's playing,
   /// what's queued and everything opened after. The tuner sets it back to 1
   /// at every tune.
@@ -243,6 +246,7 @@ class MediaKitTunerPlayer implements TunerPlayer {
   double _volume = 1;
 
   final _captionSize = ValueNotifier(CaptionSize.medium);
+  final _captionLook = ValueNotifier(CaptionLook.standard);
 
   /// The `af` set while leveling is on (tests replace it).
   @visibleForTesting
@@ -488,6 +492,10 @@ class MediaKitTunerPlayer implements TunerPlayer {
     }
   }
 
+  /// The look in force: text captions redraw in it at once.
+  @override
+  Future<void> setCaptionLook(CaptionLook look) async => _captionLook.value = look;
+
   /// mpv's software volume, after the leveling filters, so leveling is
   /// unaffected.
   @override
@@ -712,8 +720,17 @@ class MediaKitTunerPlayer implements TunerPlayer {
   @override
   final ValueNotifier<bool> videoLookApplied = ValueNotifier(true);
 
+  /// The on-air deck's text captions, drawn by the app in the profile's
+  /// style (caption-style D2): media_kit's own view is hidden, since one
+  /// text style can't draw outlines. [buildVideo] puts them over the video.
   @override
-  Widget buildCaptions() => const SizedBox.shrink();
+  Widget buildCaptions() => ValueListenableBuilder<List<_Deck>>(
+        valueListenable: _decks,
+        builder: (context, decks, _) => decks.isEmpty
+            ? const SizedBox.shrink()
+            : MpvTextCues(decks.last.player.stream.subtitle, _captionSize, _captionLook,
+                initial: decks.last.player.state.subtitle, key: ValueKey(decks.last)),
+      );
 
   @override
   Widget buildVideo({BoxFit fit = BoxFit.contain}) => ValueListenableBuilder<List<_Deck>>(
@@ -722,17 +739,15 @@ class MediaKitTunerPlayer implements TunerPlayer {
           fit: StackFit.expand,
           children: [
             for (final deck in decks)
-              ValueListenableBuilder<CaptionSize>(
-                valueListenable: _captionSize,
-                builder: (context, size, _) => Video(
-                  key: ValueKey(deck),
-                  controller: deck.video,
-                  controls: NoVideoControls,
-                  fill: Colors.black,
-                  fit: fit,
-                  subtitleViewConfiguration: SubtitleViewConfiguration(style: captionTextStyle(size), padding: captionPadding),
-                ),
+              Video(
+                key: ValueKey(deck),
+                controller: deck.video,
+                controls: NoVideoControls,
+                fill: Colors.black,
+                fit: fit,
+                subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false),
               ),
+            buildCaptions(),
           ],
         ),
       );
@@ -1013,4 +1028,44 @@ class _Deck {
     final native = player.platform;
     return native is NativePlayer ? native.getProperty(name, waitForInitialization: false) : '';
   }
+}
+
+/// A media_kit player's text captions, as its [subtitle] stream gives them
+/// (from [initial]), in [look] at [size] (caption-style D2).
+@visibleForTesting
+class MpvTextCues extends StatefulWidget {
+  const MpvTextCues(this.subtitle, this.size, this.look, {super.key, this.initial = const []});
+
+  final Stream<List<String>> subtitle;
+  final List<String> initial;
+  final ValueListenable<CaptionSize> size;
+  final ValueListenable<CaptionLook> look;
+
+  @override
+  State<MpvTextCues> createState() => _MpvTextCuesState();
+}
+
+class _MpvTextCuesState extends State<MpvTextCues> {
+  late List<String> _lines = widget.initial;
+  StreamSubscription<List<String>>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.subtitle.listen((lines) {
+      if (mounted) setState(() => _lines = lines);
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([widget.size, widget.look]),
+        builder: (context, _) => CaptionOverlay(_lines, look: widget.look.value, size: widget.size.value),
+      );
 }

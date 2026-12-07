@@ -73,14 +73,13 @@ void main() {
     }
   });
 
-  group('captionTextStyle', () {
-    test('only the size varies', () {
-      final large = captionTextStyle(CaptionSize.large);
+  group('CaptionText', () {
+    test('size and line height, in the look\'s colors', () {
+      final large = CaptionText.styleOf(CaptionLook.standard, CaptionSize.large.px);
       expect(large.fontSize, 68);
-      expect(captionTextStyle(CaptionSize.small).copyWith(fontSize: 68), large);
       expect(large.height, 1.4);
       expect(large.color, const Color(0xffffffff));
-      expect(large.backgroundColor, const Color(0xaa000000));
+      expect(CaptionText.styleOf(CaptionLook.standard, CaptionSize.small.px).copyWith(fontSize: 68), large);
     });
 
     test('shrinks with a smaller box, never grows', () {

@@ -48,8 +48,10 @@ import 'platform/platform_info.dart';
 import 'playback/android_device_profile.dart';
 import 'playback/audio_tracks.dart';
 import 'playback/caption_size.dart';
+import 'playback/caption_style.dart';
 import 'playback/hdr_mark.dart';
 import 'playback/playback_diagnostics.dart';
+import 'server/languages.dart';
 import 'server/live_tv.dart';
 import 'server/media_server.dart';
 import 'server/plex/plex_account.dart';
@@ -105,6 +107,8 @@ class PlaybackSettings {
       this.captions = false,
       this.captionLanguage,
       this.captionSize,
+      this.captionStyle,
+      this.captionsChosen = false,
       this.audioLanguage,
       this.audioDescription,
       this.reportPlayback = true,
@@ -143,6 +147,16 @@ class PlaybackSettings {
   /// The caption size this profile chose, for everything it watches; null
   /// until it chooses one (see [AppState.captionSize]).
   final CaptionSize? captionSize;
+
+  /// The caption style this profile chose (caption-style D1); null until it
+  /// chooses one, when it follows the system's (see [AppState.captionLook]).
+  final CaptionStyle? captionStyle;
+
+  /// Whether this profile has turned captions on or off in the app (the
+  /// picker, a caption key, the phone remote, the menu); until it has, the
+  /// system's Captions switch decides (caption-style D4,
+  /// [AppState.captionsOn]).
+  final bool captionsChosen;
 
   /// The language of the audio track picked last (audio-tracks, "Saved
   /// audio preferences"), ISO 639-2; null until one is picked.
@@ -208,6 +222,8 @@ class PlaybackSettings {
           captions: other.captions,
           captionLanguage: () => other.captionLanguage,
           captionSize: () => other.captionSize,
+          captionStyle: () => other.captionStyle,
+          captionsChosen: other.captionsChosen,
           reportPlayback: other.reportPlayback,
           stillWatchingAfter: () => other.stillWatchingAfter) ==
       other;
@@ -222,6 +238,8 @@ class PlaybackSettings {
           bool? captions,
           String? Function()? captionLanguage,
           CaptionSize? Function()? captionSize,
+          CaptionStyle? Function()? captionStyle,
+          bool? captionsChosen,
           String? Function()? audioLanguage,
           bool? Function()? audioDescription,
           bool? reportPlayback,
@@ -236,6 +254,9 @@ class PlaybackSettings {
         captions: captions ?? this.captions,
         captionLanguage: captionLanguage == null ? this.captionLanguage : captionLanguage(),
         captionSize: captionSize == null ? this.captionSize : captionSize(),
+        captionStyle: captionStyle == null ? this.captionStyle : captionStyle(),
+        // Captions turned on or off in the app are the profile's own choice.
+        captionsChosen: captionsChosen ?? (captions != null || this.captionsChosen),
         audioLanguage: audioLanguage == null ? this.audioLanguage : audioLanguage(),
         audioDescription: audioDescription == null ? this.audioDescription : audioDescription(),
         reportPlayback: reportPlayback ?? this.reportPlayback,
@@ -252,6 +273,8 @@ class PlaybackSettings {
         'captions': captions,
         'captionLanguage': ?captionLanguage,
         'captionSize': ?captionSize?.name,
+        'captionStyle': ?captionStyle?.toJson(),
+        'captionsChosen': captionsChosen,
         'audioLanguage': ?audioLanguage,
         'audioDescription': ?audioDescription,
         'reportPlayback': reportPlayback,
@@ -265,7 +288,9 @@ class PlaybackSettings {
   /// leveling is off unless saved as on; break notices and pause and rewind
   /// are on unless saved as off; the on-screen clock and captions are off
   /// unless saved as on, with no caption language unless one was saved and
-  /// no caption size unless a known one was;
+  /// no caption size unless a known one was, and no caption style unless a
+  /// known one was. Captions count as chosen when saved so, or, saved before
+  /// that was kept, when they were on or had a language (caption-style D4);
   /// playback reports are on unless saved as off. The still-watching time
   /// is 4 hours unless saved as Off or as one of the other choices.
   factory PlaybackSettings.fromJson(Object? json) {
@@ -273,6 +298,8 @@ class PlaybackSettings {
     final captions = json['captions'] == true;
     final language = json['captionLanguage'] is String ? json['captionLanguage'] as String : null;
     final size = CaptionSize.fromName(json['captionSize']);
+    final style = CaptionStyle.fromJson(json['captionStyle']);
+    final chosen = json['captionsChosen'] is bool ? json['captionsChosen'] as bool : captions || language != null;
     final audio = json['audioLanguage'] is String ? json['audioLanguage'] as String : null;
     final described = json['audioDescription'] is bool ? json['audioDescription'] as bool : null;
     final on = json['transcodeIfNeeded'] == true;
@@ -300,6 +327,8 @@ class PlaybackSettings {
           captions: captions,
           captionLanguage: language,
           captionSize: size,
+          captionStyle: style,
+          captionsChosen: chosen,
           audioLanguage: audio,
           audioDescription: described,
           reportPlayback: reports,
@@ -317,6 +346,8 @@ class PlaybackSettings {
             captions: captions,
             captionLanguage: language,
             captionSize: size,
+            captionStyle: style,
+            captionsChosen: chosen,
             audioLanguage: audio,
             audioDescription: described,
             reportPlayback: reports,
@@ -332,6 +363,8 @@ class PlaybackSettings {
         captions: captions,
         captionLanguage: language,
         captionSize: size,
+        captionStyle: style,
+        captionsChosen: chosen,
         audioLanguage: audio,
         audioDescription: described,
         reportPlayback: reports,
@@ -350,6 +383,8 @@ class PlaybackSettings {
       other.captions == captions &&
       other.captionLanguage == captionLanguage &&
       other.captionSize == captionSize &&
+      other.captionStyle == captionStyle &&
+      other.captionsChosen == captionsChosen &&
       other.audioLanguage == audioLanguage &&
       other.audioDescription == audioDescription &&
       other.reportPlayback == reportPlayback &&
@@ -358,12 +393,12 @@ class PlaybackSettings {
   @override
   int get hashCode => Object.hash(
       transcodeIfNeeded, maxKbps, volumeLeveling, breakNotices, pauseAndRewind, onScreenClock, captions, captionLanguage,
-      captionSize, audioLanguage, audioDescription, reportPlayback, stillWatchingAfter);
+      captionSize, captionStyle, captionsChosen, audioLanguage, audioDescription, reportPlayback, stillWatchingAfter);
 
   @override
   String toString() => 'PlaybackSettings(${transcodeIfNeeded ? 'on' : 'off'}, ${preset.label}, '
       'leveling ${volumeLeveling ? 'on' : 'off'}, notices ${breakNotices ? 'on' : 'off'}, rewind ${pauseAndRewind ? 'on' : 'off'}, '
-      'clock ${onScreenClock ? 'on' : 'off'}, captions ${captions ? 'on' : 'off'} ${captionLanguage ?? '-'} ${captionSize?.name ?? '-'}, '
+      'clock ${onScreenClock ? 'on' : 'off'}, captions ${captions ? 'on' : 'off'} ${captionLanguage ?? '-'} ${captionSize?.name ?? '-'} ${captionStyle ?? '-'}${captionsChosen ? '' : ' (system)'}, '
       'audio ${audioLanguage ?? '-'}${audioDescription == true ? ' +AD' : ''}, '
       'reports ${reportPlayback ? 'on' : 'off'}, still watching ${stillWatchingAfter?.inHours ?? 'off'})';
 }
@@ -1662,19 +1697,69 @@ class AppState extends ChangeNotifier {
   /// to the system's caption size, else Medium (caption-size D3).
   final captionSize = ValueNotifier(CaptionSize.medium);
 
+  /// The caption look in force (caption-style D1): the style this profile
+  /// chose, else the system's, else Default.
+  final captionLook = ValueNotifier(CaptionLook.standard);
+
   /// The system's caption font scale as last read; null where there's none.
   double? _systemCaptionScale;
 
-  void _updateCaptionSize() =>
-      captionSize.value = settings.playback.captionSize ?? CaptionSize.nearestToScale(_systemCaptionScale);
+  /// The system's caption style on the nearest options, as last read; null
+  /// where there's none (Linux, the web, nothing readable).
+  CaptionLook? get systemCaptionLook => _systemCaptionLook;
+  CaptionLook? _systemCaptionLook;
 
-  /// Reads the system's caption size and audio description setting again:
-  /// at launch, and on returning to the foreground, since they're changed
-  /// outside the app.
-  Future<void> readSystemCaptionSize() async {
+  /// The system's Captions switch as last read (Android); false elsewhere.
+  @visibleForTesting
+  bool systemCaptionsEnabled = false;
+
+  /// The system's caption language as last read, as ISO 639-2 (`spa`); null
+  /// where there's none.
+  @visibleForTesting
+  String? systemCaptionLanguage;
+
+  /// Captions on or off in effect (caption-style D4): the profile's own
+  /// choice once it has made one, else the system's Captions switch.
+  bool get captionsOn => settings.playback.captionsChosen ? settings.playback.captions : systemCaptionsEnabled;
+
+  /// The caption language preferred in effect: the profile's, else the
+  /// system's.
+  String? get captionLanguage => settings.playback.captionLanguage ?? systemCaptionLanguage;
+
+  /// The style the controls show selected (caption-style D5): the
+  /// profile's choice, else Use system style on Android and Default
+  /// elsewhere, where there's no system style to use.
+  CaptionPreset get captionPreset {
+    final chosen = settings.playback.captionStyle?.preset ?? CaptionPreset.system;
+    return chosen == CaptionPreset.system && !PlatformInfo.isAndroid ? CaptionPreset.standard : chosen;
+  }
+
+  /// Chooses [preset]; Custom starts from the look in force.
+  Future<void> setCaptionPreset(CaptionPreset preset) => setPlayback(settings.playback.copyWith(
+      captionStyle: () => preset == CaptionPreset.custom ? captionLook.value.toCustom() : CaptionStyle(preset)));
+
+  /// Changes one Custom part: the style becomes Custom, starting from the
+  /// look in force.
+  Future<void> setCaptionPart(CaptionLook Function(CaptionLook look) change) =>
+      setPlayback(settings.playback.copyWith(captionStyle: () => change(captionLook.value).toCustom()));
+
+  void _updateCaptions() {
+    captionSize.value = settings.playback.captionSize ?? CaptionSize.nearestToScale(_systemCaptionScale);
+    captionLook.value = CaptionStyle.resolveChosen(settings.playback.captionStyle, _systemCaptionLook);
+  }
+
+  /// Reads the system's caption size, style, switch and language, and its
+  /// audio description setting, again: at launch, and on returning to the
+  /// foreground, since they're changed outside the app.
+  Future<void> readSystemCaptions() async {
+    final wasOn = captionsOn, wasLanguage = captionLanguage;
     _systemCaptionScale = await PlatformInfo.captionFontScale();
-    _updateCaptionSize();
+    _systemCaptionLook = CaptionLook.fromSystem(await PlatformInfo.captionStyle());
+    systemCaptionsEnabled = await PlatformInfo.captionsEnabled();
+    systemCaptionLanguage = normalizeLanguage(await PlatformInfo.captionLocale());
+    _updateCaptions();
     systemAudioDescription = await PlatformInfo.audioDescriptionRequested();
+    if (captionsOn != wasOn || captionLanguage != wasLanguage) notifyListeners();
   }
 
   /// The system's audio description setting as last read (Android 13 and
@@ -1936,7 +2021,7 @@ class AppState extends ChangeNotifier {
         ? AppSettings.fromJson(settingsJson)
         : AppSettings.fresh();
     volumeLeveling.value = settings.playback.volumeLeveling;
-    await readSystemCaptionSize();
+    await readSystemCaptions();
     final renamed = settingsJson is Map<String, Object?> && settingsJson['installId'] != settings.installId;
     if (settings.migrated) {
       // The old format is kept in a backup first; the upgrade goes ahead
@@ -2200,7 +2285,7 @@ class AppState extends ChangeNotifier {
         settings = AppSettings.fromJson(json);
         if (!settings.playback.decidesLike(before)) _decisions.clear();
         volumeLeveling.value = settings.playback.volumeLeveling;
-        _updateCaptionSize();
+        _updateCaptions();
         _pushBudget();
         lineup = true;
       }
@@ -4586,7 +4671,7 @@ class AppState extends ChangeNotifier {
     if (!playback.decidesLike(settings.playback)) _decisions.clear();
     settings.playback = playback;
     volumeLeveling.value = playback.volumeLeveling;
-    _updateCaptionSize();
+    _updateCaptions();
     _pushBudget();
     notifyListeners();
     await _saveSettings();

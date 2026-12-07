@@ -6978,4 +6978,137 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get audioOnlyOne => '音声トラックは1つだけです';
+
+  @override
+  String get captionStyleRow => 'スタイル';
+
+  @override
+  String get captionStyleTitle => '字幕のスタイル';
+
+  @override
+  String get captionUseSystemStyle => 'システムのスタイルを使用';
+
+  @override
+  String get captionPresetDefault => 'デフォルト';
+
+  @override
+  String get captionWhiteOnBlack => '黒地に白';
+
+  @override
+  String get captionBlackOnWhite => '白地に黒';
+
+  @override
+  String get captionYellowOnBlack => '黒地に黄';
+
+  @override
+  String get captionYellowOnBlue => '青地に黄';
+
+  @override
+  String get captionCustom => 'カスタム';
+
+  @override
+  String get captionCustomize => 'カスタマイズ';
+
+  @override
+  String get captionStyleFixed => 'この字幕は独自の見た目のため、ここではスタイルを変えられません。';
+
+  @override
+  String get captionTextColor => '文字の色';
+
+  @override
+  String get captionTextOpacity => '文字の不透明度';
+
+  @override
+  String get captionBackgroundColor => '背景の色';
+
+  @override
+  String get captionBackgroundOpacity => '背景の不透明度';
+
+  @override
+  String get captionEdge => '縁取り';
+
+  @override
+  String get captionFont => 'フォント';
+
+  @override
+  String get captionColorWhite => '白';
+
+  @override
+  String get captionColorYellow => '黄';
+
+  @override
+  String get captionColorGreen => '緑';
+
+  @override
+  String get captionColorCyan => 'シアン';
+
+  @override
+  String get captionColorBlue => '青';
+
+  @override
+  String get captionColorMagenta => 'マゼンタ';
+
+  @override
+  String get captionColorRed => '赤';
+
+  @override
+  String get captionColorBlack => '黒';
+
+  @override
+  String get captionEdgeNone => 'なし';
+
+  @override
+  String get captionEdgeOutline => 'アウトライン';
+
+  @override
+  String get captionEdgeDropShadow => 'ドロップシャドウ';
+
+  @override
+  String get captionEdgeRaised => '浮き彫り';
+
+  @override
+  String get captionEdgeDepressed => 'くぼみ';
+
+  @override
+  String get captionFontDefault => 'デフォルト';
+
+  @override
+  String get captionFontSans => 'ゴシック';
+
+  @override
+  String get captionFontSerif => '明朝';
+
+  @override
+  String get captionFontMono => '等幅';
+
+  @override
+  String captionPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get captionSizeSmall => '小';
+
+  @override
+  String get captionSizeMedium => '中';
+
+  @override
+  String get captionSizeLarge => '大';
+
+  @override
+  String get captionSizeExtraLarge => '特大';
+
+  @override
+  String get seeAll => 'すべて表示';
+
+  @override
+  String onDemandRowHeading(Object row, int count) {
+    return '$row · $count';
+  }
+
+  @override
+  String get scrollBack => '前へスクロール';
+
+  @override
+  String get scrollForward => '次へスクロール';
 }

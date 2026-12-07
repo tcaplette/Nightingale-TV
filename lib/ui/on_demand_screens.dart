@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_scope.dart';
 import '../app_state.dart';
@@ -19,7 +21,9 @@ import '../playback/tuner.dart';
 import '../server/media_server.dart';
 import '../theme/tv_theme.dart';
 import 'format.dart';
+import 'widgets/destination_switch.dart';
 import 'widgets/screen_layout.dart';
+import 'widgets/side_scroll_row.dart';
 import 'widgets/tv_focus.dart';
 import 'widgets/server_text.dart';
 
@@ -147,6 +151,12 @@ class _OnDemandScreenState extends State<OnDemandScreen> {
   late OnDemandCatalog _catalog;
   LibraryIndex? _library;
 
+  /// Each landscape row's sideways scroll, for its pointer arrows.
+  final _rowScroll = {for (final k in OnDemandRowKind.values) k: ScrollController()};
+
+  /// Each row's See all: Up from any of the row's tiles goes there first.
+  final _seeAllNode = {for (final k in OnDemandRowKind.values) k: FocusNode(debugLabel: 'see all ${k.name}')};
+
   @override
   void initState() {
     super.initState();
@@ -156,6 +166,12 @@ class _OnDemandScreenState extends State<OnDemandScreen> {
   @override
   void dispose() {
     _search.dispose();
+    for (final c in _rowScroll.values) {
+      c.dispose();
+    }
+    for (final n in _seeAllNode.values) {
+      n.dispose();
+    }
     super.dispose();
   }
 
@@ -211,8 +227,10 @@ class _OnDemandScreenState extends State<OnDemandScreen> {
     if (mounted) setState(() => _decade = decade);
   }
 
-  void _open(OnDemandTitle t) =>
-      unawaited(openOnDemandPage(context, t.isShow ? ShowRef(t.id) : MovieRef(t.id)));
+  OnDemandFilters get _filters => (kind: _kind, genre: _genre, decade: _decade, search: _search.text);
+
+  void _seeAll(OnDemandRowKind row) =>
+      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OnDemandGridPage(row: row, filters: _filters))));
 
   @override
   Widget build(BuildContext context) {
@@ -223,20 +241,16 @@ class _OnDemandScreenState extends State<OnDemandScreen> {
     }
     final layout = ScreenLayout.of(context);
     final g = context.guide;
-    final shown = _catalog.filtered(kind: _kind, genre: _genre, decade: _decade, search: _search.text);
-    final filtering = _kind != OnDemandKind.all || _genre != null || _decade != null || _search.text.trim().isNotEmpty;
-    final continuing = filtering ? const <ContinueItem>[] : app.onDemandHistory.continueWatching(app.library);
-    final rows = <(String, List<Widget>)>[
-      if (continuing.isNotEmpty)
-        (tr.continueWatching, [for (final (i, c) in continuing.indexed) _continueTile(c, first: i == 0)]),
-      if (shown.shows.isNotEmpty)
-        (tr.shows3, [for (final (i, t) in shown.shows.indexed) _tile(t, first: i == 0 && continuing.isEmpty)]),
-      if (shown.movies.isNotEmpty)
-        (tr.movies, [
-          for (final (i, t) in shown.movies.indexed) _tile(t, first: i == 0 && continuing.isEmpty && shown.shows.isEmpty)
-        ]),
-    ];
-    final filters = Wrap(spacing: 16, runSpacing: 16, crossAxisAlignment: WrapCrossAlignment.center, children: [
+    final filters = _filters;
+    final rows = [
+      for (final kind in OnDemandRowKind.values) (kind: kind, entries: onDemandRowEntries(app, _catalog, kind, filters)),
+    ].where((r) => r.entries.isNotEmpty).toList();
+    // The screen's first tile takes focus when it opens.
+    final firstRow = rows.firstOrNull?.kind;
+    List<Widget> tiles(OnDemandRowKind kind, List<Object> entries) => [
+          for (final (i, e) in entries.indexed) onDemandTile(context, _catalog, e, first: i == 0 && kind == firstRow),
+        ];
+    final filterBar = Wrap(spacing: 16, runSpacing: 16, crossAxisAlignment: WrapCrossAlignment.center, children: [
       for (final (kind, label) in [(OnDemandKind.all, tr.all), (OnDemandKind.shows, tr.shows3), (OnDemandKind.movies, tr.movies)])
         TvToggle(label: label, on: _kind == kind, radio: true, onPressed: () => setState(() => _kind = kind)),
       TvButton(label: _genre == null ? tr.anyGenre : displayGenre(_genre!), icon: Icons.theater_comedy, onPressed: _pickGenre),
@@ -250,69 +264,202 @@ class _OnDemandScreenState extends State<OnDemandScreen> {
       padding: const EdgeInsets.only(top: 40),
       child: Text(_catalog.isEmpty ? tr.nothingOnDemand : tr.nothingMatches, style: g.display(32, color: g.textDim)),
     );
+    Widget heading(OnDemandRowKind kind, int count) =>
+        Text(onDemandRowHeading(kind, count), style: g.display(34, weight: FontWeight.w800, color: g.accent));
+    // Guide is where the screen was opened from (the guide, or the portrait
+    // watch screen): choosing it goes back, as Back does.
+    void destination(Destination d) {
+      if (d == Destination.guide) Navigator.of(context).pop();
+    }
     return TvPage(
       title: tr.onDemandTitle,
       onBack: () => Navigator.of(context).pop(),
+      heading: DestinationSwitch(selected: Destination.onDemand, focusable: true, onSelect: destination),
+      bottom: layout.isPortrait ? DestinationBar(selected: Destination.onDemand, onSelect: destination) : null,
       child: layout.isPortrait
           ? ListView(
               padding: layout.pagePadding(EdgeInsets.zero),
               children: [
-                filters,
+                filterBar,
                 if (rows.isEmpty) empty,
-                for (final (title, tiles) in rows) ...[
+                for (final (:kind, :entries) in rows) ...[
                   const SizedBox(height: 28),
-                  Text(title, style: g.display(34, weight: FontWeight.w800, color: g.accent)),
+                  heading(kind, entries.length),
                   const SizedBox(height: 12),
-                  for (final t in tiles) Padding(padding: const EdgeInsets.only(bottom: 12), child: t),
+                  for (final t in tiles(kind, entries)) Padding(padding: const EdgeInsets.only(bottom: 12), child: t),
                 ],
               ],
             )
           : ListView(
               padding: const EdgeInsetsDirectional.fromSTEB(80, 32, 80, 40),
               children: [
-                filters,
+                filterBar,
                 if (rows.isEmpty) empty,
-                for (final (title, tiles) in rows) ...[
+                for (final (:kind, :entries) in rows) ...[
                   const SizedBox(height: 28),
-                  Text(title, style: g.display(34, weight: FontWeight.w800, color: g.accent)),
+                  // See all, when the row's tiles are wider than the row.
+                  LayoutBuilder(
+                    builder: (context, box) => Row(children: [
+                      Expanded(child: heading(kind, entries.length)),
+                      if (entries.length * _Tile.step - _Tile.gap > box.maxWidth)
+                        TvButton(
+                            key: ValueKey('see-all:${kind.name}'),
+                            focusNode: _seeAllNode[kind],
+                            label: tr.seeAll,
+                            icon: Icons.grid_view,
+                            onPressed: () => _seeAll(kind)),
+                    ]),
+                  ),
                   const SizedBox(height: 12),
-                  SizedBox(
+                  // Up from any tile goes to the row's own See all first,
+                  // where it has one: the row scrolls to keep focus in the
+                  // middle, so no tile need be under it.
+                  Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: (_, event) {
+                      final seeAll = _seeAllNode[kind]!;
+                      if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.arrowUp && seeAll.context != null) {
+                        seeAll.requestFocus();
+                        return KeyEventResult.handled;
+                      }
+                      return KeyEventResult.ignored;
+                    },
+                    child: SizedBox(
                     height: _Tile.height + 16,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: tiles.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 20),
-                      itemBuilder: (_, i) => tiles[i],
+                    child: SideScrollRow(
+                      controller: _rowScroll[kind]!,
+                      child: Builder(builder: (context) {
+                        final shown = tiles(kind, entries);
+                        return ListView.separated(
+                          key: ValueKey('row:${kind.name}'),
+                          controller: _rowScroll[kind],
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: shown.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: _Tile.gap),
+                          itemBuilder: (_, i) => shown[i],
+                        );
+                      }),
                     ),
+                  ),
                   ),
                 ],
               ],
             ),
     );
   }
+}
 
-  /// A title's tile; the [first] of the screen takes focus when it opens.
-  Widget _tile(OnDemandTitle t, {bool first = false}) => _Tile(
+/// The On Demand screen's rows, in order.
+enum OnDemandRowKind { continueWatching, shows, movies }
+
+/// The On Demand screen's filters, which a row's grid keeps.
+typedef OnDemandFilters = ({OnDemandKind kind, String? genre, int? decade, String search});
+
+/// What [kind]'s row holds with [filters]: [ContinueItem]s for Continue
+/// watching (shown only with no filter set), else [OnDemandTitle]s.
+List<Object> onDemandRowEntries(AppState app, OnDemandCatalog catalog, OnDemandRowKind kind, OnDemandFilters filters) {
+  if (kind == OnDemandRowKind.continueWatching) {
+    final filtering =
+        filters.kind != OnDemandKind.all || filters.genre != null || filters.decade != null || filters.search.trim().isNotEmpty;
+    return filtering ? const [] : app.onDemandHistory.continueWatching(app.library);
+  }
+  final shown = catalog.filtered(kind: filters.kind, genre: filters.genre, decade: filters.decade, search: filters.search);
+  return kind == OnDemandRowKind.shows ? shown.shows : shown.movies;
+}
+
+/// "Movies · 45": a row's name and how many titles it holds.
+String onDemandRowHeading(OnDemandRowKind kind, int count) => tr.onDemandRowHeading(
+    switch (kind) {
+      OnDemandRowKind.continueWatching => tr.continueWatching,
+      OnDemandRowKind.shows => tr.shows3,
+      OnDemandRowKind.movies => tr.movies,
+    },
+    count);
+
+/// [entry]'s tile, a title (it opens its page) or a Continue watching item
+/// (it plays from where it was left); the [first] of a screen takes focus.
+Widget onDemandTile(BuildContext context, OnDemandCatalog catalog, Object entry, {bool first = false}) {
+  switch (entry) {
+    case OnDemandTitle t:
+      return _Tile(
         key: ValueKey('od:${t.id}'),
         autofocus: first,
         artworkId: t.artworkId,
         title: t.name,
         detail: [if (t.year != null) '${t.year}'].join(),
-        onPressed: () => _open(t),
+        onPressed: () => unawaited(openOnDemandPage(context, t.isShow ? ShowRef(t.id) : MovieRef(t.id))),
       );
+    case ContinueItem c:
+      final item = c.item;
+      final episode = item.kind == MediaKind.episode;
+      return _Tile(
+        key: ValueKey('cw:${item.id}'),
+        autofocus: first,
+        artworkId: episode ? (catalog.byId(item.seriesKey ?? '')?.artworkId ?? item.id) : item.id,
+        title: episode ? item.seriesName ?? item.title : item.title,
+        detail: episode ? episodeCode(item) : (c.position > Duration.zero ? tr.minutesLeft((item.runtime - c.position).inMinutes) : ''),
+        progress: item.runtime > Duration.zero ? c.position.inMilliseconds / item.runtime.inMilliseconds : 0,
+        onPressed: () => unawaited(playOnDemandFrom(context, item, at: c.position)),
+      );
+  }
+  throw ArgumentError.value(entry, 'entry');
+}
 
-  Widget _continueTile(ContinueItem c, {bool first = false}) {
-    final item = c.item;
-    final episode = item.kind == MediaKind.episode;
-    return _Tile(
-      key: ValueKey('cw:${item.id}'),
-      autofocus: first,
-      artworkId: episode ? (_catalog.byId(item.seriesKey ?? '')?.artworkId ?? item.id) : item.id,
-      title: episode ? item.seriesName ?? item.title : item.title,
-      detail: episode ? episodeCode(item) : (c.position > Duration.zero ? tr.minutesLeft((item.runtime - c.position).inMinutes) : ''),
-      progress: item.runtime > Duration.zero ? c.position.inMilliseconds / item.runtime.inMilliseconds : 0,
-      onPressed: () => unawaited(playOnDemandFrom(context, item, at: c.position)),
+// ---- A row's grid (on-demand "On Demand grid") ----------------------------------------------
+
+/// Every title of the On Demand screen's [row], with the [filters] it had,
+/// in rows that scroll up and down. It follows library changes.
+class OnDemandGridPage extends StatefulWidget {
+  const OnDemandGridPage({super.key, required this.row, required this.filters});
+
+  final OnDemandRowKind row;
+  final OnDemandFilters filters;
+
+  @override
+  State<OnDemandGridPage> createState() => _OnDemandGridPageState();
+}
+
+class _OnDemandGridPageState extends State<OnDemandGridPage> {
+  late OnDemandCatalog _catalog;
+  LibraryIndex? _library;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    if (!identical(_library, app.library)) {
+      _library = app.library;
+      _catalog = OnDemandCatalog(app.library);
+    }
+    final layout = ScreenLayout.of(context);
+    final entries = onDemandRowEntries(app, _catalog, widget.row, widget.filters);
+    Widget tile(int i) => onDemandTile(context, _catalog, entries[i], first: i == 0);
+    return TvPage(
+      title: onDemandRowHeading(widget.row, entries.length),
+      onBack: () => Navigator.of(context).pop(),
+      child: layout.isPortrait
+          ? ListView.separated(
+              padding: layout.pagePadding(EdgeInsets.zero),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (_, i) => tile(i),
+            )
+          : LayoutBuilder(builder: (context, box) {
+              const padding = EdgeInsetsDirectional.fromSTEB(80, 32, 80, 40);
+              final columns = max(1, (box.maxWidth - padding.horizontal + _Tile.gap) ~/ _Tile.step);
+              return GridView.builder(
+                padding: padding,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent: _Tile.height + 16,
+                  crossAxisSpacing: _Tile.gap,
+                  mainAxisSpacing: 12,
+                ),
+                itemCount: entries.length,
+                itemBuilder: (_, i) => Align(alignment: AlignmentDirectional.topStart, child: tile(i)),
+              );
+            }),
     );
   }
 }
@@ -329,6 +476,10 @@ class _Tile extends StatelessWidget {
       this.autofocus = false});
 
   static const width = 220.0, posterHeight = 330.0, height = posterHeight + 100;
+
+  /// The space between tiles in a row, and a tile's step along it (its
+  /// width, its 6-unit padding each side, and the gap).
+  static const gap = 20.0, step = width + 12 + gap;
 
   final String artworkId;
   final String title;

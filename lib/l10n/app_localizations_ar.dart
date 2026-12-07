@@ -7352,4 +7352,138 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get audioOnlyOne => 'مسار صوتي واحد فقط';
+
+  @override
+  String get captionStyleRow => 'النمط';
+
+  @override
+  String get captionStyleTitle => 'نمط الترجمة';
+
+  @override
+  String get captionUseSystemStyle => 'استخدام نمط النظام';
+
+  @override
+  String get captionPresetDefault => 'افتراضي';
+
+  @override
+  String get captionWhiteOnBlack => 'أبيض على أسود';
+
+  @override
+  String get captionBlackOnWhite => 'أسود على أبيض';
+
+  @override
+  String get captionYellowOnBlack => 'أصفر على أسود';
+
+  @override
+  String get captionYellowOnBlue => 'أصفر على أزرق';
+
+  @override
+  String get captionCustom => 'مخصص';
+
+  @override
+  String get captionCustomize => 'تخصيص';
+
+  @override
+  String get captionStyleFixed =>
+      'تحتفظ هذه الترجمة بمظهرها الخاص، لذا لا يمكن تغيير نمطها هنا.';
+
+  @override
+  String get captionTextColor => 'لون النص';
+
+  @override
+  String get captionTextOpacity => 'عتامة النص';
+
+  @override
+  String get captionBackgroundColor => 'لون الخلفية';
+
+  @override
+  String get captionBackgroundOpacity => 'عتامة الخلفية';
+
+  @override
+  String get captionEdge => 'الحافة';
+
+  @override
+  String get captionFont => 'الخط';
+
+  @override
+  String get captionColorWhite => 'أبيض';
+
+  @override
+  String get captionColorYellow => 'أصفر';
+
+  @override
+  String get captionColorGreen => 'أخضر';
+
+  @override
+  String get captionColorCyan => 'سماوي';
+
+  @override
+  String get captionColorBlue => 'أزرق';
+
+  @override
+  String get captionColorMagenta => 'أرجواني';
+
+  @override
+  String get captionColorRed => 'أحمر';
+
+  @override
+  String get captionColorBlack => 'أسود';
+
+  @override
+  String get captionEdgeNone => 'بلا';
+
+  @override
+  String get captionEdgeOutline => 'إطار';
+
+  @override
+  String get captionEdgeDropShadow => 'ظل';
+
+  @override
+  String get captionEdgeRaised => 'بارز';
+
+  @override
+  String get captionEdgeDepressed => 'غائر';
+
+  @override
+  String get captionFontDefault => 'افتراضي';
+
+  @override
+  String get captionFontSans => 'بلا تذييل';
+
+  @override
+  String get captionFontSerif => 'بتذييل';
+
+  @override
+  String get captionFontMono => 'ثابت العرض';
+
+  @override
+  String captionPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get captionSizeSmall => 'صغير';
+
+  @override
+  String get captionSizeMedium => 'متوسط';
+
+  @override
+  String get captionSizeLarge => 'كبير';
+
+  @override
+  String get captionSizeExtraLarge => 'كبير جدًا';
+
+  @override
+  String get seeAll => 'عرض الكل';
+
+  @override
+  String onDemandRowHeading(Object row, int count) {
+    return '⁨$row⁩ · $count';
+  }
+
+  @override
+  String get scrollBack => 'التمرير للخلف';
+
+  @override
+  String get scrollForward => 'التمرير للأمام';
 }

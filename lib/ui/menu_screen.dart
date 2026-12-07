@@ -27,7 +27,6 @@ import 'convert_screens.dart';
 import 'licenses_screen.dart';
 import 'servers_screen.dart';
 import 'profiles_screen.dart';
-import 'on_demand_screens.dart' show openOnDemandScreen;
 import 'sharing_screen.dart';
 import 'sleep_picker.dart';
 import 'widgets/adaptive.dart';
@@ -77,17 +76,9 @@ class _MenuScreenState extends State<MenuScreen> {
           await action();
         };
 
-    // Not in a watch party (on-demand).
-    final inParty = partyOf(context)?.active ?? false;
+    // On Demand is a destination beside the guide, not a setting: it isn't
+    // here (on-demand-navigation D4).
     final buttons = <Widget>[
-      if (!inParty) ...[
-        TvButton(
-            label: tr.onDemandTitle,
-            icon: Icons.video_library,
-            expand: true,
-            onPressed: () => unawaited(openOnDemandScreen(context))),
-        const SizedBox(height: 18),
-      ],
       TvButton(label: tr.backToTv, icon: Icons.tv, expand: true, autofocus: focusFirst, onPressed: back),
       // Account (account D6): the whole household's, behind parental controls.
       if (household.account != null) ...[

@@ -24,7 +24,7 @@ void main() {
   late FakePlayer player;
 
   Future<void> show(WidgetTester tester, PlaybackSettings playback) async {
-    tester.view.physicalSize = const Size(1920, 4000);
+    tester.view.physicalSize = const Size(1920, 8000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
@@ -59,7 +59,9 @@ void main() {
         for (final t in tester.widgetList<TvToggle>(find.byType(TvToggle)))
           if (t.radio &&
               !PlaybackSettings.stillWatchingChoices.any((c) => c.label == t.label) &&
-              !CaptionSize.values.any((s) => s.label == t.label))
+              !CaptionSize.values.any((s) => s.label == t.label) &&
+              // The caption style's presets and parts (caption-style).
+              !(t.key is ValueKey<String> && (t.key! as ValueKey<String>).value.startsWith('caption-')))
             t.label,
       ];
 
@@ -162,7 +164,8 @@ void main() {
       await show(tester, PlaybackSettings.off.copyWith(transcodeIfNeeded: transcode));
       app.saveDecision('src1', null, null, directStream: true);
       expect(focusedLabel(), PlaybackScreen.toggleLabel);
-      for (var i = 0; i < 12 && focusedLabel() != PlaybackScreen.noticesLabel; i++) {
+      // Down past the bitrate, audio and captions rows (sizes, style, its parts).
+      for (var i = 0; i < 40 && focusedLabel() != PlaybackScreen.noticesLabel; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pumpAndSettle();
       }
@@ -212,7 +215,7 @@ void main() {
         '(converting ${transcode ? 'on' : 'off'})', (tester) async {
       await show(tester, PlaybackSettings.off.copyWith(transcodeIfNeeded: transcode));
       app.saveDecision('src1', null, null, directStream: true);
-      for (var i = 0; i < 14 && focusedLabel() != PlaybackScreen.clockLabel; i++) {
+      for (var i = 0; i < 40 && focusedLabel() != PlaybackScreen.clockLabel; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pumpAndSettle();
       }
@@ -307,7 +310,7 @@ void main() {
       await show(tester, PlaybackSettings.off.copyWith(transcodeIfNeeded: transcode));
       app.saveDecision('src1', null, null, directStream: true);
       final label = reportsLabel();
-      for (var i = 0; i < 20 && focusedLabel() != label; i++) {
+      for (var i = 0; i < 50 && focusedLabel() != label; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pumpAndSettle();
       }

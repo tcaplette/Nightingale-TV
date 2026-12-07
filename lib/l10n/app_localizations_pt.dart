@@ -7295,4 +7295,138 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get audioOnlyOne => 'Só uma faixa de áudio';
+
+  @override
+  String get captionStyleRow => 'Estilo';
+
+  @override
+  String get captionStyleTitle => 'Estilo das legendas';
+
+  @override
+  String get captionUseSystemStyle => 'Usar estilo do sistema';
+
+  @override
+  String get captionPresetDefault => 'Padrão';
+
+  @override
+  String get captionWhiteOnBlack => 'Branco no preto';
+
+  @override
+  String get captionBlackOnWhite => 'Preto no branco';
+
+  @override
+  String get captionYellowOnBlack => 'Amarelo no preto';
+
+  @override
+  String get captionYellowOnBlue => 'Amarelo no azul';
+
+  @override
+  String get captionCustom => 'Personalizado';
+
+  @override
+  String get captionCustomize => 'Personalizar';
+
+  @override
+  String get captionStyleFixed =>
+      'Estas legendas mantêm a própria aparência, então o estilo delas não pode mudar aqui.';
+
+  @override
+  String get captionTextColor => 'Cor do texto';
+
+  @override
+  String get captionTextOpacity => 'Opacidade do texto';
+
+  @override
+  String get captionBackgroundColor => 'Cor de fundo';
+
+  @override
+  String get captionBackgroundOpacity => 'Opacidade do fundo';
+
+  @override
+  String get captionEdge => 'Borda';
+
+  @override
+  String get captionFont => 'Fonte';
+
+  @override
+  String get captionColorWhite => 'Branco';
+
+  @override
+  String get captionColorYellow => 'Amarelo';
+
+  @override
+  String get captionColorGreen => 'Verde';
+
+  @override
+  String get captionColorCyan => 'Ciano';
+
+  @override
+  String get captionColorBlue => 'Azul';
+
+  @override
+  String get captionColorMagenta => 'Magenta';
+
+  @override
+  String get captionColorRed => 'Vermelho';
+
+  @override
+  String get captionColorBlack => 'Preto';
+
+  @override
+  String get captionEdgeNone => 'Nenhuma';
+
+  @override
+  String get captionEdgeOutline => 'Contorno';
+
+  @override
+  String get captionEdgeDropShadow => 'Sombra';
+
+  @override
+  String get captionEdgeRaised => 'Em relevo';
+
+  @override
+  String get captionEdgeDepressed => 'Rebaixado';
+
+  @override
+  String get captionFontDefault => 'Padrão';
+
+  @override
+  String get captionFontSans => 'Sem serifa';
+
+  @override
+  String get captionFontSerif => 'Serifada';
+
+  @override
+  String get captionFontMono => 'Monoespaçada';
+
+  @override
+  String captionPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get captionSizeSmall => 'Pequeno';
+
+  @override
+  String get captionSizeMedium => 'Médio';
+
+  @override
+  String get captionSizeLarge => 'Grande';
+
+  @override
+  String get captionSizeExtraLarge => 'Muito grande';
+
+  @override
+  String get seeAll => 'Ver tudo';
+
+  @override
+  String onDemandRowHeading(Object row, int count) {
+    return '$row · $count';
+  }
+
+  @override
+  String get scrollBack => 'Rolar para trás';
+
+  @override
+  String get scrollForward => 'Rolar para frente';
 }

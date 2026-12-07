@@ -6,6 +6,7 @@ import '../platform/platform_info.dart';
 import '../playback/caption_size.dart';
 import '../server/media_server.dart';
 import '../theme/tv_theme.dart';
+import 'caption_style_panel.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
@@ -159,6 +160,16 @@ class PlaybackScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: Text(captionSizeHelp, style: g.body(24, color: g.textDim))),
+            const SizedBox(height: 28),
+            // The style (caption-style D5): the same saved style as the
+            // picker, the presets and every Custom part, with a sample line.
+            Text(tr.captionStyleRow, style: g.display(24, weight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1400), child: CaptionStylePresets(app: app)),
+            const SizedBox(height: 14),
+            CaptionSample(key: const ValueKey('menu-caption-sample'), app: app),
+            const SizedBox(height: 20),
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1400), child: CaptionStyleParts(app: app)),
             const SizedBox(height: 40),
             Text(tr.commercials2, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
             const SizedBox(height: 14),

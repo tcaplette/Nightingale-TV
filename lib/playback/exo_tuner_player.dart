@@ -326,6 +326,9 @@ class ExoTunerPlayer implements TunerPlayer {
   @override
   Future<void> setCaptionSize(CaptionSize size) async => captionSize.value = size;
 
+  @override
+  Future<void> setCaptionLook(CaptionLook look) async => captionLook.value = look;
+
   /// ExoPlayer's volume; one ExoPlayer plays the item on screen and the one
   /// queued, so it covers both.
   @override
@@ -427,6 +430,9 @@ class ExoTunerPlayer implements TunerPlayer {
 
   /// The size captions are drawn at.
   final captionSize = ValueNotifier(CaptionSize.medium);
+
+  /// The look text captions are drawn in (caption-style).
+  final captionLook = ValueNotifier(CaptionLook.standard);
 
   // ---- Readings -------------------------------------------------------------
 
@@ -610,7 +616,7 @@ class _ExoCaptions extends StatelessWidget {
               ? const SizedBox.shrink()
               : FittedBox(child: SizedBox.fromSize(size: size, child: ExoImageCues(player.cues, player.captionSize, size))),
         ),
-        _TextCues(player.cues, player.captionSize),
+        ExoTextCues(player.cues, player.captionSize, player.captionLook),
       ],
     );
   }
@@ -679,34 +685,21 @@ class ExoImageCues extends StatelessWidget {
   }
 }
 
-/// Text captions, in the captions' one style.
-class _TextCues extends StatelessWidget {
-  const _TextCues(this.cues, this.captionSize);
+/// Text captions (subtitle files, embedded text tracks, broadcast
+/// CEA-608/708), in the profile's style and size (caption-style D2).
+@visibleForTesting
+class ExoTextCues extends StatelessWidget {
+  const ExoTextCues(this.cues, this.captionSize, this.captionLook, {super.key});
 
   final ValueListenable<ExoCues> cues;
   final ValueListenable<CaptionSize> captionSize;
+  final ValueListenable<CaptionLook> captionLook;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([cues, captionSize]),
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, constraints) => Padding(
-          padding: captionPadding,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Text(
-              [
-                for (final line in cues.value.text)
-                  if (line.trim().isNotEmpty) line.trim(),
-              ].join('\n'),
-              style: captionTextStyle(captionSize.value),
-              textAlign: TextAlign.center,
-              textScaler: TextScaler.linear(captionBoxScale(constraints.biggest)),
-            ),
-          ),
-        ),
-      ),
+      listenable: Listenable.merge([cues, captionSize, captionLook]),
+      builder: (context, _) => CaptionOverlay(cues.value.text, look: captionLook.value, size: captionSize.value),
     );
   }
 }

@@ -118,7 +118,12 @@ void main() {
         : http.Response('{}', 404));
     await c.resume();
     expect(calls.single, 'POST /auth/v1/token?grant_type=refresh_token');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // The tokens are saved from the auth event, after resume returns: wait
+    // for the save rather than a fixed time, which a loaded machine misses.
+    final saved = DateTime.now().add(const Duration(seconds: 10));
+    while (!(await store.read())!.session.contains('refresh-2') && DateTime.now().isBefore(saved)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     expect((await store.read())!.session, contains('refresh-2'), reason: 'the new tokens are kept');
     expect((await store.read())!.householdId, 'h');
     await c.dispose();

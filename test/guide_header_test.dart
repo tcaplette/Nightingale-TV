@@ -1,13 +1,15 @@
-// The guide's header on a TV, with every button there (On Demand, Menu, Sleep,
-// Back), in every language and on the longest date of the year: the buttons
-// keep their labels, the title is readable or left out, never shrunk to a
+// The guide's header on a TV, with every control there (the Guide | On Demand
+// switch, Menu, Sleep, Back), in every language and on the longest date of the
+// year: the buttons keep their labels, the switch is readable, the title (in a
+// watch party, with no switch) is readable or left out, never shrunk to a
 // sliver, and the date and time keep their full size in the tab row.
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/ui/format.dart';
 import 'package:nightingale_tv/ui/guide_view.dart';
+import 'package:nightingale_tv/ui/widgets/destination_switch.dart';
 
 import 'language_arb_support.dart';
 import 'portrait_harness.dart';
@@ -16,8 +18,12 @@ void main() {
   // Real widths: the bundled Latin, CJK and Arabic fonts.
   setUpAll(loadAppFonts);
 
-  for (final language in supportedLanguages) {
-    testWidgets('$language: the title is readable or left out, the clock is at full size', (tester) async {
+  for (final (language, party) in [
+    for (final language in supportedLanguages)
+      for (final party in [false, true]) (language, party),
+  ]) {
+    testWidgets('$language${party ? ' in a party' : ''}: ${party ? 'the title is readable or left out' : 'the switch is readable'}, the clock is at full size',
+        (tester) async {
       tester.platformDispatcher.localesTestValue = [localeOf(language)];
       activeLanguage = language;
       addTearDown(() {
@@ -34,11 +40,22 @@ void main() {
       final semantics = tester.ensureSemantics();
       final h = await PortraitHarness.start(tester, clock: () => now);
       await h.show(tester,
-          GuideView(onWatch: (_) {}, onClose: () {}, onMenu: () {}, onSleep: () {}, onOnDemand: () {}, clock: () => now));
+          GuideView(onWatch: (_) {}, onClose: () {}, onMenu: () {}, onSleep: () {}, onOnDemand: party ? null : () {}, clock: () => now));
       await tester.pump();
 
       final title = find.text(tr.nightingaleTvGuide);
-      if (title.evaluate().isNotEmpty) {
+      final destinations = find.byType(DestinationSwitch);
+      if (!party) {
+        expect(title, findsNothing, reason: 'the switch takes the title\'s place');
+        expect(destinations, findsOneWidget);
+        final box = tester.renderObject<RenderFittedBox>(find.ancestor(of: destinations, matching: find.byType(FittedBox)).first);
+        expect(box.size.width / box.child!.size.width, greaterThanOrEqualTo(0.85 - 1e-6), reason: 'the switch is readable');
+        for (final label in [tr.guide2, tr.onDemandTitle, tr.menu, tr.sleep]) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+        expect(find.byIcon(Icons.arrow_back), findsWidgets);
+      } else if (title.evaluate().isNotEmpty) {
+        expect(destinations, findsNothing);
         final box = tester.renderObject<RenderFittedBox>(find.ancestor(of: title, matching: find.byType(FittedBox)).first);
         expect(box.size.width / box.child!.size.width, greaterThanOrEqualTo(0.85 - 1e-6), reason: 'the title, if shown, is readable');
       } else {

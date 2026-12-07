@@ -1,11 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_scope.dart';
 import 'package:nightingale_tv/app_state.dart';
+import 'package:nightingale_tv/platform/platform_info.dart';
 import 'package:nightingale_tv/playback/caption_size.dart';
+import 'package:nightingale_tv/playback/caption_style.dart';
 import 'package:nightingale_tv/playback/subtitles.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/server/media_server.dart';
@@ -94,18 +97,30 @@ void main() {
   TvToggle toggle(WidgetTester tester, String label) => tester.widget<TvToggle>(
       inDialog(find.byWidgetPredicate((w) => w is TvToggle && w.label == label)));
 
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvToggle>()?.label;
+  String? focused() {
+    final context = FocusManager.instance.primaryFocus?.context;
+    return context?.findAncestorWidgetOfExactType<TvToggle>()?.label ?? context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  }
 
   Text sample(WidgetTester tester) => tester.widget<Text>(find.text(captionSampleText));
 
   List<String> sizeLabels() => [for (final s in CaptionSize.values) s.label];
+
+  /// Taps [label] in the picker, scrolled into view first as a pointer user
+  /// would: the picker can be taller than the screen.
+  Future<void> tapIn(WidgetTester tester, String label) async {
+    final target = inDialog(find.text(label));
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+  }
 
   Future<void> key(WidgetTester tester, LogicalKeyboardKey k) async {
     await tester.sendKeyEvent(k);
     await tester.pumpAndSettle();
   }
 
-  testWidgets('opens focused on the current track; Size is above it; Left and Right move along it', (tester) async {
+  testWidgets('opens focused on the current track; Style, then Size, above it; Left and Right move along them', (tester) async {
     realisticTextWidth(tester);
     await start(tester);
     await open(tester);
@@ -115,6 +130,8 @@ void main() {
 
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(focused(), 'Off');
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(), 'Default', reason: 'the Style row; Use system style only on Android');
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(sizeLabels(), contains(focused()));
     expect(focused(), 'Small', reason: 'straight above the left-aligned rows');
@@ -131,9 +148,10 @@ void main() {
     await open(tester);
     expect(sample(tester).style!.fontSize, 54);
 
-    await key(tester, LogicalKeyboardKey.arrowUp);
-    await key(tester, LogicalKeyboardKey.arrowUp);
-    while (focused() != 'Large') {
+    for (var i = 0; i < 6 && !sizeLabels().contains(focused()); i++) {
+      await key(tester, LogicalKeyboardKey.arrowUp);
+    }
+    for (var i = 0; i < 4 && focused() != 'Large'; i++) {
       await key(tester, LogicalKeyboardKey.arrowRight);
     }
     await key(tester, LogicalKeyboardKey.enter);
@@ -147,10 +165,22 @@ void main() {
     expect(sample(tester).style!.fontSize, 68);
   });
 
+  testWidgets('the sample is drawn in the profile\'s style, and follows a change', (tester) async {
+    await start(tester);
+    await open(tester);
+    expect(sample(tester).style!.color, const Color(0xffffffff));
+    expect(sample(tester).style!.background!.color.toARGB32(), 0xaa000000, reason: 'Default');
+    await tester.runAsync(() =>
+        app.setPlayback(app.settings.playback.copyWith(captionStyle: () => const CaptionStyle(CaptionPreset.yellowOnBlack))));
+    await tester.pump();
+    expect(sample(tester).style!.color, const Color(0xffffff00));
+    expect(sample(tester).style!.background!.color.toARGB32(), 0xff000000);
+  });
+
   testWidgets('with a pointer or touch too', (tester) async {
     await start(tester);
     await open(tester);
-    await tester.tap(inDialog(find.text('Extra large')));
+    await tapIn(tester, 'Extra large');
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     expect(app.captionSize.value, CaptionSize.extraLarge);
@@ -159,11 +189,13 @@ void main() {
   testWidgets('the rows below stay where they are whatever the size', (tester) async {
     await start(tester);
     await open(tester);
-    final y = tester.getTopLeft(inDialog(find.text('Off'))).dy;
+    // Measured from the Size heading: the picker may scroll to the row.
+    double y0() => tester.getTopLeft(inDialog(find.text('Off'))).dy - tester.getTopLeft(inDialog(find.text('Size'))).dy;
+    final y = y0();
     for (final s in CaptionSize.values) {
-      await tester.tap(inDialog(find.text(s.label)));
+      await tapIn(tester, s.label);
       await tester.pumpAndSettle();
-      expect(tester.getTopLeft(inDialog(find.text('Off'))).dy, y, reason: s.label);
+      expect(y0(), y, reason: s.label);
     }
   });
 
@@ -171,7 +203,7 @@ void main() {
     await start(tester);
     await tester.runAsync(() => app.setPlayback(app.settings.playback.copyWith(captions: false)));
     await open(tester);
-    await tester.tap(inDialog(find.text('Small')));
+    await tapIn(tester, 'Small');
     await tester.pumpAndSettle();
     expect(app.settings.playback.captionSize, CaptionSize.small);
     expect(app.settings.playback.captions, isFalse);
@@ -182,7 +214,7 @@ void main() {
     tuner.live = true;
     await open(tester);
     expect(focused(), 'On');
-    await tester.tap(inDialog(find.text('Large')));
+    await tapIn(tester, 'Large');
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     expect(app.captionSize.value, CaptionSize.large);
@@ -191,7 +223,7 @@ void main() {
   testWidgets('a track row still closes the picker', (tester) async {
     await start(tester);
     await open(tester);
-    await tester.tap(inDialog(find.text('Off')));
+    await tapIn(tester, 'Off');
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
   });
@@ -204,7 +236,7 @@ void main() {
     expect(inDialog(find.text('Large')), findsNothing);
     expect(find.text(captionSampleText), findsNothing);
     expect(focused(), subtitleLabel(english));
-    await tester.tap(inDialog(find.text('Off')));
+    await tapIn(tester, 'Off');
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
   });
@@ -212,7 +244,7 @@ void main() {
   testWidgets('upright, the sample is scaled to the picture', (tester) async {
     await start(tester, layout: const ScreenLayout.portrait(Size(1080, 2000)), view: const Size(1080, 2000));
     await open(tester);
-    expect(sample(tester).textScaler, const TextScaler.linear(1080 / 1920));
+    expect(sample(tester).style!.fontSize, closeTo(54 * 1080 / 1920, 1e-9));
   });
 
   testWidgets('a long track list scrolls, and focus stays in view', (tester) async {
@@ -236,11 +268,189 @@ void main() {
 
     await open(tester);
     expect(toggle(tester, 'Large').on, isTrue);
-    await tester.tap(inDialog(find.text('Small')));
+    await tapIn(tester, 'Small');
     await tester.pumpAndSettle();
     Navigator.of(screen).pop();
     await tester.pumpAndSettle();
     expect(tester.widget<TvToggle>(find.widgetWithText(TvToggle, 'Small')).on, isTrue);
     expect(tester.widget<TvToggle>(find.widgetWithText(TvToggle, 'Large')).on, isFalse);
+  });
+
+  group('caption style (caption-style D5)', () {
+    Finder byKey(String k) => find.byKey(ValueKey(k));
+    TvToggle keyed(WidgetTester tester, String k) => tester.widget<TvToggle>(byKey(k));
+    final yellowOnBlack = CaptionStyle(CaptionPreset.yellowOnBlack).resolve(null);
+
+    testWidgets('choosing a preset with the D-pad: applied at once, the picker open with it focused', (tester) async {
+      realisticTextWidth(tester);
+      await start(tester);
+      final player = tuner.media as FakePlayer;
+      await open(tester);
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(focused(), 'Default');
+      for (var i = 0; i < 6 && focused() != 'Yellow on black'; i++) {
+        await key(tester, LogicalKeyboardKey.arrowRight);
+      }
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(focused(), 'Yellow on black');
+      expect(keyed(tester, 'caption-preset-yellowOnBlack').on, isTrue);
+      expect(keyed(tester, 'caption-preset-standard').on, isFalse);
+      expect(app.settings.playback.captionStyle, const CaptionStyle(CaptionPreset.yellowOnBlack));
+      expect(player.captionLooks.last, yellowOnBlack, reason: 'the captions on screen');
+      expect(sample(tester).style!.color, const Color(0xffffff00));
+    });
+
+    testWidgets('with a pointer or touch too', (tester) async {
+      await start(tester);
+      await open(tester);
+      await tester.ensureVisible(byKey('caption-preset-yellowOnBlue'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('caption-preset-yellowOnBlue'), kind: PointerDeviceKind.touch);
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(app.captionLook.value.backgroundColor, CaptionColor.blue);
+      await tester.ensureVisible(byKey('caption-preset-blackOnWhite'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('caption-preset-blackOnWhite'), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(app.captionLook.value.textColor, CaptionColor.black);
+    });
+
+    testWidgets('Use system style is offered on Android only', (tester) async {
+      await start(tester);
+      await open(tester);
+      expect(byKey('caption-preset-system'), findsNothing, reason: 'Linux has no system style');
+      expect(keyed(tester, 'caption-preset-standard').on, isTrue, reason: 'not chosen is Default here');
+      Navigator.pop(tester.element(find.byType(Dialog)));
+      await tester.pumpAndSettle();
+      PlatformInfo.debugOverride = TargetPlatform.android;
+      addTearDown(PlatformInfo.debugReset);
+      await open(tester);
+      expect(keyed(tester, 'caption-preset-system').on, isTrue, reason: 'not chosen follows the system');
+      expect(find.text('Use system style'), findsOneWidget);
+    });
+
+    testWidgets('a PGS track: the note where the Style row was; the track and size rows still work', (tester) async {
+      await start(tester);
+      const pgs = SubtitleTrack(id: '4', codec: 'pgssub', language: 'eng', position: 2, title: 'PGS');
+      tuner.tracks = const [english, pgs];
+      tuner.shownSubtitle = pgs;
+      await open(tester);
+      expect(byKey('caption-style-fixed'), findsOneWidget);
+      expect(find.text(captionStyleFixedNote), findsOneWidget);
+      expect(byKey('caption-preset-standard'), findsNothing);
+      await tapIn(tester, 'Large');
+      await tester.pumpAndSettle();
+      expect(app.captionSize.value, CaptionSize.large);
+      expect(toggle(tester, subtitleLabel(english)).onPressed, isNotNull);
+    });
+
+    testWidgets('a burned conversion: the note', (tester) async {
+      await start(tester);
+      tuner.burned = true;
+      await open(tester);
+      expect(byKey('caption-style-fixed'), findsOneWidget);
+      expect(byKey('caption-preset-standard'), findsNothing);
+    });
+
+    testWidgets('a live channel\'s broadcast captions can be styled', (tester) async {
+      await start(tester);
+      tuner.live = true;
+      tuner.shownSubtitle = null;
+      await open(tester);
+      expect(byKey('caption-preset-standard'), findsOneWidget);
+      expect(byKey('caption-style-fixed'), findsNothing);
+    });
+
+    group('the style panel', () {
+      Future<void> openPanel(WidgetTester tester) async {
+        await open(tester);
+        await tester.ensureVisible(byKey('caption-customize'));
+        await tester.pumpAndSettle();
+        await tester.tap(byKey('caption-customize'));
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing, reason: 'the picker closes, the picture shows');
+        expect(byKey('caption-style-panel'), findsOneWidget);
+      }
+
+      testWidgets('D-pad: Edge to Drop shadow changes the captions at once; the style becomes Custom; Back closes', (tester) async {
+        realisticTextWidth(tester);
+        await start(tester);
+        final player = tuner.media as FakePlayer;
+        await openPanel(tester);
+        expect(focused(), 'White', reason: 'starts on the text color in force');
+        for (var i = 0; i < 4; i++) {
+          await key(tester, LogicalKeyboardKey.arrowDown);
+        }
+        expect(focused(), 'None', reason: 'down to the Edge row');
+        for (var i = 0; i < 4 && focused() != 'Drop shadow'; i++) {
+          await key(tester, LogicalKeyboardKey.arrowRight);
+        }
+        await key(tester, LogicalKeyboardKey.enter);
+        expect(app.captionLook.value.edge, CaptionEdge.dropShadow);
+        expect(player.captionLooks.last.edge, CaptionEdge.dropShadow, reason: 'the captions over the program');
+        expect(app.settings.playback.captionStyle!.preset, CaptionPreset.custom);
+        expect(app.captionLook.value.textColor, CaptionColor.white, reason: 'started from the style in force');
+        expect(byKey('caption-style-panel'), findsOneWidget, reason: 'stays open');
+        await key(tester, LogicalKeyboardKey.escape);
+        expect(byKey('caption-style-panel'), findsNothing);
+      });
+
+      testWidgets('pointer and touch; a preset becomes Custom from its own look', (tester) async {
+        await start(tester);
+        await tester.runAsync(() => app.setCaptionPreset(CaptionPreset.yellowOnBlue));
+        await openPanel(tester);
+        await tester.tap(byKey('caption-edge-${CaptionEdge.outline}'), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        expect(app.captionLook.value,
+            const CaptionLook(textColor: CaptionColor.yellow, backgroundColor: CaptionColor.blue, backgroundOpacity: 100, edge: CaptionEdge.outline));
+        await tester.ensureVisible(byKey('caption-backgroundOpacity-0'));
+        await tester.pumpAndSettle();
+        await tester.tap(byKey('caption-backgroundOpacity-0'), kind: PointerDeviceKind.touch);
+        await tester.pumpAndSettle();
+        expect(app.captionLook.value.backgroundOpacity, 0);
+        expect(keyed(tester, 'caption-backgroundOpacity-0').on, isTrue);
+        expect(app.settings.playback.captionStyle!.preset, CaptionPreset.custom);
+      });
+
+      testWidgets('leaves the bottom-centre captions in view', (tester) async {
+        await start(tester);
+        await openPanel(tester);
+        final panel = tester.getRect(byKey('caption-style-panel'));
+        expect(panel.left, greaterThan(1920 * 0.6), reason: 'a side panel at the end');
+        expect(panel.right, 1920);
+      });
+    });
+
+    testWidgets('Menu > Playback: cyan text from the menu; the picker shows Custom after', (tester) async {
+      await start(tester, home: const PlaybackScreen(), view: const Size(1920, 6000));
+      await tester.pumpAndSettle();
+      expect(byKey('menu-caption-sample'), findsOneWidget);
+      await tester.ensureVisible(byKey('caption-text-${CaptionColor.cyan}'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('caption-text-${CaptionColor.cyan}'));
+      await tester.pumpAndSettle();
+      expect(app.captionLook.value.textColor, CaptionColor.cyan);
+      expect(app.settings.playback.captionStyle!.preset, CaptionPreset.custom);
+      final menuSample = tester.widget<Text>(find.descendant(of: byKey('menu-caption-sample'), matching: find.byType(Text)).last);
+      expect(menuSample.style!.color, const Color(0xff00ffff));
+      await open(tester);
+      expect(tester.widget<TvToggle>(inDialog(byKey('caption-preset-custom'))).on, isTrue);
+    });
+
+    testWidgets('Menu > Playback with the D-pad: a preset row and the parts', (tester) async {
+      await start(tester, home: const PlaybackScreen(), view: const Size(1920, 6000));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(byKey('caption-preset-standard'));
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(find.descendant(of: byKey('caption-preset-standard'), matching: find.byType(Text)).first)).requestFocus();
+      await tester.pumpAndSettle();
+      expect(focused(), 'Default');
+      await key(tester, LogicalKeyboardKey.arrowRight);
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(app.settings.playback.captionStyle, const CaptionStyle(CaptionPreset.whiteOnBlack));
+    });
   });
 }

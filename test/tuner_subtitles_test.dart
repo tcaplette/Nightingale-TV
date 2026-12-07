@@ -7,6 +7,7 @@ import 'package:nightingale_tv/channels/channel.dart';
 import 'package:nightingale_tv/channels/schedule.dart';
 import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/playback/caption_size.dart';
+import 'package:nightingale_tv/playback/caption_style.dart';
 import 'package:nightingale_tv/playback/subtitles.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/server/languages.dart';
@@ -235,7 +236,7 @@ void main() {
   });
 
   test('converting: a text track loads timed to the join; an image track is burned in', () async {
-    await app.setPlayback(const PlaybackSettings(transcodeIfNeeded: true, maxKbps: 4000, captions: true));
+    await app.setPlayback(const PlaybackSettings(transcodeIfNeeded: true, maxKbps: 4000, captions: true, captionsChosen: true));
     client.subtitlesFor = (_) => const [english];
     final part = await tuneIntoPart(app.channels.first, nextToo: true);
     // Captions came on after the open (the list wasn't known).
@@ -263,7 +264,7 @@ void main() {
   });
 
   test('captionsBurnedIn: while a conversion draws the track in', () async {
-    await app.setPlayback(const PlaybackSettings(transcodeIfNeeded: true, maxKbps: 4000, captions: true));
+    await app.setPlayback(const PlaybackSettings(transcodeIfNeeded: true, maxKbps: 4000, captions: true, captionsChosen: true));
     client.subtitlesFor = (_) => const [pgs];
     await tuneIntoPart(app.channels.first);
     expect(tuner.captionsBurnedIn, isTrue);
@@ -277,7 +278,7 @@ void main() {
     await captionsOn();
     await tuneIntoPart(app.channels.first, nextToo: true);
     expect(tuner.captionsBurnedIn, isFalse);
-    await app.setPlayback(const PlaybackSettings(transcodeIfNeeded: true, maxKbps: 4000, captions: true));
+    await app.setPlayback(const PlaybackSettings(transcodeIfNeeded: true, maxKbps: 4000, captions: true, captionsChosen: true));
     client.subtitlesFor = (_) => const [english];
     await tuner.channelUp();
     await settle();
@@ -291,6 +292,13 @@ void main() {
     expect(player.captionSizes, [CaptionSize.medium, CaptionSize.large]);
   });
 
+  test('the style in force reaches the player, at the start and on a change', () async {
+    expect(player.captionLooks, [CaptionLook.standard]);
+    await app.setPlayback(app.settings.playback.copyWith(captionStyle: () => const CaptionStyle(CaptionPreset.yellowOnBlack)));
+    expect(player.captionLooks.last, CaptionStyle(CaptionPreset.yellowOnBlack).resolve(null));
+    expect(player.captionSizes, [CaptionSize.medium], reason: 'the size is its own setting');
+  });
+
   test('C / CC: on by the saved language, with the toast naming it; off', () async {
     client.subtitlesFor = (_) => const [english, spanish];
     await app.setPlayback(app.settings.playback.copyWith(captionLanguage: () => 'spa'));
@@ -301,6 +309,71 @@ void main() {
     expect(await tuner.toggleCaptions(), 'Captions off');
     expect(player.subtitles, isNull);
     expect(app.settings.playback.captionLanguage, 'spa', reason: 'Off keeps the language');
+  });
+
+  group('following the system\'s Captions switch and language (caption-style D4)', () {
+    test('switch on with Spanish: captions on, the Spanish track, for a profile that never chose', () async {
+      app.systemCaptionsEnabled = true;
+      app.systemCaptionLanguage = 'spa';
+      client.subtitlesFor = (_) => const [english, spanish];
+      await tuneIntoPart(app.channels.first);
+      await settle();
+      expect(tuner.captions, isTrue);
+      expect(player.subtitles, const EmbeddedSubtitle(1, language: 'spa'));
+      expect(app.settings.playback.captionsChosen, isFalse, reason: 'nothing chosen, nothing saved');
+    });
+
+    test('CC off wins over the switch, after a restart too', () async {
+      app.systemCaptionsEnabled = true;
+      client.subtitlesFor = (_) => const [english, spanish];
+      await tuneIntoPart(app.channels.first);
+      expect(await tuner.toggleCaptions(), 'Captions off');
+      expect(player.subtitles, isNull);
+      expect(app.settings.playback.captionsChosen, isTrue);
+      await app.storage.flush();
+      final again = AppState(app.storage);
+      await again.start();
+      again.systemCaptionsEnabled = true;
+      expect(again.captionsOn, isFalse, reason: 'the profile\'s own choice');
+      await again.close();
+    });
+
+    test('a profile saved before this change follows the switch until it turns captions off', () async {
+      final json = (await app.storage.readJson('settings.json'))! as Map<String, Object?>;
+      json['playback'] = {'transcodeIfNeeded': false, 'bitrate': 'original', 'captions': false};
+      await app.storage.writeJson('settings.json', json);
+      await app.reloadSynced({'settings.json'});
+      expect(app.settings.playback.captionsChosen, isFalse);
+      app.systemCaptionsEnabled = true;
+      expect(app.captionsOn, isTrue);
+      client.subtitlesFor = (_) => const [english, spanish];
+      await tuneIntoPart(app.channels.first);
+      await settle();
+      expect(player.subtitles, const EmbeddedSubtitle(0, language: 'eng'), reason: 'the device language');
+      await tuner.toggleCaptions();
+      expect(app.captionsOn, isFalse);
+    });
+
+    test('the switch turned on while away: what plays follows on return', () async {
+      client.subtitlesFor = (_) => const [english, spanish];
+      await tuneIntoPart(app.channels.first);
+      await settle();
+      expect(player.subtitles, isNull);
+      app.systemCaptionsEnabled = true;
+      app.systemCaptionLanguage = 'spa';
+      app.notifyListeners();
+      await settle();
+      expect(player.subtitles, const EmbeddedSubtitle(1, language: 'spa'));
+    });
+
+    test('Linux: off, as before', () async {
+      await app.readSystemCaptions();
+      expect(app.captionsOn, isFalse);
+      client.subtitlesFor = (_) => const [english, spanish];
+      await tuneIntoPart(app.channels.first);
+      await settle();
+      expect(player.subtitles, isNull);
+    });
   });
 
   test('C on a program without subtitles says so', () async {

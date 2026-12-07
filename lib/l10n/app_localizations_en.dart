@@ -7199,4 +7199,138 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioOnlyOne => 'Only one audio track';
+
+  @override
+  String get captionStyleRow => 'Style';
+
+  @override
+  String get captionStyleTitle => 'Caption style';
+
+  @override
+  String get captionUseSystemStyle => 'Use system style';
+
+  @override
+  String get captionPresetDefault => 'Default';
+
+  @override
+  String get captionWhiteOnBlack => 'White on black';
+
+  @override
+  String get captionBlackOnWhite => 'Black on white';
+
+  @override
+  String get captionYellowOnBlack => 'Yellow on black';
+
+  @override
+  String get captionYellowOnBlue => 'Yellow on blue';
+
+  @override
+  String get captionCustom => 'Custom';
+
+  @override
+  String get captionCustomize => 'Customize';
+
+  @override
+  String get captionStyleFixed =>
+      'These captions keep their own look, so their style can\'t change here.';
+
+  @override
+  String get captionTextColor => 'Text color';
+
+  @override
+  String get captionTextOpacity => 'Text opacity';
+
+  @override
+  String get captionBackgroundColor => 'Background color';
+
+  @override
+  String get captionBackgroundOpacity => 'Background opacity';
+
+  @override
+  String get captionEdge => 'Edge';
+
+  @override
+  String get captionFont => 'Font';
+
+  @override
+  String get captionColorWhite => 'White';
+
+  @override
+  String get captionColorYellow => 'Yellow';
+
+  @override
+  String get captionColorGreen => 'Green';
+
+  @override
+  String get captionColorCyan => 'Cyan';
+
+  @override
+  String get captionColorBlue => 'Blue';
+
+  @override
+  String get captionColorMagenta => 'Magenta';
+
+  @override
+  String get captionColorRed => 'Red';
+
+  @override
+  String get captionColorBlack => 'Black';
+
+  @override
+  String get captionEdgeNone => 'None';
+
+  @override
+  String get captionEdgeOutline => 'Outline';
+
+  @override
+  String get captionEdgeDropShadow => 'Drop shadow';
+
+  @override
+  String get captionEdgeRaised => 'Raised';
+
+  @override
+  String get captionEdgeDepressed => 'Depressed';
+
+  @override
+  String get captionFontDefault => 'Default';
+
+  @override
+  String get captionFontSans => 'Sans-serif';
+
+  @override
+  String get captionFontSerif => 'Serif';
+
+  @override
+  String get captionFontMono => 'Monospace';
+
+  @override
+  String captionPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get captionSizeSmall => 'Small';
+
+  @override
+  String get captionSizeMedium => 'Medium';
+
+  @override
+  String get captionSizeLarge => 'Large';
+
+  @override
+  String get captionSizeExtraLarge => 'Extra large';
+
+  @override
+  String get seeAll => 'See all';
+
+  @override
+  String onDemandRowHeading(Object row, int count) {
+    return '$row · $count';
+  }
+
+  @override
+  String get scrollBack => 'Scroll back';
+
+  @override
+  String get scrollForward => 'Scroll forward';
 }

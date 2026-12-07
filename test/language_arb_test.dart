@@ -29,6 +29,13 @@ const _sameAsEnglish = <String>{
   'Audio: {name}',
   'Mono',
   'Stereo',
+  // Caption styles (caption-style): the same words in several languages,
+  // and a percentage written the English way where that's the convention.
+  'Cyan',
+  'Monospace',
+  'Serif',
+  'Style',
+  '{percent}%',
   'Accent ({label})',
   'Action',
   'Action TV',
@@ -158,6 +165,7 @@ const _sameAsEnglish = <String>{
   '{name} ({kind})',
   '{name}: {stats}',
   '{profiles} · {channels} · {blocks}.',
+  '{row} · {count}',
   '{toStringAsFixed} Mbps',
   // Italian says "Account" for the account, as English does (GLOSSARY.md).
   'Account',

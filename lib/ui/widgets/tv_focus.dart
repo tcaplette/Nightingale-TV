@@ -282,8 +282,14 @@ class TvFocusable extends StatefulWidget {
   State<TvFocusable> createState() => _TvFocusableState();
 }
 
-class _TvFocusableState extends State<TvFocusable> {
+class _TvFocusableState extends State<TvFocusable> with AutomaticKeepAliveClientMixin {
   FocusNode? _ownNode;
+
+  /// Kept alive while focused in a lazy list: an arrow or wheel scroll that
+  /// takes it out of view keeps its focus, and the next D-pad press scrolls
+  /// back to it (on-demand-navigation D5).
+  @override
+  bool get wantKeepAlive => _focused;
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode());
   bool _focused = false;
 
@@ -299,6 +305,7 @@ class _TvFocusableState extends State<TvFocusable> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final enabled = widget.onPressed != null;
     return FocusableActionDetector(
       focusNode: _node,
@@ -313,6 +320,7 @@ class _TvFocusableState extends State<TvFocusable> {
       },
       onFocusChange: (f) {
         setState(() => _focused = f);
+        updateKeepAlive();
         widget.onFocusChanged?.call(f);
         if (f && !_pointerFocus) {
           Scrollable.ensureVisible(context,
@@ -469,9 +477,18 @@ class TvToggle extends StatelessWidget {
 
 /// Screen frame used by the menu-style screens: title bar, body, key hints.
 class TvPage extends StatefulWidget {
-  const TvPage({super.key, required this.title, required this.child, this.hints, this.onBack, this.leading});
+  const TvPage({super.key, required this.title, required this.child, this.hints, this.onBack, this.leading, this.heading, this.bottom});
 
+  /// The page's name: the title bar's text, and for screen readers.
   final String title;
+
+  /// Drawn in the landscape title bar in place of [title]'s text, such as
+  /// the Guide | On Demand switch (on-demand-navigation D2).
+  final Widget? heading;
+
+  /// Along the bottom in portrait, above the system's navigation area, such
+  /// as the Guide | On Demand bar (on-demand-navigation D3).
+  final Widget? bottom;
 
   /// Shown before the title, such as the app's mark on its own screens.
   final Widget? leading;
@@ -591,10 +608,15 @@ class _TvPageState extends State<TvPage> {
                 ],
                 if (widget.leading case final leading?) ...[leading, const SizedBox(width: 24)],
                 Flexible(
-                  child: Text(widget.title.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: g.display(52, weight: FontWeight.w800, color: g.accent)),
+                  child: widget.heading != null
+                      ? Semantics(
+                          label: widget.title,
+                          header: true,
+                          child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: widget.heading))
+                      : Text(widget.title.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: g.display(52, weight: FontWeight.w800, color: g.accent)),
                 ),
               ]),
             ),
@@ -665,7 +687,9 @@ class _TvPageState extends State<TvPage> {
           ),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.only(left: safe.left, right: safe.right, bottom: safe.bottom),  // physical: safe-area insets are the screen's own edges
+              // The bottom bar, when there is one, keeps clear of the system's
+              // navigation area itself.
+              padding: EdgeInsets.only(left: safe.left, right: safe.right, bottom: widget.bottom == null ? safe.bottom : 0),  // physical: safe-area insets are the screen's own edges
               child: MediaQuery.removePadding(
                 context: context,
                 removeTop: true,
@@ -676,6 +700,7 @@ class _TvPageState extends State<TvPage> {
               ),
             ),
           ),
+          ?widget.bottom,
         ],
       ),
     );

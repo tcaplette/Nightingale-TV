@@ -134,6 +134,19 @@ void main() {
       expect(tester.getRect(find.text('WATCHING')).left, greaterThan(tester.getRect(find.text('Back to TV')).right));
       expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label, 'Back to TV');
     });
+
+    testWidgets('no On Demand (it\'s beside the guide, on-demand-navigation D4): Back to TV is the first button, focused', (tester) async {
+      runAs(TargetPlatform.android, television: true);
+      setWindow(tester, const Size(1920, 1080));
+      final h = await PortraitHarness.start(tester);
+      await h.show(tester, const MenuScreen());
+      await tester.pump(const Duration(milliseconds: 500));
+      final buttons = tester.widgetList<TvButton>(find.byType(TvButton)).toList();
+      expect(buttons.map((b) => b.label), isNot(contains('On Demand')));
+      expect(find.text('On Demand'), findsNothing);
+      expect(buttons.first.label, 'Back to TV');
+      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label, 'Back to TV');
+    });
   });
 
   group('Guide range (the channel editor)', () {

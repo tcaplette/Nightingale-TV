@@ -29,6 +29,7 @@ import '../ondemand/on_demand_catalog.dart';
 import '../ondemand/on_demand_offer.dart' show playableOnDemand;
 import '../ondemand/on_demand_schedule.dart';
 import '../ondemand/show_progress.dart';
+import '../playback/caption_style.dart' show CaptionStyle;
 import '../playback/subtitles.dart' show subtitleLabel;
 import '../playback/tuner.dart' show Tuner;
 import 'package:http/http.dart' as http;

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/playback/caption_style.dart';
 import 'package:nightingale_tv/channels/schedule.dart';
 import 'package:nightingale_tv/ondemand/on_demand_schedule.dart';
 import 'package:nightingale_tv/app_state.dart';
@@ -995,6 +996,14 @@ void main() {
       final tracks = (now['tracks'] as List).cast<Map>();
       expect(tracks.map((t) => (t['id'], t['text'])), [('2', true), ('3', false)]);
       expect(tracks.first['label'], 'English');
+      // The profile's caption style, resolved: Default while it follows the
+      // system's (there's none on the server), else its own.
+      expect(now['captionStyle'], CaptionLook.standard.toJson());
+      await app.setPlayback(app.settings.playback.copyWith(captionStyle: () => const CaptionStyle(CaptionPreset.yellowOnBlue)));
+      final yellow = (await fetch(admin, '${w()}/${s['session']}/now')).json! as Map;
+      expect(CaptionLook.fromJson(yellow['captionStyle']), CaptionStyle(CaptionPreset.yellowOnBlue).resolve(null));
+      await app.setPlayback(app.settings.playback.copyWith(captionStyle: () => CaptionStyle.system));
+      expect(((await fetch(admin, '${w()}/${s['session']}/now')).json! as Map)['captionStyle'], CaptionLook.standard.toJson());
       final vtt = await fetch(admin, '${w()}/${s['session']}/captions/${Uri.encodeComponent(item)}/2.vtt');
       expect(vtt.status, 200);
       expect(vtt.headers.value('content-type'), startsWith('text/vtt'));

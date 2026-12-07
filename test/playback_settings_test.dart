@@ -147,12 +147,12 @@ void main() {
     }
     const eight = PlaybackSettings(transcodeIfNeeded: true, maxKbps: 8000);
     expect(eight.toJson(),
-        {'transcodeIfNeeded': true, 'bitrate': 8000, 'volumeLeveling': false, 'breakNotices': true, 'pauseAndRewind': true, 'onScreenClock': false, 'captions': false, 'reportPlayback': true, 'stillWatchingAfterMinutes': 240});
+        {'transcodeIfNeeded': true, 'bitrate': 8000, 'volumeLeveling': false, 'breakNotices': true, 'pauseAndRewind': true, 'onScreenClock': false, 'captions': false, 'captionsChosen': false, 'reportPlayback': true, 'stillWatchingAfterMinutes': 240});
     expect(eight.capKbps(), 8000);
     expect(PlaybackSettings.off.toJson(),
-        {'transcodeIfNeeded': false, 'bitrate': 'original', 'volumeLeveling': false, 'breakNotices': true, 'pauseAndRewind': true, 'onScreenClock': false, 'captions': false, 'reportPlayback': true, 'stillWatchingAfterMinutes': 240});
+        {'transcodeIfNeeded': false, 'bitrate': 'original', 'volumeLeveling': false, 'breakNotices': true, 'pauseAndRewind': true, 'onScreenClock': false, 'captions': false, 'captionsChosen': false, 'reportPlayback': true, 'stillWatchingAfterMinutes': 240});
     expect(const PlaybackSettings(transcodeIfNeeded: true).toJson(),
-        {'transcodeIfNeeded': true, 'bitrate': 'original', 'volumeLeveling': false, 'breakNotices': true, 'pauseAndRewind': true, 'onScreenClock': false, 'captions': false, 'reportPlayback': true, 'stillWatchingAfterMinutes': 240});
+        {'transcodeIfNeeded': true, 'bitrate': 'original', 'volumeLeveling': false, 'breakNotices': true, 'pauseAndRewind': true, 'onScreenClock': false, 'captions': false, 'captionsChosen': false, 'reportPlayback': true, 'stillWatchingAfterMinutes': 240});
   });
 
   test('volume leveling is off by default and round-trips through JSON', () {

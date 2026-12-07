@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,8 @@ import 'package:flutter/services.dart';
 
 import '../../channels/channel.dart';
 import '../../l10n/tr.dart';
+import '../../playback/caption_size.dart';
+import '../../playback/caption_style.dart';
 import '../api_client.dart';
 import '../app.dart';
 import '../browser.dart';
@@ -1207,8 +1210,12 @@ class PlayerPageState extends State<PlayerPage> {
     final ph = pw * 9 / 16;
     final rect = Rect.fromLTWH((w - pw) / 2, (h - ph) / 2, pw, ph);
     final caption = _captionLanguage == null ? null : _caption;
-    final sizeName = _now?['captionSize'] as String? ?? 'medium';
-    final px = const {'small': 40.0, 'medium': 54.0, 'large': 68.0, 'extraLarge': 84.0}[sizeName] ?? 54.0;
+    // The profile's size and style (web-player "Captions in the browser"),
+    // drawn by the TV's renderer, shrinking with the picture as on the TV
+    // but never below 12 px.
+    final captionSize = CaptionSize.fromName(_now?['captionSize']) ?? CaptionSize.medium;
+    final look = CaptionLook.fromJson(_now?['captionStyle']) ?? CaptionLook.standard;
+    final boxScale = max(captionBoxScale(rect.size), 12 / captionSize.px);
     return MouseRegion(
       onHover: (_) => _showControls(),
       child: Stack(children: [
@@ -1219,15 +1226,8 @@ class PlayerPageState extends State<PlayerPage> {
             right: w - rect.right + rect.width * 0.08,
             bottom: h - rect.bottom + rect.height * (_controls ? 0.22 : 0.07),
             child: Center(
-              child: Container(
-                key: const ValueKey('player-caption'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                color: const Color(0xC0000000),
-                child: Text(caption,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: Colors.white, fontSize: (rect.height * px / 1080).clamp(12, 64), height: 1.25, fontWeight: FontWeight.w600)),
-              ),
+              child: CaptionText(caption.split('\n'),
+                  key: const ValueKey('player-caption'), look: look, size: captionSize, boxScale: boxScale),
             ),
           ),
         // Mouse clicks on the picture land here; finger taps come from the
