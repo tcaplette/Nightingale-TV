@@ -44,7 +44,7 @@ void main() {
     expect(find.text('Your own Google client'), findsOneWidget);
     expect(find.text('Upload JSON file'), findsOneWidget);
     expect(find.text('Turn on YouTube Data API v3.'), findsOneWidget);
-    expect(find.textContaining('coffeehauslabs.com/ntv/youtube-client'), findsOneWidget);
+    expect(find.textContaining('coffeehauslabs.com/projects/nightingale-tv/youtube-client'), findsOneWidget);
     final cont = find.byKey(const ValueKey('client-continue'));
     expect(tester.widget<FilledButton>(cont).onPressed, isNull, reason: 'both fields empty');
     await tester.enterText(find.byKey(const ValueKey('client-id')), 'own-client');

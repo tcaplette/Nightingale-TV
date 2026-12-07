@@ -53,11 +53,11 @@ The bugs fixed in Nightingale TV this week, as people saw them, and what changed
 **What happened:** Nightingale TV's Google project was still in Google's testing stage, where Google lets in only the accounts on a short tester list, and signs even those out every 7 days. Every other account was refused on Google's own page. Using your own Google client gets around it, but that option was only under Menu → Servers → YouTube → Google client, which needs a YouTube server first, so a blocked user could never reach it. The README also described the wrong warning (it said to choose **Continue**).
 
 **What to do now:**
-- On the YouTube code step, choose **Use my own Google client** (it's under the code). Enter your own client's Client ID and Client secret, or open the file Google downloads on a phone or computer, then enter the new code. The steps are on that screen and at coffeehauslabs.com/ntv/youtube-client. Your YouTube channels then have no 5-channel limit.
+- On the YouTube code step, choose **Use my own Google client** (it's under the code). Enter your own client's Client ID and Client secret, or open the file Google downloads on a phone or computer, then enter the new code. The steps are on that screen and at coffeehauslabs.com/projects/nightingale-tv/youtube-client. Your YouTube channels then have no 5-channel limit.
 - The Docker server and its web admin always use your own Google client, as before, so they weren't affected.
 
 **Fix:**
 - **Use my own Google client** is on the first YouTube step. Back returns to a new code from Nightingale TV's client.
 - Nightingale TV's Google project is being moved to production and submitted for Google's verification. Once it's in production, any Google account can sign in with Nightingale TV's client, and sign-ins no longer end after 7 days. Until Google finishes its review, Google shows "Google hasn't verified this app": choose **Advanced**, then **Go to Nightingale TV**. Once Google verifies the app, that warning goes away too.
-- The sign-in step and the about page now link the new Nightingale TV terms of service (coffeehauslabs.com/ntv/terms) beside YouTube's terms and the privacy policy. The privacy policy gives the right channel limit (5, not 10) and Google's Limited Use statement.
+- The sign-in step and the about page now link the new Nightingale TV terms of service (coffeehauslabs.com/projects/nightingale-tv/terms) beside YouTube's terms and the privacy policy. The privacy policy gives the right channel limit (5, not 10) and Google's Limited Use statement.
 - The README describes the warning as Google shows it now.

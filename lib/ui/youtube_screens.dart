@@ -51,19 +51,39 @@ class LinkQr extends StatelessWidget {
   final String short;
   final double size;
 
+  /// The short address's [Text].
+  static const shortKey = ValueKey('link-qr-short');
+
+  /// [short] as drawn in [maxWidth]: one line when it fits at [style]'s size, else broken before
+  /// `/projects/` (ntv-legal-routes 4.2). [FittedBox] stays the last resort.
+  static String shortFor(String short, TextStyle style, double maxWidth, TextDirection direction) {
+    final i = short.indexOf('/projects/');
+    if (i <= 0 || !maxWidth.isFinite) return short;
+    final painter = TextPainter(text: TextSpan(text: short, style: style), textDirection: direction, maxLines: 1)
+      ..layout();
+    final fits = painter.width <= maxWidth;
+    painter.dispose();
+    return fits ? short : '${short.substring(0, i)}\n${short.substring(i)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = context.guide;
+    final shortStyle = g.body(20, color: g.textDim);
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Container(
         padding: const EdgeInsets.all(10),
         color: Colors.white,
-        child: QrImageView(data: url, size: size, padding: EdgeInsets.zero, backgroundColor: Colors.white),
+        child: QrImageView(key: ValueKey(url), data: url, size: size, padding: EdgeInsets.zero, backgroundColor: Colors.white),
       ),
       const SizedBox(height: 10),
       Text(label, textAlign: TextAlign.center, style: g.body(22, weight: FontWeight.w600)),
-      // A long address shrinks to its column rather than overflowing it.
-      FittedBox(fit: BoxFit.scaleDown, child: Text(short, textAlign: TextAlign.center, style: g.body(20, color: g.textDim))),
+      // A long address breaks before /projects/, and only then shrinks to its column rather than overflowing it.
+      LayoutBuilder(
+          builder: (context, c) => FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(shortFor(short, shortStyle, c.maxWidth, Directionality.of(context)),
+                  key: shortKey, textAlign: TextAlign.center, style: shortStyle))),
       if (YouTubeLinks.canOpen) ...[
         const SizedBox(height: 8),
         TvButton(label: label, icon: Icons.open_in_new, onPressed: () => unawaited(PlatformInfo.openUrl(url))),
@@ -260,7 +280,8 @@ class _GoogleClientFormState extends State<GoogleClientForm> {
         Container(
           padding: const EdgeInsets.all(8),
           color: Colors.white,
-          child: QrImageView(data: YouTubeLinks.clientGuide, size: 110, padding: EdgeInsets.zero, backgroundColor: Colors.white),
+          child: QrImageView(
+              key: const ValueKey(YouTubeLinks.clientGuide), data: YouTubeLinks.clientGuide, size: 110, padding: EdgeInsets.zero, backgroundColor: Colors.white),
         ),
         const SizedBox(width: 20),
         Expanded(child: Text(tr.ownClientGuide(YouTubeLinks.clientGuideShort), style: g.body(22, color: g.textDim))),

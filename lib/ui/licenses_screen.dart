@@ -41,6 +41,11 @@ class _LicensesScreenState extends State<LicensesScreen> {
   Widget build(BuildContext context) {
     final g = context.guide;
     final packages = _byPackage;
+    final links = [
+      LinkQr(url: YouTubeLinks.privacy, label: tr.privacyPolicy, short: YouTubeLinks.privacyShort, size: 140),
+      LinkQr(url: YouTubeLinks.appTerms, label: tr.termsOfService, short: YouTubeLinks.appTermsShort, size: 140),
+      LinkQr(url: YouTubeLinks.clientGuide, label: tr.ownClientTitle, short: YouTubeLinks.clientGuideShort, size: 140),
+    ];
     return TvPage(
       title: tr.licencesTitle,
       hints: tr.moveOkSelectEscBack,
@@ -54,11 +59,13 @@ class _LicensesScreenState extends State<LicensesScreen> {
             // The privacy policy and the terms of service, always in reach,
             // and the own-client guide (youtube-subscriptions D14,
             // youtube-unverified-signin D5).
-            Wrap(spacing: 32, runSpacing: 24, children: [
-              LinkQr(url: YouTubeLinks.privacy, label: tr.privacyPolicy, short: YouTubeLinks.privacyShort, size: 140),
-              LinkQr(url: YouTubeLinks.appTerms, label: tr.termsOfService, short: YouTubeLinks.appTermsShort, size: 140),
-              LinkQr(url: YouTubeLinks.clientGuide, label: tr.ownClientTitle, short: YouTubeLinks.clientGuideShort, size: 140),
-            ]),
+            // With a TV's width the three share one row, as on the consent step; narrower they wrap.
+            LayoutBuilder(
+                builder: (context, c) => c.maxWidth < 1400
+                    ? Wrap(spacing: 32, runSpacing: 24, children: links)
+                    : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        for (final (i, link) in links.indexed) ...[if (i > 0) const SizedBox(width: 32), Expanded(child: link)],
+                      ])),
             const SizedBox(height: 28),
             if (packages == null) Center(child: CircularProgressIndicator(color: g.accent)),
             for (final (i, e) in (packages?.entries ?? const <MapEntry<String, List<String>>>[]).indexed)

@@ -30,8 +30,8 @@ The client's ID and secret live in the git-ignored `assets/youtube/client/nighti
 | User support email | `support@coffeehauslabs.com` |
 | App logo | `icons/nightingale-tv-logo-120.png` (120 × 120 PNG, in this repository) |
 | Application home page | `https://coffeehauslabs.com/projects/nightingale-tv` |
-| Application privacy policy link | `https://coffeehauslabs.com/ntv/privacy` |
-| Application terms of service link | `https://coffeehauslabs.com/ntv/terms` |
+| Application privacy policy link | `https://coffeehauslabs.com/projects/nightingale-tv/privacy` |
+| Application terms of service link | `https://coffeehauslabs.com/projects/nightingale-tv/terms` |
 | Authorized domains | `coffeehauslabs.com` |
 | Developer contact information | the project owner's email |
 

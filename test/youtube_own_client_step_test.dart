@@ -103,12 +103,12 @@ void main() {
     for (final label in [tr.youTubeTermsOfService, tr.termsOfService, tr.privacyPolicy]) {
       expect(find.descendant(of: find.byType(LinkQr), matching: find.text(label)), findsAtLeastNWidgets(1), reason: label);
     }
-    expect(find.text(YouTubeLinks.appTermsShort), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is LinkQr && w.short == YouTubeLinks.appTermsShort), findsOneWidget);
     expect(find.textContaining('Nightingale TV terms of service'), findsOneWidget);
     expect(find.byType(LinkQr), findsNWidgets(3));
     final tops = {for (final e in find.byType(LinkQr).evaluate()) tester.getTopLeft(find.byWidget(e.widget)).dy};
     expect(tops, hasLength(1), reason: 'on a TV the three share one row');
-    expect(YouTubeLinks.appTerms, 'https://coffeehauslabs.com/ntv/terms');
+    expect(YouTubeLinks.appTerms, 'https://coffeehauslabs.com/projects/nightingale-tv/terms');
   });
 
   testWidgets('about page: the privacy policy and the terms of service side by side, each with address and QR code',
@@ -118,11 +118,11 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: GuideTheme.cableGuide.toThemeData(), home: const LicensesScreen()));
     await tester.pump(const Duration(milliseconds: 500));
-    final privacy = find.widgetWithText(LinkQr, YouTubeLinks.privacyShort);
-    final terms = find.widgetWithText(LinkQr, YouTubeLinks.appTermsShort);
+    final privacy = find.byWidgetPredicate((w) => w is LinkQr && w.short == YouTubeLinks.privacyShort);
+    final terms = find.byWidgetPredicate((w) => w is LinkQr && w.short == YouTubeLinks.appTermsShort);
     expect(privacy, findsOneWidget);
     expect(terms, findsOneWidget);
     expect(tester.getTopLeft(terms).dy, tester.getTopLeft(privacy).dy, reason: 'side by side');
-    expect(tester.widget<LinkQr>(terms).url, 'https://coffeehauslabs.com/ntv/terms');
+    expect(tester.widget<LinkQr>(terms).url, 'https://coffeehauslabs.com/projects/nightingale-tv/terms');
   });
 }
