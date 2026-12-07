@@ -20,9 +20,12 @@ import 'package:nightingale_tv/ui/widgets/broadcast_cards.dart';
 import 'package:nightingale_tv/ui/widgets/transport_bar.dart';
 import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/channels/channel.dart';
+import 'package:nightingale_tv/ui/widgets/destination_switch.dart';
+import 'package:nightingale_tv/ui/widgets/side_scroll_row.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'fake_playback.dart';
+import 'fixtures.dart';
 import 'portrait_harness.dart';
 
 /// On demand in the TV app (on-demand D2–D4): the button row, the guide's
@@ -62,10 +65,11 @@ void main() {
       ];
 
   /// The TV screen playing the first episode channel, Pause and rewind on.
-  Future<void> start(WidgetTester tester, {Size window = const Size(1920, 1080), bool television = true}) async {
+  Future<void> start(WidgetTester tester,
+      {Size window = const Size(1920, 1080), bool television = true, LibraryIndex? library}) async {
     runAs(TargetPlatform.android, television: television);
     setWindow(tester, window);
-    h = await PortraitHarness.start(tester);
+    h = await PortraitHarness.start(tester, library: library);
     final ch = h.app.channels.firstWhere((c) => !c.isMusic);
     await tester.runAsync(() => h.app.setLastChannel(ch));
     await h.show(tester, const TvScreen());
@@ -275,21 +279,6 @@ void main() {
       expect(find.widgetWithText(TvButton, 'Watch channel'), findsOneWidget);
       await h.end(tester);
     });
-
-    testWidgets('the header: Up lands on Menu, Left is On Demand, OK opens the On Demand screen', (tester) async {
-      await start(tester);
-      await openGuide(tester);
-      for (var i = 0; i < 30 && lit(tester).isEmpty; i++) {
-        await key(tester, up);
-      }
-      expect(lit(tester), ['Menu']);
-      await key(tester, left);
-      expect(lit(tester), ['On Demand']);
-      await key(tester, ok);
-      await settle(tester, 3);
-      expect(find.byType(OnDemandScreen), findsOneWidget);
-      await h.end(tester);
-    });
   });
 
   group('the On Demand screen and show page (D4)', () {
@@ -303,7 +292,7 @@ void main() {
       });
       unawaited(openOnDemandScreen(tester.element(find.byType(TvScreen))));
       await settle(tester, 3);
-      expect(find.text('Continue watching'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^Continue watching · \d+$')), findsOneWidget);
       // The D-pad starts on the first tile.
       var onFirst = false;
       FocusManager.instance.primaryFocus!.context!.visitAncestorElements((e) {
@@ -379,6 +368,349 @@ void main() {
       hold.complete();
       await settle(tester, 3);
       expect(find.widgetWithText(TvButton, 'Play next S1 E2'), findsOneWidget, reason: 'after S1 E1, not after S1 E9');
+      await h.end(tester);
+    });
+  });
+
+  // A library bigger than a row (on-demand-navigation D8): 12 shows (three
+  // dramas) and 45 movies (odd ones comedies), at 1920×1080, where a row
+  // shows 7.
+  group('a library bigger than a row', () {
+    const dramas = ['ER', 'Lost', 'Oz'];
+    const comedies = ['Cheers', 'Frasier', 'Taxi', 'Wings', 'Seinfeld', 'Becker', 'Mash', 'Soap', 'Barney'];
+    LibraryIndex big() => fakeLibrary(
+          shows: {for (final s in [...comedies, ...dramas]) s: 30},
+          genres: {
+            for (final s in comedies) s: ['Comedy'],
+            for (final s in dramas) s: ['Drama'],
+          },
+          movies: 45,
+        );
+
+    Future<void> openScreen(WidgetTester tester) async {
+      await start(tester, library: big());
+      unawaited(openOnDemandScreen(tester.element(find.byType(TvScreen))));
+      await settle(tester, 3);
+      expect(find.byType(OnDemandScreen), findsOneWidget);
+    }
+
+    /// The key of the widget with focus, or of its nearest keyed ancestor.
+    String? focusedKey() {
+      String? found;
+      final context = FocusManager.instance.primaryFocus?.context;
+      if (context == null) return null;
+      if (context.widget.key case ValueKey<String>(:final value)) return value;
+      context.visitAncestorElements((e) {
+        if (e.widget.key case ValueKey<String>(:final value)) found = value;
+        return found == null;
+      });
+      return found;
+    }
+
+    /// The label of the button or toggle with focus.
+    String? focusedLabel() {
+      String? found;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        found = switch (e.widget) {
+          TvToggle(:final label) || TvButton(:final label) => label,
+          _ => null,
+        };
+        return found == null;
+      });
+      return found;
+    }
+
+    Destination? switchLit(WidgetTester tester) => tester.widget<DestinationSwitch>(find.byType(DestinationSwitch)).highlighted;
+
+    String lastMovie() => 'od:${OnDemandCatalog(h.app.library).movies.last.id}';
+    ScrollPosition rowScroll(WidgetTester tester, String row) =>
+        tester.state<ScrollableState>(find.descendant(of: find.byKey(ValueKey('row:$row')), matching: find.byType(Scrollable)).first).position;
+    bool inView(WidgetTester tester, Finder f) {
+      final r = tester.getRect(f);
+      return r.left >= 0 && r.right <= 1920 && r.top >= 0 && r.bottom <= 1080;
+    }
+
+    testWidgets('D-pad: Up to Menu, Left to On Demand, OK, then Shows and Cheers opens Cheers', (tester) async {
+      await start(tester, library: big());
+      await key(tester, LogicalKeyboardKey.keyG);
+      await settle(tester, 2);
+      expect(find.byType(GuideView), findsOneWidget);
+      for (var i = 0; i < 30 && lit(tester).isEmpty; i++) {
+        await key(tester, up);
+      }
+      expect(lit(tester), ['Menu']);
+      expect(switchLit(tester), isNull);
+      await key(tester, left);
+      expect(lit(tester), isEmpty);
+      expect(switchLit(tester), Destination.onDemand);
+      await key(tester, left);
+      expect(switchLit(tester), Destination.guide);
+      await key(tester, ok);
+      await settle(tester, 2);
+      expect(find.byType(OnDemandScreen), findsNothing, reason: 'Guide is where the viewer is');
+      await key(tester, right);
+      await key(tester, ok);
+      await settle(tester, 3);
+      expect(find.byType(OnDemandScreen), findsOneWidget);
+      // Up from the first tile to the filter bar, along it to Shows.
+      const filterBar = ['All', 'Shows', 'Movies', 'Any genre', 'Any decade'];
+      for (var i = 0; i < 6 && !filterBar.contains(focusedLabel()); i++) {
+        await key(tester, up);
+      }
+      for (var i = 0; i < 6 && focusedLabel() != 'Shows'; i++) {
+        await key(tester, focusedLabel() == 'All' ? right : left);
+      }
+      expect(focusedLabel(), 'Shows');
+      await key(tester, ok);
+      for (var i = 0; i < 6 && !(focusedKey() ?? '').startsWith('od:'); i++) {
+        await key(tester, LogicalKeyboardKey.arrowDown);
+      }
+      // To the row's start, then along to Cheers (A to Z: Barney, Becker, Cheers).
+      for (var i = 0; i < 12 && focusedKey() != 'od:barney|2000'; i++) {
+        await key(tester, left);
+      }
+      for (var i = 0; i < 12 && !(focusedKey() ?? '').startsWith('od:cheers'); i++) {
+        await key(tester, right);
+      }
+      expect(focusedKey(), startsWith('od:cheers'));
+      await key(tester, ok);
+      await settle(tester, 3);
+      expect(find.byType(ShowPage), findsOneWidget);
+      expect(find.text('Cheers'), findsWidgets);
+      await h.end(tester);
+    });
+
+    testWidgets('pointer: a click on On Demand in the guide\'s header opens the screen', (tester) async {
+      await start(tester, library: big());
+      await key(tester, LogicalKeyboardKey.keyG);
+      await settle(tester, 2);
+      final onDemand = find.byKey(const ValueKey('destination:onDemand'));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(960, 900));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(onDemand));
+      await tester.pump();
+      expect(switchLit(tester), Destination.onDemand);
+      await mouse.down(tester.getCenter(onDemand));
+      await mouse.up();
+      await settle(tester, 3);
+      expect(find.byType(OnDemandScreen), findsOneWidget);
+      await h.end(tester);
+    });
+
+    for (final pointer in [false, true]) {
+      testWidgets('${pointer ? 'pointer' : 'D-pad'}: Guide in the On Demand screen\'s title bar returns to the guide as it was left',
+          (tester) async {
+        await start(tester, library: big());
+        await key(tester, LogicalKeyboardKey.keyG);
+        await settle(tester, 2);
+        // Leave the guide on its Movies tab.
+        await tester.tap(find.text('MOVIES').first);
+        await settle(tester, 1);
+        final guide = tester.state(find.byType(GuideView));
+        final tab = h.app.settings.guideTab;
+        for (var i = 0; i < 30 && lit(tester).isEmpty; i++) {
+          await key(tester, up);
+        }
+        await key(tester, left);
+        await key(tester, ok);
+        await settle(tester, 3);
+        expect(find.byType(OnDemandScreen), findsOneWidget);
+        final segment = find.descendant(of: find.byType(OnDemandScreen), matching: find.byKey(const ValueKey('destination:guide')));
+        expect(segment, findsOneWidget);
+        if (pointer) {
+          final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+          await mouse.addPointer(location: const Offset(960, 700));
+          addTearDown(mouse.removePointer);
+          await mouse.moveTo(tester.getCenter(segment));
+          await tester.pump();
+          await mouse.down(tester.getCenter(segment));
+          await tester.pump();
+          await mouse.up();
+        } else {
+          // Up from the first tile to the filter bar, then up to the switch.
+          for (var i = 0; i < 8 && FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<DestinationSwitch>() == null; i++) {
+            await key(tester, up);
+          }
+          for (var i = 0; i < 3 && focusedKey() != 'destination:guide'; i++) {
+            await key(tester, left);
+          }
+          expect(focusedKey(), 'destination:guide');
+          await key(tester, ok);
+        }
+        await settle(tester, 5);
+        expect(find.byType(OnDemandScreen), findsNothing);
+        expect(tester.state(find.byType(GuideView)), same(guide), reason: 'the same guide, as it was left');
+        expect(h.app.settings.guideTab, tab);
+        await h.end(tester);
+      });
+    }
+
+    testWidgets('D-pad: Right along the Movies row reaches the 45th movie, in view', (tester) async {
+      await openScreen(tester);
+      expect(focusedKey(), startsWith('od:'), reason: 'the first Shows tile');
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedKey(), 'od:${OnDemandCatalog(h.app.library).movies.first.id}');
+      for (var i = 0; i < 44; i++) {
+        await key(tester, right);
+      }
+      expect(focusedKey(), lastMovie());
+      await tester.pumpAndSettle();
+      expect(inView(tester, find.byKey(ValueKey(lastMovie()))), isTrue);
+      expect(find.byKey(const ValueKey('side-scroll-forward')), findsNothing, reason: 'no arrows for the D-pad');
+      await h.end(tester);
+    });
+
+    testWidgets('pointer: › until it goes brings the 45th movie into view, and a click opens it', (tester) async {
+      await openScreen(tester);
+      final row = find.byKey(const ValueKey('row:movies'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset(960, tester.getRect(row).top - 30));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(row));
+      await tester.pump();
+      final forward = find.descendant(of: find.ancestor(of: row, matching: find.byType(SideScrollRow)), matching: find.byKey(const ValueKey('side-scroll-forward')));
+      expect(forward, findsOneWidget);
+      var clicks = 0;
+      while (forward.evaluate().isNotEmpty && clicks < 20) {
+        await mouse.moveTo(tester.getCenter(forward));
+        await mouse.down(tester.getCenter(forward));
+        await mouse.up();
+        await tester.pumpAndSettle();
+        clicks++;
+      }
+      expect(clicks, inInclusiveRange(5, 7), reason: 'about a screenful each');
+      expect(rowScroll(tester, 'movies').extentAfter, 0);
+      final last = find.byKey(ValueKey(lastMovie()));
+      expect(inView(tester, last), isTrue);
+      await mouse.moveTo(tester.getCenter(last));
+      await mouse.down(tester.getCenter(last));
+      await mouse.up();
+      await settle(tester, 3);
+      expect(find.byType(MoviePage), findsOneWidget);
+      await h.end(tester);
+    });
+
+    testWidgets('touch: a drag scrolls the row', (tester) async {
+      await openScreen(tester);
+      final row = find.byKey(const ValueKey('row:movies'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.drag(row, const Offset(-900, 0));
+      await tester.pumpAndSettle();
+      expect(rowScroll(tester, 'movies').pixels, greaterThan(500));
+      await h.end(tester);
+    });
+
+    testWidgets('row counts, and they follow the filters', (tester) async {
+      await openScreen(tester);
+      expect(find.text('Movies · 45'), findsOneWidget);
+      expect(find.text('Shows · 12'), findsOneWidget);
+      await tester.ensureVisible(find.text('Any genre'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Any genre'));
+      await settle(tester, 2);
+      await tester.tap(find.text('Comedy').last);
+      await settle(tester, 2);
+      expect(find.text('Movies · 23'), findsOneWidget);
+      expect(find.text('Shows · 9'), findsOneWidget);
+      await h.end(tester);
+    });
+
+    testWidgets('See all only on rows wider than the screen; a 3-title row has none', (tester) async {
+      await openScreen(tester);
+      expect(find.byKey(const ValueKey('see-all:movies')), findsOneWidget);
+      expect(find.byKey(const ValueKey('see-all:shows')), findsOneWidget);
+      await tester.ensureVisible(find.text('Any genre'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Any genre'));
+      await settle(tester, 2);
+      await tester.tap(find.text('Drama').last);
+      await settle(tester, 2);
+      expect(find.text('Shows · 3'), findsOneWidget);
+      expect(find.byKey(const ValueKey('see-all:shows')), findsNothing);
+      await h.end(tester);
+    });
+
+    testWidgets('See all: the grid reaches and opens the 45th movie by D-pad; Back returns to See all', (tester) async {
+      await openScreen(tester);
+      final seeAll = find.byKey(const ValueKey('see-all:movies'));
+      await tester.ensureVisible(seeAll);
+      await tester.pumpAndSettle();
+      // Up from a movie tile reaches the row's See all.
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      for (var i = 0; i < 6; i++) {
+        await key(tester, right);
+      }
+      await key(tester, up);
+      expect(focusedKey(), 'see-all:movies');
+      // Up again is the row above; Down comes back to the movies.
+      await key(tester, up);
+      expect(focusedKey(), isNot('see-all:movies'));
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedKey(), startsWith('od:movie'));
+      await key(tester, up);
+      expect(focusedKey(), 'see-all:movies');
+      await key(tester, ok);
+      await settle(tester, 3);
+      expect(find.byType(OnDemandGridPage), findsOneWidget);
+      expect(find.text('MOVIES · 45'), findsOneWidget);
+      // 7 to a row at 1920: Down 6 is the 43rd, Right 2 the 45th.
+      for (var i = 0; i < 6; i++) {
+        await key(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await key(tester, right);
+      await key(tester, right);
+      expect(focusedKey(), lastMovie());
+      await key(tester, ok);
+      await settle(tester, 3);
+      expect(find.byType(MoviePage), findsOneWidget);
+      await key(tester, back);
+      await settle(tester, 3);
+      expect(find.byType(OnDemandGridPage), findsOneWidget);
+      await key(tester, back);
+      await settle(tester, 3);
+      expect(find.byType(OnDemandGridPage), findsNothing);
+      expect(focusedKey(), 'see-all:movies');
+      await h.end(tester);
+    });
+
+    testWidgets('the grid by pointer opens the 45th movie, and follows a library refresh', (tester) async {
+      await openScreen(tester);
+      final seeAll = find.byKey(const ValueKey('see-all:movies'));
+      await tester.ensureVisible(seeAll);
+      await tester.pumpAndSettle();
+      await tester.tap(seeAll, kind: PointerDeviceKind.mouse);
+      await settle(tester, 3);
+      expect(find.text('MOVIES · 45'), findsOneWidget);
+      final last = find.byKey(ValueKey(lastMovie()));
+      await tester.scrollUntilVisible(last, 300, scrollable: find.descendant(of: find.byType(OnDemandGridPage), matching: find.byType(Scrollable)).first);
+      await tester.pumpAndSettle();
+      await tester.tap(last, kind: PointerDeviceKind.mouse);
+      await settle(tester, 3);
+      expect(find.byType(MoviePage), findsOneWidget);
+      await key(tester, back);
+      await settle(tester, 3);
+      // A library refresh with 5 fewer movies.
+      final l = h.app.library;
+      h.app.library = LibraryIndex(
+          series: l.series,
+          episodes: l.episodes,
+          movies: l.movies.take(40).toList(),
+          commercials: l.commercials,
+          songs: l.songs,
+          musicVideos: l.musicVideos,
+          rootsByItem: l.rootsByItem,
+          roots: l.roots,
+          missingRoots: l.missingRoots,
+          fetchedAt: l.fetchedAt);
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      h.app.notifyListeners();
+      await settle(tester, 2);
+      expect(find.text('MOVIES · 40'), findsOneWidget);
       await h.end(tester);
     });
   });

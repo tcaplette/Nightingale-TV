@@ -6,6 +6,7 @@ import 'package:nightingale_tv/playback/playback_diagnostics.dart';
 import 'package:nightingale_tv/playback/audio_tracks.dart';
 import 'package:nightingale_tv/playback/subtitles.dart';
 import 'package:nightingale_tv/playback/caption_size.dart';
+import 'package:nightingale_tv/playback/caption_style.dart';
 import 'package:nightingale_tv/playback/tuner_player.dart';
 import 'package:nightingale_tv/playback/video_hole.dart';
 import 'package:nightingale_tv/playback/video_look.dart';
@@ -437,6 +438,12 @@ class FakePlayer implements TunerPlayer {
 
   @override
   Future<void> setCaptionSize(CaptionSize size) async => captionSizes.add(size);
+
+  /// Every [setCaptionLook], in order.
+  final captionLooks = <CaptionLook>[];
+
+  @override
+  Future<void> setCaptionLook(CaptionLook look) async => captionLooks.add(look);
 
   /// Every [setVolume], in order.
   final volumes = <double>[];

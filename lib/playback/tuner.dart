@@ -113,9 +113,12 @@ class Tuner extends ChangeNotifier {
     HdrMark.instance.addListener(_onHdrMarked);
     unawaited(media.setCaptionSize(app.captionSize.value));
     app.captionSize.addListener(_onCaptionSizeChanged);
+    unawaited(media.setCaptionLook(app.captionLook.value));
+    app.captionLook.addListener(_onCaptionLookChanged);
     // The audio picker and the Audio button follow the tracks the player lists.
     media.audioTracks.addListener(_onAudioTracks);
     app.addListener(_onSettingsChanged);
+    _captionsSeen = (captions, app.captionLanguage);
     _startProxy();
   }
 
@@ -148,11 +151,32 @@ class Tuner extends ChangeNotifier {
   /// The player draws captions at the size in force, on what's showing too.
   void _onCaptionSizeChanged() => unawaited(media.setCaptionSize(app.captionSize.value));
 
+  /// And in the look in force (caption-style).
+  void _onCaptionLookChanged() => unawaited(media.setCaptionLook(app.captionLook.value));
+
   /// Pause and rewind turned off: a viewer behind goes live at once.
   void _onSettingsChanged() {
     _followMovedChannel();
     if (shifted && !app.settings.playback.pauseAndRewind && !inParty && !onDemand) unawaited(goLive());
     _followPlan();
+    _followCaptions();
+  }
+
+  /// Captions on or off and the preferred language in effect, as last put
+  /// on what plays.
+  late (bool, String?) _captionsSeen;
+
+  /// The captions in effect changed outside the picker and the keys: the
+  /// system's Captions switch or language on returning to the app (for a
+  /// profile that never chose, caption-style D4), or another TV in the
+  /// household. What plays follows.
+  void _followCaptions() {
+    final now = (captions, app.captionLanguage);
+    final seen = _captionsSeen;
+    _captionsSeen = now;
+    if (_savingCaptions || seen == now || channel == null) return;
+    _picked = null;
+    unawaited(_applyCaptions().then((_) => notifyListeners()));
   }
 
   /// The channel on and the break plan it aired with when last looked at.
@@ -225,8 +249,9 @@ class Tuner extends ChangeNotifier {
   Channel? channel;
   Channel? previousChannel;
 
-  /// Captions (subtitles) on: the profile's saved choice (subtitles spec).
-  bool get captions => app.settings.playback.captions;
+  /// Captions (subtitles) on: the profile's saved choice, or the system's
+  /// Captions switch until it has made one (caption-style D4).
+  bool get captions => app.captionsOn;
   /// The guide slot on air (the program and its breaks).
   ScheduledProgram? program;
 
@@ -781,7 +806,7 @@ class Tuner extends ChangeNotifier {
   SubtitleTrack? _trackFor(MediaEntry item, List<SubtitleTrack> tracks) {
     final picked = _picked;
     if (picked != null && picked.source == item.sourceId && tracks.contains(picked.track)) return picked.track;
-    return chooseSubtitle(tracks, preferred: app.settings.playback.captionLanguage, device: deviceLanguage());
+    return chooseSubtitle(tracks, preferred: app.captionLanguage, device: deviceLanguage());
   }
 
   /// Whether a conversion of [item] opening now draws [track] in.
@@ -879,8 +904,19 @@ class Tuner extends ChangeNotifier {
   bool _subtitleReopenPending = false;
 
   /// Saves captions [on] (and [language], when given) for the profile.
-  Future<void> _saveCaptions({required bool on, String? language}) => app.setPlayback(app.settings.playback
-      .copyWith(captions: on, captionLanguage: language == null ? null : () => language));
+  /// The callers of [_saveCaptions] put the change on what plays
+  /// themselves; [_followCaptions] only notes it.
+  Future<void> _saveCaptions({required bool on, String? language}) async {
+    _savingCaptions = true;
+    try {
+      await app.setPlayback(app.settings.playback
+          .copyWith(captions: on, captionsChosen: true, captionLanguage: language == null ? null : () => language));
+    } finally {
+      _savingCaptions = false;
+    }
+  }
+
+  bool _savingCaptions = false;
 
   /// C, CC or the phone remote's `cc`: captions on (by the saved choice) or
   /// off. Returns what the toast says.
@@ -3712,6 +3748,7 @@ class Tuner extends ChangeNotifier {
     app.volumeLeveling.removeListener(_onLevelingChanged);
     HdrMark.instance.removeListener(_onHdrMarked);
     app.captionSize.removeListener(_onCaptionSizeChanged);
+    app.captionLook.removeListener(_onCaptionLookChanged);
     media.audioTracks.removeListener(_onAudioTracks);
     app.removeListener(_onSettingsChanged);
     _seekTimer?.cancel();

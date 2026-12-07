@@ -11709,6 +11709,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only one audio track'**
   String get audioOnlyOne;
+
+  /// No description provided for @captionStyleRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Style'**
+  String get captionStyleRow;
+
+  /// No description provided for @captionStyleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Caption style'**
+  String get captionStyleTitle;
+
+  /// No description provided for @captionUseSystemStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use system style'**
+  String get captionUseSystemStyle;
+
+  /// No description provided for @captionPresetDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get captionPresetDefault;
+
+  /// No description provided for @captionWhiteOnBlack.
+  ///
+  /// In en, this message translates to:
+  /// **'White on black'**
+  String get captionWhiteOnBlack;
+
+  /// No description provided for @captionBlackOnWhite.
+  ///
+  /// In en, this message translates to:
+  /// **'Black on white'**
+  String get captionBlackOnWhite;
+
+  /// No description provided for @captionYellowOnBlack.
+  ///
+  /// In en, this message translates to:
+  /// **'Yellow on black'**
+  String get captionYellowOnBlack;
+
+  /// No description provided for @captionYellowOnBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Yellow on blue'**
+  String get captionYellowOnBlue;
+
+  /// No description provided for @captionCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get captionCustom;
+
+  /// No description provided for @captionCustomize.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize'**
+  String get captionCustomize;
+
+  /// No description provided for @captionStyleFixed.
+  ///
+  /// In en, this message translates to:
+  /// **'These captions keep their own look, so their style can\'t change here.'**
+  String get captionStyleFixed;
+
+  /// No description provided for @captionTextColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Text color'**
+  String get captionTextColor;
+
+  /// No description provided for @captionTextOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Text opacity'**
+  String get captionTextOpacity;
+
+  /// No description provided for @captionBackgroundColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Background color'**
+  String get captionBackgroundColor;
+
+  /// No description provided for @captionBackgroundOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Background opacity'**
+  String get captionBackgroundOpacity;
+
+  /// No description provided for @captionEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Edge'**
+  String get captionEdge;
+
+  /// No description provided for @captionFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Font'**
+  String get captionFont;
+
+  /// No description provided for @captionColorWhite.
+  ///
+  /// In en, this message translates to:
+  /// **'White'**
+  String get captionColorWhite;
+
+  /// No description provided for @captionColorYellow.
+  ///
+  /// In en, this message translates to:
+  /// **'Yellow'**
+  String get captionColorYellow;
+
+  /// No description provided for @captionColorGreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get captionColorGreen;
+
+  /// No description provided for @captionColorCyan.
+  ///
+  /// In en, this message translates to:
+  /// **'Cyan'**
+  String get captionColorCyan;
+
+  /// No description provided for @captionColorBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get captionColorBlue;
+
+  /// No description provided for @captionColorMagenta.
+  ///
+  /// In en, this message translates to:
+  /// **'Magenta'**
+  String get captionColorMagenta;
+
+  /// No description provided for @captionColorRed.
+  ///
+  /// In en, this message translates to:
+  /// **'Red'**
+  String get captionColorRed;
+
+  /// No description provided for @captionColorBlack.
+  ///
+  /// In en, this message translates to:
+  /// **'Black'**
+  String get captionColorBlack;
+
+  /// No description provided for @captionEdgeNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get captionEdgeNone;
+
+  /// No description provided for @captionEdgeOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get captionEdgeOutline;
+
+  /// No description provided for @captionEdgeDropShadow.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop shadow'**
+  String get captionEdgeDropShadow;
+
+  /// No description provided for @captionEdgeRaised.
+  ///
+  /// In en, this message translates to:
+  /// **'Raised'**
+  String get captionEdgeRaised;
+
+  /// No description provided for @captionEdgeDepressed.
+  ///
+  /// In en, this message translates to:
+  /// **'Depressed'**
+  String get captionEdgeDepressed;
+
+  /// No description provided for @captionFontDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get captionFontDefault;
+
+  /// No description provided for @captionFontSans.
+  ///
+  /// In en, this message translates to:
+  /// **'Sans-serif'**
+  String get captionFontSans;
+
+  /// No description provided for @captionFontSerif.
+  ///
+  /// In en, this message translates to:
+  /// **'Serif'**
+  String get captionFontSerif;
+
+  /// No description provided for @captionFontMono.
+  ///
+  /// In en, this message translates to:
+  /// **'Monospace'**
+  String get captionFontMono;
+
+  /// No description provided for @captionPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}%'**
+  String captionPercent(int percent);
+
+  /// No description provided for @captionSizeSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Small'**
+  String get captionSizeSmall;
+
+  /// No description provided for @captionSizeMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get captionSizeMedium;
+
+  /// No description provided for @captionSizeLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large'**
+  String get captionSizeLarge;
+
+  /// No description provided for @captionSizeExtraLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra large'**
+  String get captionSizeExtraLarge;
+
+  /// No description provided for @seeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'See all'**
+  String get seeAll;
+
+  /// No description provided for @onDemandRowHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'{row} · {count}'**
+  String onDemandRowHeading(Object row, int count);
+
+  /// No description provided for @scrollBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll back'**
+  String get scrollBack;
+
+  /// No description provided for @scrollForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll forward'**
+  String get scrollForward;
 }
 
 class _AppLocalizationsDelegate

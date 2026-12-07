@@ -17,6 +17,7 @@ import '../sharing/watch_party.dart';
 import 'format.dart';
 import 'guide_view.dart';
 import 'tv_screen.dart';
+import 'widgets/destination_switch.dart';
 import 'widgets/broadcast_cards.dart';
 import 'widgets/channel_logo.dart';
 import 'widgets/friend_avatar_stack.dart';
@@ -51,7 +52,13 @@ class PortraitWatchScreen extends StatefulWidget {
     this.party,
     this.watchersOf,
     this.onDemand,
+    this.onOnDemand,
   });
+
+  /// Opens the On Demand screen from the Guide | On Demand bar along the
+  /// bottom (portrait-layout, on-demand-navigation D3); null in a watch
+  /// party, where the bar doesn't show.
+  final VoidCallback? onOnDemand;
 
   /// More of this show or Watch on demand (on-demand D2), under the now
   /// card.
@@ -296,7 +303,9 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
                     child: ListView.builder(
                       controller: _scroll,
                       itemExtent: PortraitWatchScreen.rowHeight,
-                      padding: EdgeInsets.only(bottom: padding.bottom),
+                      // The bar, when it's there, keeps clear of the system's
+                      // navigation area itself.
+                      padding: EdgeInsets.only(bottom: widget.onOnDemand == null ? padding.bottom : 0),
                       itemCount: channels.length,
                       itemBuilder: (context, i) {
                         final ch = channels[i];
@@ -329,6 +338,14 @@ class PortraitWatchScreenState extends State<PortraitWatchScreen> {
               ],
             ),
           ),
+          if (widget.onOnDemand case final onOnDemand?)
+            DestinationBar(
+              selected: Destination.guide,
+              onSelect: (d) {
+                widget.onTouch?.call();
+                if (d == Destination.onDemand) onOnDemand();
+              },
+            ),
         ],
       ),
     );

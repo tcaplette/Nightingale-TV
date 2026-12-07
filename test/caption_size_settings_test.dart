@@ -78,21 +78,21 @@ void main() {
 
     test('with none saved it follows the system, read again on resume', () async {
       system = 2.0;
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.captionSize.value, CaptionSize.extraLarge);
       system = 0.5;
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.captionSize.value, CaptionSize.small);
       expect(app.settings.playback.captionSize, isNull, reason: 'following the system saves nothing');
     });
 
     test('a size chosen in the app wins, and stays when the system changes', () async {
       system = 2.0;
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       await app.setPlayback(app.settings.playback.copyWith(captionSize: () => CaptionSize.small));
       expect(app.captionSize.value, CaptionSize.small);
       system = 1.5;
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.captionSize.value, CaptionSize.small);
     });
 
@@ -103,15 +103,15 @@ void main() {
         if (call.method == 'captionFontScale') return 1.0;
         return null;
       });
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.systemAudioDescription, isTrue);
       expect(app.audioRule().description, isTrue, reason: 'the profile never chose');
       requested = false;
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.audioRule().description, isFalse);
       // A choice in the app wins over the system.
       requested = true;
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       await app.setPlayback(app.settings.playback.copyWith(audioDescription: () => false));
       expect(app.audioRule().description, isFalse);
     });
@@ -121,7 +121,7 @@ void main() {
         if (call.method == 'audioDescriptionRequested') throw PlatformException(code: 'old');
         return 1.0;
       });
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.systemAudioDescription, isFalse);
       PlatformInfo.debugOverride = TargetPlatform.linux;
       expect(await PlatformInfo.audioDescriptionRequested(), isFalse);
@@ -129,20 +129,20 @@ void main() {
 
     test('a failed read is Medium', () async {
       system = PlatformException(code: 'nope');
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.captionSize.value, CaptionSize.medium);
     });
 
     test('no value from the system is Medium', () async {
       system = null;
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.captionSize.value, CaptionSize.medium);
     });
 
     test('off Android there is no system size to read', () async {
       PlatformInfo.debugOverride = TargetPlatform.linux;
       system = 2.0;
-      await app.readSystemCaptionSize();
+      await app.readSystemCaptions();
       expect(app.captionSize.value, CaptionSize.medium);
     });
   });

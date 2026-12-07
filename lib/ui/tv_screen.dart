@@ -1513,6 +1513,7 @@ class _TvScreenState extends State<TvScreen> implements OnDemandHost {
                   ? (label: tr.watchTogether, icon: Icons.celebration, onPressed: () => unawaited(_watchTogether()))
                   : null,
               partyBar: _inParty ? _portraitPartyBar() : null,
+              onOnDemand: _inParty ? null : () => unawaited(openOnDemandScreen(context)),
               onDemand: switch (_onDemandOffer()) {
                 final offer? => (label: _offerLabel(offer), onPressed: () => unawaited(_moreOf(offer.item))),
                 null => null,

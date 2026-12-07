@@ -181,4 +181,37 @@ void main() {
       expect(tester.getRect(cell).bottom, tester.getRect(row).bottom, reason: channel.name);
     }
   });
+
+  testWidgets('more groups than fit: the pointer gets a › arrow that scrolls the tabs (pointer-focus)', (tester) async {
+    tester.view.physicalSize = TvCanvas.size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tabs = <GuideTab>[for (var i = 0; i < 30; i++) (id: 'g$i', name: 'Group number $i', channels: const [])];
+    String? picked;
+    await tester.pumpWidget(MaterialApp(
+      theme: GuideTheme.cableGuide.toThemeData(),
+      home: Material(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: GuideTabRow(tabs: tabs, selected: 'g0', focused: false, height: 72, onSelect: (t) => picked = t.id),
+        ),
+      ),
+    ));
+    final scroll = tester.widget<SingleChildScrollView>(
+        find.descendant(of: find.byType(GuideTabRow), matching: find.byType(SingleChildScrollView)));
+    final forward = find.byKey(const ValueKey('side-scroll-forward'));
+    expect(forward, findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(900, 300));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(const Offset(900, 36));
+    await tester.pump();
+    expect(forward, findsOneWidget);
+    expect(find.byKey(const ValueKey('side-scroll-back')), findsNothing);
+    await tester.tap(forward, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(scroll.controller!.offset, greaterThan(1000));
+    expect(find.byKey(const ValueKey('side-scroll-back')), findsOneWidget);
+    expect(picked, isNull, reason: 'the arrow click does not select a tab');
+  });
 }

@@ -20,9 +20,11 @@ import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/ui/format.dart';
 import 'package:nightingale_tv/ui/guide_view.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
+import 'package:nightingale_tv/ui/on_demand_screens.dart' show OnDemandScreen;
 import 'package:nightingale_tv/ui/portrait_watch_screen.dart';
 import 'package:nightingale_tv/ui/sleep_overlay.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
+import 'package:nightingale_tv/ui/widgets/destination_switch.dart';
 import 'package:nightingale_tv/ui/widgets/screen_layout.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
@@ -321,6 +323,36 @@ void main() {
         expect(player.width, pixel8.width);
         expect(player.height, closeTo(pixel8.width * 9 / 16, 0.5));
       });
+
+      // The Guide | On Demand bar (portrait-layout, on-demand-navigation D3).
+      for (final viaBack in [false, true]) {
+        tvTest('the bar: On Demand opens the On Demand screen, and ${viaBack ? 'Back' : 'Guide'} returns with the picture playing',
+            pixel8, (tester, h) async {
+          final bar = find.byType(DestinationBar);
+          expect(bar, findsOneWidget);
+          expect(tester.getRect(bar).bottom, closeTo(pixel8.height, 0.5), reason: 'along the bottom');
+          expect(tester.getRect(find.byType(ListView)).bottom, lessThanOrEqualTo(tester.getRect(bar).top + 0.5),
+              reason: 'the channel list ends above it');
+          expect(tester.widget<DestinationBar>(bar).selected, Destination.guide);
+          final tuned = h.tuner.channel!.id;
+          await tester.tap(find.byKey(const ValueKey('destination-bar:onDemand')));
+          await tester.pumpAndSettle(const Duration(milliseconds: 100));
+          expect(find.byType(OnDemandScreen), findsOneWidget);
+          final screenBar = find.descendant(of: find.byType(OnDemandScreen), matching: find.byType(DestinationBar));
+          expect(tester.widget<DestinationBar>(screenBar).selected, Destination.onDemand);
+          expect(find.textContaining(RegExp(r'^Shows · \d+$')), findsOneWidget, reason: 'the counts in portrait');
+          if (viaBack) {
+            await systemBack(tester);
+          } else {
+            await tester.tap(find.descendant(of: screenBar, matching: find.byKey(const ValueKey('destination-bar:guide'))));
+          }
+          await tester.pumpAndSettle(const Duration(milliseconds: 100));
+          expect(find.byType(OnDemandScreen), findsNothing);
+          expect(find.byType(PortraitWatchScreen), findsOneWidget);
+          expect(h.tuner.channel?.id, tuned);
+          expect(h.tuner.status, isNot(TunerStatus.idle), reason: 'the picture still playing');
+        });
+      }
 
       tvTest('a tap tunes and moves the highlight', pixel8, (tester, h) async {
         final other = h.app.channels[2];

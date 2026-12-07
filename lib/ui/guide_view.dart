@@ -23,10 +23,12 @@ import '../theme/tv_theme.dart';
 import 'format.dart';
 import 'widgets/retro_frame.dart';
 import 'widgets/channel_logo.dart';
+import 'widgets/destination_switch.dart';
 import 'widgets/friend_avatar_stack.dart';
 import 'widgets/nightingale_mark.dart';
 import 'widgets/new_tag.dart';
 import 'widgets/tv_focus.dart';
+import 'widgets/side_scroll_row.dart';
 import '../l10n/tr.dart';
 import 'widgets/server_text.dart';
 import 'logical_keys.dart';
@@ -125,14 +127,24 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
     return latest.isBefore(earliest) ? earliest : latest;
   }
 
-  /// The header button with the highlight: 0 is Menu (Up from the tab row
-  /// gets there), then Sleep, if it's there, and Back. The pointer moves it
-  /// too.
+  /// The header control with the highlight, an index into [_headerButtons].
+  /// Up from the tab row lands on Menu; the pointer moves it too.
   int? _headerFocus;
   bool get _menuFocused => _headerFocus != null;
 
-  /// The header's buttons, left to right: On Demand first (on-demand D3).
-  List<VoidCallback> get _headerButtons => [?widget.onOnDemand, widget.onMenu, ?widget.onSleep, widget.onClose];
+  /// The header's controls, left to right: the Guide | On Demand switch's
+  /// two segments when On Demand is offered (Guide, where the viewer is
+  /// already, does nothing), then Menu, Sleep if it's there, and Back
+  /// (on-demand-navigation D1).
+  List<VoidCallback> get _headerButtons => [
+        if (widget.onOnDemand case final onDemand?) ...[() {}, onDemand],
+        widget.onMenu,
+        ?widget.onSleep,
+        widget.onClose,
+      ];
+
+  /// Menu's place in [_headerButtons].
+  int get _menuIndex => widget.onOnDemand == null ? 0 : 2;
 
   /// Select held this long opens the program's card.
   static const holdForCard = Duration(milliseconds: 500);
@@ -408,7 +420,7 @@ class _GuideViewState extends State<GuideView> with SingleTickerProviderStateMix
         // Up lands on Menu; On Demand is to its left.
         setState(() {
           _tabsFocused = false;
-          _headerFocus = widget.onOnDemand == null ? 0 : 1;
+          _headerFocus = _menuIndex;
         });
       } else if (key == LogicalKeyboardKey.arrowDown || isSelectKey(key) || isBackKey(key)) {
         setState(() {
@@ -716,8 +728,8 @@ class _InfoPanel extends StatelessWidget {
   /// The server the program plays from, when the guide shows colours.
   final ({ServerColor? color, String name})? source;
 
-  /// The highlighted header button: 0 Menu, then Sleep, if it's there, and
-  /// Back.
+  /// The highlighted header control: with On Demand offered, 0 Guide and 1
+  /// On Demand (the switch), then Menu, Sleep if it's there, and Back.
   final int? headerFocus;
   final VoidCallback? onOnDemand;
   final VoidCallback onMenu;
@@ -730,8 +742,8 @@ class _InfoPanel extends StatelessWidget {
     final g = context.guide;
     final ch = channel;
     final p = program;
-    // On Demand, when it's there, comes before Menu.
-    final first = onOnDemand == null ? 0 : 1;
+    // The switch, when On Demand is offered, comes before Menu.
+    final first = onOnDemand == null ? 0 : 2;
     final back = first + (onSleep == null ? 1 : 2);
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(60, 28, 48, 16),
@@ -743,30 +755,42 @@ class _InfoPanel extends StatelessWidget {
               NightingaleMark(height: 28, color: g.accent),
               const SizedBox(width: 14),
               // The buttons keep their size and their labels whatever the
-              // language; the title has what's left. It may tighten a little
-              // to fit, and where even that isn't enough the mark stands
-              // alone rather than the title going too small to read. The date
-              // and time are in the tab row (GuideTabRow.trailing).
+              // language; the title (or the Guide | On Demand switch) has
+              // what's left. It may tighten a little to fit, and where even
+              // that isn't enough the mark stands alone rather than the
+              // title going too small to read. The date and time are in the
+              // tab row (GuideTabRow.trailing).
               Expanded(
-                child: _FitOrHide(
-                  minScale: 0.85,
-                  child: Text(
-                    tr.nightingaleTvGuide,
-                    maxLines: 1,
-                    style: g.display(30, weight: FontWeight.w800, color: g.accent),
-                  ),
-                ),
+                child: onOnDemand == null
+                    ? _FitOrHide(
+                        minScale: 0.85,
+                        child: Text(
+                          tr.nightingaleTvGuide,
+                          maxLines: 1,
+                          style: g.display(30, weight: FontWeight.w800, color: g.accent),
+                        ),
+                      )
+                    : Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: DestinationSwitch(
+                            selected: Destination.guide,
+                            highlighted: switch (headerFocus) {
+                              0 => Destination.guide,
+                              1 => Destination.onDemand,
+                              _ => null,
+                            },
+                            onHover: (d) => onHover(d.index),
+                            onSelect: (d) {
+                              if (d == Destination.onDemand) onOnDemand!();
+                            },
+                          ),
+                        ),
+                      ),
               ),
               const SizedBox(width: 28),
-              if (onOnDemand case final onDemand?) ...[
-                TvPointerButton(
-                    label: tr.onDemandTitle,
-                    icon: Icons.video_library,
-                    highlighted: headerFocus == 0,
-                    onHover: () => onHover(0),
-                    onPressed: onDemand),
-                const SizedBox(width: 16),
-              ],
               TvPointerButton(
                   label: tr.menu,
                   icon: Icons.settings,
@@ -784,7 +808,7 @@ class _InfoPanel extends StatelessWidget {
               ],
               const SizedBox(width: 16),
               // The arrow alone, as in the portrait title bar: the header
-              // has On Demand, Menu and Sleep beside it (on-demand D3).
+              // has the switch, Menu and Sleep beside it.
               Semantics(
                 label: tr.back,
                 button: true,
@@ -1093,7 +1117,14 @@ class GuideTabRow extends StatefulWidget {
 
 class _GuideTabRowState extends State<GuideTabRow> {
   final _keys = <String, GlobalKey>{};
+  final _scroll = ScrollController();
   String? _hovered;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(GuideTabRow old) {
@@ -1130,7 +1161,12 @@ class _GuideTabRowState extends State<GuideTabRow> {
   }
 
   Widget _tabs(GuideTheme g) {
-    return SingleChildScrollView(
+    // Pointer arrows when the tabs don't all fit (pointer-focus).
+    return SideScrollRow(
+      controller: _scroll,
+      fade: g.channelColumn,
+      child: SingleChildScrollView(
+        controller: _scroll,
         scrollDirection: Axis.horizontal,
         padding: EdgeInsetsDirectional.fromSTEB(widget.sidePadding, 8, widget.trailing == null ? widget.sidePadding : 12, 8),
         child: Row(
@@ -1151,6 +1187,7 @@ class _GuideTabRowState extends State<GuideTabRow> {
               ),
           ],
         ),
+      ),
     );
   }
 

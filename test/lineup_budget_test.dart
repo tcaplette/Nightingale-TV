@@ -1,6 +1,12 @@
 // lineup-rewrite 3.8 (design D12): the allocator places the large library
 // with 60,000 songs in under 2 seconds on the desktop, and a refresh gets
 // the same lineup through Isolate.run as on the main isolate.
+//
+// A wall-clock budget: a wide parallel run starves it of CPU, so it runs
+// apart from one (dart_test.yaml).
+@Tags(['realtime'])
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/channels/lineup_allocator.dart';
 

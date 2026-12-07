@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../playback/caption_size.dart';
-import '../playback/caption_style.dart';
 import '../playback/subtitles.dart';
 import '../playback/tuner.dart';
 import '../server/languages.dart';
 import '../server/media_server.dart';
 import '../theme/tv_theme.dart';
+import 'caption_style_panel.dart';
 import 'widgets/screen_layout.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
@@ -23,6 +23,10 @@ String get burnedInCaptionsNote => tr.theServerDraws;
 /// The line drawn at the size captions appear on the picture.
 String get captionSampleText => tr.sampleCaption;
 
+/// In the Style row's place while the captions showing keep their own look
+/// (image, burned in, YouTube's).
+String get captionStyleFixedNote => tr.captionStyleFixed;
+
 /// The Captions button's label: "Captions" while off, "Captions: English"
 /// while on (the track showing, else On).
 String captionsButtonLabel(Tuner tuner) {
@@ -32,11 +36,13 @@ String captionsButtonLabel(Tuner tuner) {
 }
 
 /// The captions picker (subtitles spec, "Captions picker"), modelled on the
-/// sleep picker: the size, then Off and each subtitle track of the program
-/// on screen, focus on the current choice. On a live channel, Off and On.
-/// Choosing a track sets the tuner's captions and closes the picker; choosing
-/// a size applies it and leaves the picker open. D-pad, pointer and touch
-/// all work it (TvToggle rows). True when a track row was chosen.
+/// sleep picker: the size, the style (caption-style D5), then Off and each
+/// subtitle track of the program on screen, focus on the current choice. On
+/// a live channel, Off and On. Choosing a track sets the tuner's captions
+/// and closes the picker; choosing a size or a style applies it and leaves
+/// the picker open; Customize closes it and opens the style panel over the
+/// picture. D-pad, pointer and touch all work it (TvToggle rows). True when
+/// a track row was chosen.
 Future<bool> showCaptionsPicker(BuildContext context, Tuner tuner) async {
   // The program's tracks are asked for now, captions on or off.
   final loading = tuner.isLive || tuner.channel?.isYouTube == true ? null : tuner.loadSubtitleTracks();
@@ -44,12 +50,15 @@ Future<bool> showCaptionsPicker(BuildContext context, Tuner tuner) async {
     context: context,
     barrierColor: Colors.black87,
     builder: (context) => ListenableBuilder(
-      listenable: Listenable.merge([tuner, tuner.app.captionSize]),
+      listenable: Listenable.merge([tuner, tuner.app.captionSize, tuner.app.captionLook]),
       builder: (context, _) => _CaptionsDialog(tuner: tuner, loading: loading),
     ),
   );
   if (chosen == null) return false;
   switch (chosen) {
+    case _Customize():
+      if (context.mounted) await showCaptionStylePanel(context, tuner.app);
+      return false;
     case _Off():
       if (tuner.isLive || tuner.channel?.isYouTube == true) {
         await tuner.setCaptions(false);
@@ -74,6 +83,10 @@ final class _Off extends _Choice {
 
 final class _LiveOn extends _Choice {
   const _LiveOn();
+}
+
+final class _Customize extends _Choice {
+  const _Customize();
 }
 
 final class _Track extends _Choice {
@@ -130,6 +143,9 @@ class _CaptionsDialog extends StatelessWidget {
 
     final app = tuner.app;
     final inForce = app.captionSize.value;
+    // Image tracks, burned-in and YouTube's captions keep their own look.
+    final youTube = tuner.channel?.isYouTube == true;
+    final styleFixed = youTube || tuner.captionsBurnedIn || (on && tuner.shownSubtitle?.isImage == true);
     final layout = ScreenLayout.of(context);
     // The picture fills the width upright, so captions shrink with it.
     final sampleScale = layout.isPortrait ? layout.canvas.width / 1920 : 1.0;
@@ -154,7 +170,7 @@ class _CaptionsDialog extends StatelessWidget {
                   Text(tr.captions, style: g.display(48, weight: FontWeight.w800)),
                   const SizedBox(height: 24),
                   // YouTube draws its own captions: no size here.
-                  if (tuner.channel?.isYouTube != true) ...[
+                  if (!youTube) ...[
                   Text(tr.size, style: g.display(30, weight: FontWeight.w700)),
                   const SizedBox(height: 14),
                   if (tuner.captionsBurnedIn)
@@ -174,17 +190,17 @@ class _CaptionsDialog extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    // As tall as Extra large, so the rows below don't move.
-                    SizedBox(
-                      height: CaptionSize.extraLarge.px * 1.4 * sampleScale,
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(captionSampleText, style: captionTextStyle(inForce), textScaler: TextScaler.linear(sampleScale)),
-                      ),
-                    ),
+                    CaptionSample(key: const ValueKey('caption-sample'), app: app, scale: sampleScale),
                   ],
                   const SizedBox(height: 28),
                   ],
+                  Text(tr.captionStyleRow, style: g.display(30, weight: FontWeight.w700)),
+                  const SizedBox(height: 14),
+                  if (styleFixed)
+                    Text(captionStyleFixedNote, key: const ValueKey('caption-style-fixed'), style: g.body(26, color: g.textDim))
+                  else
+                    CaptionStylePresets(app: app, onCustomize: () => Navigator.pop(context, const _Customize())),
+                  const SizedBox(height: 28),
                   ...rows,
                 ],
               ),

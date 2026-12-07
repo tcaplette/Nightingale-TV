@@ -1,17 +1,25 @@
+import '../l10n/tr.dart';
+
 /// The caption sizes (caption-size spec), in pixels on the 1920×1080 canvas.
 /// Medium is the default, and the size image captions were authored at.
 enum CaptionSize {
-  small(40, 'Small'),
-  medium(54, 'Medium'),
-  large(68, 'Large'),
-  extraLarge(84, 'Extra large');
+  small(40),
+  medium(54),
+  large(68),
+  extraLarge(84);
 
-  const CaptionSize(this.px, this.label);
+  const CaptionSize(this.px);
 
   /// The font size on the canvas.
   final double px;
 
-  final String label;
+  /// Its name in the app's language.
+  String get label => switch (this) {
+        small => tr.captionSizeSmall,
+        medium => tr.captionSizeMedium,
+        large => tr.captionSizeLarge,
+        extraLarge => tr.captionSizeExtraLarge,
+      };
 
   /// This size against Medium: how much an image caption grows.
   double get ratio => px / medium.px;

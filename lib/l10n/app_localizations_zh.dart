@@ -6915,6 +6915,139 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioOnlyOne => '只有一条音轨';
+
+  @override
+  String get captionStyleRow => '样式';
+
+  @override
+  String get captionStyleTitle => '字幕样式';
+
+  @override
+  String get captionUseSystemStyle => '使用系统样式';
+
+  @override
+  String get captionPresetDefault => '默认';
+
+  @override
+  String get captionWhiteOnBlack => '黑底白字';
+
+  @override
+  String get captionBlackOnWhite => '白底黑字';
+
+  @override
+  String get captionYellowOnBlack => '黑底黄字';
+
+  @override
+  String get captionYellowOnBlue => '蓝底黄字';
+
+  @override
+  String get captionCustom => '自定义';
+
+  @override
+  String get captionCustomize => '自定义样式';
+
+  @override
+  String get captionStyleFixed => '这些字幕保持其自身外观，因此无法在这里更改样式。';
+
+  @override
+  String get captionTextColor => '文字颜色';
+
+  @override
+  String get captionTextOpacity => '文字不透明度';
+
+  @override
+  String get captionBackgroundColor => '背景颜色';
+
+  @override
+  String get captionBackgroundOpacity => '背景不透明度';
+
+  @override
+  String get captionEdge => '边缘';
+
+  @override
+  String get captionFont => '字体';
+
+  @override
+  String get captionColorWhite => '白色';
+
+  @override
+  String get captionColorYellow => '黄色';
+
+  @override
+  String get captionColorGreen => '绿色';
+
+  @override
+  String get captionColorCyan => '青色';
+
+  @override
+  String get captionColorBlue => '蓝色';
+
+  @override
+  String get captionColorMagenta => '品红色';
+
+  @override
+  String get captionColorRed => '红色';
+
+  @override
+  String get captionColorBlack => '黑色';
+
+  @override
+  String get captionEdgeNone => '无';
+
+  @override
+  String get captionEdgeOutline => '描边';
+
+  @override
+  String get captionEdgeDropShadow => '投影';
+
+  @override
+  String get captionEdgeRaised => '凸起';
+
+  @override
+  String get captionEdgeDepressed => '凹陷';
+
+  @override
+  String get captionFontDefault => '默认';
+
+  @override
+  String get captionFontSans => '无衬线';
+
+  @override
+  String get captionFontSerif => '衬线';
+
+  @override
+  String get captionFontMono => '等宽';
+
+  @override
+  String captionPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get captionSizeSmall => '小';
+
+  @override
+  String get captionSizeMedium => '中';
+
+  @override
+  String get captionSizeLarge => '大';
+
+  @override
+  String get captionSizeExtraLarge => '特大';
+
+  @override
+  String get seeAll => '查看全部';
+
+  @override
+  String onDemandRowHeading(Object row, int count) {
+    return '$row · $count';
+  }
+
+  @override
+  String get scrollBack => '上一页';
+
+  @override
+  String get scrollForward => '下一页';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -13826,6 +13959,139 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get audioOnlyOne => '只有一條音軌';
+
+  @override
+  String get captionStyleRow => '樣式';
+
+  @override
+  String get captionStyleTitle => '字幕樣式';
+
+  @override
+  String get captionUseSystemStyle => '使用系統樣式';
+
+  @override
+  String get captionPresetDefault => '預設';
+
+  @override
+  String get captionWhiteOnBlack => '黑底白字';
+
+  @override
+  String get captionBlackOnWhite => '白底黑字';
+
+  @override
+  String get captionYellowOnBlack => '黑底黃字';
+
+  @override
+  String get captionYellowOnBlue => '藍底黃字';
+
+  @override
+  String get captionCustom => '自訂';
+
+  @override
+  String get captionCustomize => '自訂樣式';
+
+  @override
+  String get captionStyleFixed => '這些字幕保持其自身外觀，因此無法在這裡變更樣式。';
+
+  @override
+  String get captionTextColor => '文字顏色';
+
+  @override
+  String get captionTextOpacity => '文字不透明度';
+
+  @override
+  String get captionBackgroundColor => '背景顏色';
+
+  @override
+  String get captionBackgroundOpacity => '背景不透明度';
+
+  @override
+  String get captionEdge => '邊緣';
+
+  @override
+  String get captionFont => '字型';
+
+  @override
+  String get captionColorWhite => '白色';
+
+  @override
+  String get captionColorYellow => '黃色';
+
+  @override
+  String get captionColorGreen => '綠色';
+
+  @override
+  String get captionColorCyan => '青色';
+
+  @override
+  String get captionColorBlue => '藍色';
+
+  @override
+  String get captionColorMagenta => '洋紅色';
+
+  @override
+  String get captionColorRed => '紅色';
+
+  @override
+  String get captionColorBlack => '黑色';
+
+  @override
+  String get captionEdgeNone => '無';
+
+  @override
+  String get captionEdgeOutline => '描邊';
+
+  @override
+  String get captionEdgeDropShadow => '陰影';
+
+  @override
+  String get captionEdgeRaised => '凸起';
+
+  @override
+  String get captionEdgeDepressed => '凹陷';
+
+  @override
+  String get captionFontDefault => '預設';
+
+  @override
+  String get captionFontSans => '無襯線';
+
+  @override
+  String get captionFontSerif => '襯線';
+
+  @override
+  String get captionFontMono => '等寬';
+
+  @override
+  String captionPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get captionSizeSmall => '小';
+
+  @override
+  String get captionSizeMedium => '中';
+
+  @override
+  String get captionSizeLarge => '大';
+
+  @override
+  String get captionSizeExtraLarge => '特大';
+
+  @override
+  String get seeAll => '查看全部';
+
+  @override
+  String onDemandRowHeading(Object row, int count) {
+    return '$row · $count';
+  }
+
+  @override
+  String get scrollBack => '上一頁';
+
+  @override
+  String get scrollForward => '下一頁';
 }
 
 /// The translations for Chinese, as used in Hong Kong, using the Han script (`zh_Hant_HK`).
@@ -20739,4 +21005,137 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
 
   @override
   String get audioOnlyOne => '只有一條音軌';
+
+  @override
+  String get captionStyleRow => '樣式';
+
+  @override
+  String get captionStyleTitle => '字幕樣式';
+
+  @override
+  String get captionUseSystemStyle => '使用系統樣式';
+
+  @override
+  String get captionPresetDefault => '預設';
+
+  @override
+  String get captionWhiteOnBlack => '黑底白字';
+
+  @override
+  String get captionBlackOnWhite => '白底黑字';
+
+  @override
+  String get captionYellowOnBlack => '黑底黃字';
+
+  @override
+  String get captionYellowOnBlue => '藍底黃字';
+
+  @override
+  String get captionCustom => '自訂';
+
+  @override
+  String get captionCustomize => '自訂樣式';
+
+  @override
+  String get captionStyleFixed => '這些字幕保持其自身外觀，因此無法在這裡變更樣式。';
+
+  @override
+  String get captionTextColor => '文字顏色';
+
+  @override
+  String get captionTextOpacity => '文字不透明度';
+
+  @override
+  String get captionBackgroundColor => '背景顏色';
+
+  @override
+  String get captionBackgroundOpacity => '背景不透明度';
+
+  @override
+  String get captionEdge => '邊緣';
+
+  @override
+  String get captionFont => '字型';
+
+  @override
+  String get captionColorWhite => '白色';
+
+  @override
+  String get captionColorYellow => '黃色';
+
+  @override
+  String get captionColorGreen => '綠色';
+
+  @override
+  String get captionColorCyan => '青色';
+
+  @override
+  String get captionColorBlue => '藍色';
+
+  @override
+  String get captionColorMagenta => '洋紅色';
+
+  @override
+  String get captionColorRed => '紅色';
+
+  @override
+  String get captionColorBlack => '黑色';
+
+  @override
+  String get captionEdgeNone => '無';
+
+  @override
+  String get captionEdgeOutline => '描邊';
+
+  @override
+  String get captionEdgeDropShadow => '陰影';
+
+  @override
+  String get captionEdgeRaised => '凸起';
+
+  @override
+  String get captionEdgeDepressed => '凹陷';
+
+  @override
+  String get captionFontDefault => '預設';
+
+  @override
+  String get captionFontSans => '無襯線';
+
+  @override
+  String get captionFontSerif => '襯線';
+
+  @override
+  String get captionFontMono => '等寬';
+
+  @override
+  String captionPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get captionSizeSmall => '小';
+
+  @override
+  String get captionSizeMedium => '中';
+
+  @override
+  String get captionSizeLarge => '大';
+
+  @override
+  String get captionSizeExtraLarge => '特大';
+
+  @override
+  String get seeAll => '查看全部';
+
+  @override
+  String onDemandRowHeading(Object row, int count) {
+    return '$row · $count';
+  }
+
+  @override
+  String get scrollBack => '上一頁';
+
+  @override
+  String get scrollForward => '下一頁';
 }

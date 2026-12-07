@@ -29,6 +29,7 @@ import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 import 'package:nightingale_tv/library/library_index.dart';
 import 'package:nightingale_tv/main.dart';
 import 'package:nightingale_tv/playback/caption_size.dart';
+import 'package:nightingale_tv/playback/caption_style.dart';
 import 'package:nightingale_tv/playback/exo_tuner_player.dart';
 import 'package:nightingale_tv/playback/subtitles.dart' show subtitleLabel;
 import 'package:nightingale_tv/playback/tuner.dart';
@@ -57,7 +58,6 @@ final _env = <String, String?>{
 // ignore: avoid_print
 void _say(String s) => print('CAP $s');
 
-const _captionBackground = Color(0xaa000000);
 const _imageCodecs = {'pgssub', 'hdmv_pgs_subtitle', 'dvdsub', 'dvd_subtitle', 'dvbsub', 'dvb_subtitle'};
 
 void main() {
@@ -208,12 +208,16 @@ void main() {
       _say('holding on cue "${cue()}"');
     }
 
-    Finder captionText() => find.byWidgetPredicate((w) => w is Text && w.style?.backgroundColor == _captionBackground && w.data != captionSampleText);
+    /// The text caption on the picture (caption-style's renderer), not the
+    /// picker's sample line.
+    Finder captionText() => find.descendant(
+        of: find.byWidgetPredicate((w) => w is CaptionText && !w.lines.contains(captionSampleText)), matching: find.byType(Text));
 
-    /// The caption's drawn size on the canvas: font size × box scale.
+    /// The caption's drawn size on the canvas: the renderer scales the font
+    /// by the box.
     double captionPx() {
-      final t = tester.widget<Text>(captionText().first);
-      return t.textScaler!.scale(t.style!.fontSize!);
+      final t = tester.widget<Text>(captionText().last);
+      return t.style!.fontSize!;
     }
 
     String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
@@ -269,8 +273,8 @@ void main() {
     Set<String> sizeLabels() => {for (final s in CaptionSize.values) s.label};
 
     double samplePx() {
-      final t = tester.widget<Text>(find.text(captionSampleText));
-      return t.textScaler!.scale(t.style!.fontSize!);
+      final t = tester.widget<Text>(find.text(captionSampleText).last);
+      return t.style!.fontSize!;
     }
 
     /// Left opens the transport bar, Down reaches Restart; Live, then

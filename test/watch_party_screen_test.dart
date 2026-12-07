@@ -14,8 +14,10 @@ import 'package:nightingale_tv/sharing/share_client.dart';
 import 'package:nightingale_tv/sharing/share_service.dart';
 import 'package:nightingale_tv/sharing/watch_party.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart' show MenuScreen;
+import 'package:nightingale_tv/ui/portrait_watch_screen.dart' show PortraitWatchScreen;
 import 'package:nightingale_tv/ui/sharing_screen.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
+import 'package:nightingale_tv/ui/widgets/destination_switch.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'fake_party.dart';
@@ -435,6 +437,9 @@ void main() {
     await joined(tester);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(PartyMembersChip), findsOneWidget);
+    // No Guide | On Demand bar in a party (portrait-layout, on-demand-navigation D3).
+    expect(find.byType(PortraitWatchScreen), findsOneWidget);
+    expect(find.byType(DestinationBar), findsNothing);
     final popcorn = find.byWidgetPredicate((w) => w is ReactionImage && w.emoji == '🍿');
     expect(popcorn, findsOneWidget);
     await tester.tap(popcorn);

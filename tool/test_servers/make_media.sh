@@ -4,8 +4,9 @@
 #   silent act breaks), one show each in H.264/AAC, HEVC Main10/AC-3 and
 #   H.264/DTS; 2 movies; 4 subtitle test movies (two embedded tracks neither
 #   flagged default, one embedded default track, an external .en.srt sidecar
-#   only, and HEVC Main10 with an embedded default track), every cue naming
-#   its track and time; 2 audio track test movies (audio-tracks D10: four
+#   only, and HEVC Main10 with an embedded default track), a PGS movie (an
+#   image track, English, beside an SRT Spanish one: caption-style), every
+#   cue naming its track and time; 2 audio track test movies (audio-tracks D10: four
 #   AAC tracks at -10/-20/-30/-40 dB with languages, titles and dispositions,
 #   so volumedetect tells which plays); a Commercials folder of 40 clips and
 #   a chaptered reel; 30 tagged songs; 6 music videos.
@@ -198,6 +199,26 @@ spawn subbed "$sub Transcode (2026)/Sub Test Transcode (2026).mkv" $SUB_SECS "Su
 ext="$sub External (2026)/Sub Test External (2026)"
 spawn subbed "$ext.mkv" $SUB_SECS "Sub Test External" "$H264_SUB" ""
 [[ -s "$ext.en.srt" ]] || { mkdir -p "$(dirname "$ext")"; srt "$ext.en.srt" $SUB_SECS "EXTERNAL SIDECAR"; }
+
+# pgs_subbed <out.mkv> <seconds> <label>: an English PGS track (picture
+# subtitles, make_pgs.py; ffmpeg can't encode them) and a Spanish SRT one.
+pgs_subbed() {
+  local out="$1" secs="$2" label="$3"
+  [[ -s "$out" ]] && return 0
+  local stem="$TMP/$(basename "$out" .mkv)"
+  video "$stem.base.mkv" "$secs" "$label" "$H264_SUB" "$AAC"
+  python3 "$(dirname "$0")/make_pgs.py" "$stem.sup" "$secs" "PGS ENGLISH"
+  srt "$stem.srt" "$secs" "TEXT SPANISH"
+  mkdir -p "$(dirname "$out")"
+  local tmp="${out%.mkv}.part.mkv"
+  ffmpeg -hide_banner -loglevel error -y -i "$stem.base.mkv" -i "$stem.sup" -i "$stem.srt" \
+    -map 0:v -map 0:a -map 1:0 -map 2:0 -c copy -c:s:1 srt \
+    -metadata:s:s:0 language=eng -metadata:s:s:1 language=spa -disposition:s:0 0 -disposition:s:1 0 \
+    -default_mode passthrough "$tmp"
+  mv "$tmp" "$out"
+  rm -f "$stem.base.mkv" "$stem.sup" "$stem.srt"
+}
+spawn pgs_subbed "$sub PGS (2026)/Sub Test PGS (2026).mkv" $SUB_SECS "Sub Test PGS"
 wait
 running=0
 

@@ -238,6 +238,18 @@ class MainActivity : FlutterActivity() {
                     "captionFontScale" -> result.success(
                         (getSystemService(CAPTIONING_SERVICE) as? CaptioningManager)?.fontScale?.toDouble()
                     )
+                    // The system's caption style (caption-style D3), its colors
+                    // as ARGB with whether each is set; Dart maps it to the
+                    // nearest options.
+                    "captionStyle" -> result.success(systemCaptionStyle())
+                    // The system's Captions switch and caption language
+                    // (caption-style D4).
+                    "captionsEnabled" -> result.success(
+                        (getSystemService(CAPTIONING_SERVICE) as? CaptioningManager)?.isEnabled == true
+                    )
+                    "captionLocale" -> result.success(
+                        (getSystemService(CAPTIONING_SERVICE) as? CaptioningManager)?.locale?.toLanguageTag()
+                    )
                     // The system's audio description setting (audio-tracks D8):
                     // Android 13 added it; earlier versions have none.
                     "audioDescriptionRequested" -> result.success(
@@ -333,6 +345,36 @@ class MainActivity : FlutterActivity() {
 
     /** The name Jellyfin shows: the one set in Android's settings, or the
      *  maker and model ("NVIDIA SHIELD Android TV"). */
+    /// CaptioningManager's user style (a system preset's look, or the
+    /// custom one): each color as ARGB with whether the system sets it, the
+    /// edge type, and the typeface as the setting names it ("serif",
+    /// "sans-serif-monospace"), or null for the default.
+    private fun systemCaptionStyle(): Map<String, Any?>? {
+        val manager = getSystemService(CAPTIONING_SERVICE) as? CaptioningManager ?: return null
+        val style = manager.userStyle
+        val typeface = Settings.Secure.getString(contentResolver, "accessibility_captioning_typeface")
+            ?.takeIf { it.isNotEmpty() && it != "default" }
+            ?: when (style.typeface) {
+                null -> null
+                android.graphics.Typeface.MONOSPACE -> "monospace"
+                android.graphics.Typeface.SERIF -> "serif"
+                android.graphics.Typeface.DEFAULT -> null
+                else -> "sans-serif"
+            }
+        return mapOf(
+            "foreground" to style.foregroundColor,
+            "foregroundSet" to style.hasForegroundColor(),
+            "background" to style.backgroundColor,
+            "backgroundSet" to style.hasBackgroundColor(),
+            "window" to style.windowColor,
+            "windowSet" to style.hasWindowColor(),
+            "edgeType" to if (style.hasEdgeType()) style.edgeType else -1,
+            "edgeColor" to style.edgeColor,
+            "edgeColorSet" to style.hasEdgeColor(),
+            "typeface" to typeface,
+        )
+    }
+
     private fun deviceName(): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
             val named = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)

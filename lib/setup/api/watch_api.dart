@@ -357,8 +357,9 @@ extension _WatchApi on SetupServer {
             if (t.isForced) 'forced': true,
           },
       ];
-      answer['captionLanguage'] = app.settings.playback.captionLanguage;
+      answer['captionLanguage'] = app.captionLanguage;
       answer['captionSize'] = app.captionSize.value.name;
+      answer['captionStyle'] = CaptionStyle.lookJson(app.settings.playback.captionStyle);
     }
     return answer;
   }

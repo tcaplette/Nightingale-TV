@@ -5426,5 +5426,65 @@
       }
     }
   },
-  "audioOnlyOne": "Only one audio track"
+  "audioOnlyOne": "Only one audio track",
+  "captionStyleRow": "Style",
+  "captionStyleTitle": "Caption style",
+  "captionUseSystemStyle": "Use system style",
+  "captionPresetDefault": "Default",
+  "captionWhiteOnBlack": "White on black",
+  "captionBlackOnWhite": "Black on white",
+  "captionYellowOnBlack": "Yellow on black",
+  "captionYellowOnBlue": "Yellow on blue",
+  "captionCustom": "Custom",
+  "captionCustomize": "Customize",
+  "captionStyleFixed": "These captions keep their own look, so their style can't change here.",
+  "captionTextColor": "Text color",
+  "captionTextOpacity": "Text opacity",
+  "captionBackgroundColor": "Background color",
+  "captionBackgroundOpacity": "Background opacity",
+  "captionEdge": "Edge",
+  "captionFont": "Font",
+  "captionColorWhite": "White",
+  "captionColorYellow": "Yellow",
+  "captionColorGreen": "Green",
+  "captionColorCyan": "Cyan",
+  "captionColorBlue": "Blue",
+  "captionColorMagenta": "Magenta",
+  "captionColorRed": "Red",
+  "captionColorBlack": "Black",
+  "captionEdgeNone": "None",
+  "captionEdgeOutline": "Outline",
+  "captionEdgeDropShadow": "Drop shadow",
+  "captionEdgeRaised": "Raised",
+  "captionEdgeDepressed": "Depressed",
+  "captionFontDefault": "Default",
+  "captionFontSans": "Sans-serif",
+  "captionFontSerif": "Serif",
+  "captionFontMono": "Monospace",
+  "captionPercent": "{percent}%",
+  "@captionPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "captionSizeSmall": "Small",
+  "captionSizeMedium": "Medium",
+  "captionSizeLarge": "Large",
+  "captionSizeExtraLarge": "Extra large",
+  "seeAll": "See all",
+  "onDemandRowHeading": "{row} · {count}",
+  "@onDemandRowHeading": {
+    "placeholders": {
+      "row": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scrollBack": "Scroll back",
+  "scrollForward": "Scroll forward"
 }

@@ -157,6 +157,43 @@ abstract final class PlatformInfo {
     }
   }
 
+  /// The system's caption style (CaptioningManager's user style:
+  /// `foreground`, `background`, `window` and `edgeColor` as ARGB, each with
+  /// a `…Set` flag where the system can say it's unset, `edgeType`, and
+  /// `typeface` as a family name or null); null where there's none.
+  static Future<Map<Object?, Object?>?> captionStyle() async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<Map<Object?, Object?>>('captionStyle');
+    } on Object catch (e) {
+      debugPrint('Caption style unavailable: $e');
+      return null;
+    }
+  }
+
+  /// Whether the system's Captions switch is on; false where there's none.
+  static Future<bool> captionsEnabled() async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('captionsEnabled') ?? false;
+    } on Object catch (e) {
+      debugPrint('Captions switch unavailable: $e');
+      return false;
+    }
+  }
+
+  /// The system's caption language as a language tag (`es`, `es-MX`); null
+  /// where there's none or it isn't set.
+  static Future<String?> captionLocale() async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<String>('captionLocale');
+    } on Object catch (e) {
+      debugPrint('Caption language unavailable: $e');
+      return null;
+    }
+  }
+
   /// Whether the system's "Audio description" accessibility setting is on
   /// (Android 13 and later, audio-tracks D8); false elsewhere, and when it
   /// can't be read.

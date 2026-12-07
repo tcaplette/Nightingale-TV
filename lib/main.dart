@@ -575,7 +575,7 @@ class _ProfileSessionState extends State<ProfileSession> {
   /// place if the viewer was behind or paused.
   Future<void> _onShow() async {
     // The system caption size may have changed while the app was away.
-    unawaited(widget.app.readSystemCaptionSize());
+    unawaited(widget.app.readSystemCaptions());
     await _hiding;
     // The trial ran out while away: the Unlock screen, not the TV.
     if (!mounted || unlockStateOf(HouseholdScope.read(context)).blocked) return;

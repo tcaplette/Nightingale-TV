@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/playback/caption_size.dart';
+import 'package:nightingale_tv/playback/caption_style.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nightingale_tv/web_admin/api_client.dart';
@@ -422,6 +424,36 @@ void main() {
       expect(find.byType(PlayerPage), findsNothing);
     });
 
+    testWidgets('captions in the profile\'s style and size: Yellow on blue, Large', (tester) async {
+      api.captionStyle = CaptionStyle.lookJson(const CaptionStyle(CaptionPreset.yellowOnBlue));
+      api.captionSize = 'large';
+      await openAlpha(tester);
+      await tester.tap(find.byKey(const ValueKey('player-captions')), kind: PointerDeviceKind.mouse);
+      await wait(tester, 1);
+      await tester.tap(find.text('English'), kind: PointerDeviceKind.mouse);
+      await wait(tester, 4);
+      final caption = tester.widget<CaptionText>(find.byKey(const ValueKey('player-caption')));
+      expect(caption.lines, ['Hello there.']);
+      expect(caption.look.textColor, CaptionColor.yellow);
+      expect(caption.look.background, const Color(0xff0000ff));
+      expect(caption.size, CaptionSize.large);
+      final text = tester.widget<Text>(find.text('Hello there.'));
+      expect(text.style!.color, const Color(0xffffff00));
+      expect(text.style!.background!.color, const Color(0xff0000ff));
+    });
+
+    testWidgets('a profile following the system style gets Default in the browser', (tester) async {
+      api.captionStyle = CaptionStyle.lookJson(null);
+      await openAlpha(tester);
+      await tester.tap(find.byKey(const ValueKey('player-captions')), kind: PointerDeviceKind.mouse);
+      await wait(tester, 1);
+      await tester.tap(find.text('English'), kind: PointerDeviceKind.mouse);
+      await wait(tester, 4);
+      final text = tester.widget<Text>(find.text('Hello there.'));
+      expect(text.style!.color, const Color(0xffffffff));
+      expect(text.style!.background!.color.toARGB32(), 0xaa000000);
+    });
+
     testWidgets('a YouTube channel from the strip opens YouTube\'s player', (tester) async {
       await openAlpha(tester);
       await tester.tap(find.byTooltip('Channels'), kind: PointerDeviceKind.mouse);
@@ -682,6 +714,10 @@ class _Frame extends YouTubeFrame {
 }
 
 class _Api {
+  /// The profile's caption size and resolved style, as the "now" answer
+  /// gives them.
+  String captionSize = 'medium';
+  Map<String, Object?>? captionStyle;
   bool full = false;
   bool seekFull = false;
 
@@ -792,7 +828,8 @@ class _Api {
             {'id': '3', 'language': 'fre', 'label': 'French', 'text': false},
           ],
           'captionLanguage': 'eng',
-          'captionSize': 'medium',
+          'captionSize': captionSize,
+          'captionStyle': ?captionStyle,
         });
       // On demand (on-demand-browse 4.2): Cheers S3E6 resumes at 14:20.
       case 'GET profiles/p1/ondemand':
