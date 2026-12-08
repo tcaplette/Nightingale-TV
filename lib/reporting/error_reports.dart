@@ -42,16 +42,73 @@ enum ForcedCheck {
   exit,
 
   /// `household.start()` held for 90 s, so the slow-start watchdog fires.
-  slowstart;
+  slowstart,
+
+  /// `kill(getpid(), SIGKILL)` right after the first channel rebuild's
+  /// work mark is saved, in the foreground (show-remap-exit-diagnosis D7).
+  workexit;
 
   /// The hook named [value], or null for none (or an unknown name).
   static ForcedCheck? parse(String? value) =>
       value == null ? null : values.where((c) => c.name == value.trim()).firstOrNull;
 }
 
-/// How the previous launch ended: Android's exit info, and whether it's
-/// reported as an "Unexpected exit".
-typedef _PreviousExit = ({Map<Object?, Object?>? info, bool report});
+/// How the previous launch ended: Android's exit info, whether it's
+/// reported as an "Unexpected exit", and which signals confirmed the same
+/// boot (`boot_check`).
+typedef _PreviousExit = ({Map<Object?, Object?>? info, bool report, String bootCheck});
+
+/// Heavy work the trail and the session record follow
+/// (show-remap-exit-diagnosis D3).
+enum WorkKind {
+  /// A library refresh, from the server reads through the last save.
+  libraryScan('library scan'),
+
+  /// The lineup fitted to the library (`_mergeLibraryIntoChannels`).
+  channelRebuild('channel rebuild'),
+
+  /// The reschedule after a break-plan change.
+  breakPlanChange('break plan change');
+
+  const WorkKind(this.label);
+
+  /// How the event and the trail name it.
+  final String label;
+
+  static WorkKind? parse(String name) => values.where((k) => k.name == name).firstOrNull;
+}
+
+/// One piece of heavy work under way: [end] it in a `finally`.
+class WorkMark {
+  WorkMark._(this.kind, this._entry, this._crumbs);
+
+  /// A mark that records nothing (reporting off).
+  WorkMark._off(this.kind)
+      : _entry = null,
+        _crumbs = false;
+
+  final WorkKind kind;
+  final BusyWork? _entry;
+  final bool _crumbs;
+  final _watch = Stopwatch()..start();
+  bool _ended = false;
+
+  /// Ends the mark: a "done in" or "failed after" crumb, and the work
+  /// leaves the session record (saved before this returns).
+  Future<void> end({bool failed = false}) {
+    if (_ended) return SynchronousFuture(null);
+    _ended = true;
+    final seconds = _watch.elapsed.inSeconds;
+    if (_crumbs) {
+      ErrorReports.breadcrumb('work', '${ErrorReports._capital(kind.label)} ${failed ? 'failed after' : 'done in'} $seconds s',
+          data: {'kind': kind.name, 'result': failed ? 'failed' : 'done', 'seconds': seconds});
+    }
+    final entry = _entry;
+    final record = ErrorReports._session;
+    if (entry == null || record == null) return SynchronousFuture(null);
+    return record.endBusy(entry);
+  }
+}
 
 /// Error reports to the Nightingale TV GlitchTip project (error-reporting).
 ///
@@ -208,6 +265,7 @@ abstract final class ErrorReports {
   static Future<void> _openSession(AppStorage storage, {required bool recording, DateTime? launchedAt}) async {
     final previous = await SessionRecord.read(storage);
     final boot = await PlatformInfo.bootId();
+    final uptime = await PlatformInfo.uptime();
     final mark = File(storage.pathOf(SessionRecord.cleanExitFile));
     try {
       if (await mark.exists()) {
@@ -229,6 +287,7 @@ abstract final class ErrorReports {
         recording: recording,
         started: launchedAt,
         boot: boot,
+        uptime: uptime,
         previous: previous);
     // Server mode is always "in front": only a stop is a clean exit.
     unawaited(record.attach(storage));
@@ -287,10 +346,27 @@ abstract final class ErrorReports {
   static const failureReasons = {'crash', 'crash_native', 'anr', 'low_memory', 'excessive_resource_usage'};
 
   /// The device restarted (or was powered off) between [previous] and
-  /// [current]: both boot identities are known and differ.
+  /// [current]: both boot identities are known and differ, or both times
+  /// since boot are known and [current]'s is lower
+  /// (show-remap-exit-diagnosis D4).
   static bool restartedSince(SessionRecord previous, SessionRecord? current) {
     final before = previous.boot, now = current?.boot;
-    return before != null && now != null && before != now;
+    if (before != null && now != null && before != now) return true;
+    final upBefore = previous.uptime, upNow = current?.uptime;
+    return upBefore != null && upNow != null && upNow < upBefore;
+  }
+
+  /// Which signals confirmed that [current] runs in [previous]'s boot:
+  /// `boot count + uptime`, `boot count`, `uptime` or `unknown`.
+  static String bootCheck(SessionRecord previous, SessionRecord? current) {
+    final boot = previous.boot != null && current?.boot != null && previous.boot == current!.boot;
+    final uptime = previous.uptime != null && current?.uptime != null && current!.uptime! >= previous.uptime!;
+    return switch ((boot, uptime)) {
+      (true, true) => 'boot count + uptime',
+      (true, false) => 'boot count',
+      (false, true) => 'uptime',
+      (false, false) => 'unknown',
+    };
   }
 
   /// The trail crumb for a previous session a device restart ended.
@@ -330,7 +406,7 @@ abstract final class ErrorReports {
     final restarted = restartedSince(previous, _session);
     final report = wasUnexpectedExit(previous, exitReason: reason, restarted: restarted);
     if (!report && restarted && !userEnded(reason)) _restartCrumb();
-    return (info: info, report: report);
+    return (info: info, report: report, bootCheck: bootCheck(previous, _session));
   }
 
   static void _restartCrumb() {
@@ -342,13 +418,16 @@ abstract final class ErrorReports {
     final previous = _previous;
     _previous = null;
     if (previous == null || !_running) return;
-    if (exit != null && exit.report) await _sendUnexpectedExit(previous, exit.info);
+    if (exit != null && exit.report) await _sendUnexpectedExit(previous, exit.info, bootCheck: exit.bootCheck);
     if (wasSlowStart(previous)) await sendSlowStart(previous, SlowStartReason.previousLaunch);
   }
 
-  static Future<void> _sendUnexpectedExit(SessionRecord previous, Map<Object?, Object?>? exit) async {
+  static Future<void> _sendUnexpectedExit(SessionRecord previous, Map<Object?, Object?>? exit,
+      {required String bootCheck}) async {
     final reason = exit?['reason'] as String?;
     final contexts = Contexts();
+    final alive = previous.lastAlive;
+    final relaunch = _session?.started.difference(alive).inSeconds;
     contexts['previous_session'] = {
       'id': previous.id,
       'version': previous.version,
@@ -357,6 +436,10 @@ abstract final class ErrorReports {
       'stage': previous.stage,
       'library': previous.library,
       'steps': StartupTrail.describeSteps(previous),
+      'last_alive': alive.toUtc().toIso8601String(),
+      if (relaunch != null && relaunch >= 0) 'relaunch_after_s': relaunch,
+      'busy': describeBusy(previous),
+      'boot_check': bootCheck,
     };
     if (previous.memory case final m?) contexts['memory'] = m.toContext();
     // The dying session's servers, not this one's (multi-server-memory D6).
@@ -379,11 +462,51 @@ abstract final class ErrorReports {
         'previous_version': previous.version,
         'stage': previous.stage ?? 'none',
         'exit_reason': ?reason,
+        'busy_at_exit': busyAtExit(previous),
+        'memory_at_exit': memoryAtExit(previous),
       },
       contexts: contexts,
     );
     keepTrail(event.eventId, [for (final t in previous.trail) t.toBreadcrumb()]);
     await Sentry.captureEvent(event, withScope: (scope) => scope.clearBreadcrumbs());
+  }
+
+  /// The work in progress when [previous] was last alive: "channel rebuild
+  /// for 20 s", in start order.
+  static List<String> describeBusy(SessionRecord previous) {
+    final alive = previous.lastAlive;
+    return [
+      for (final b in previous.busy)
+        '${WorkKind.parse(b.kind)?.label ?? b.kind} for ${alive.difference(b.since).inSeconds.clamp(0, 1 << 31)} s',
+    ];
+  }
+
+  /// Tag `busy_at_exit`: the work in progress's labels in start order, or
+  /// `none`.
+  static String busyAtExit(SessionRecord previous) => previous.busy.isEmpty
+      ? 'none'
+      : [for (final b in previous.busy) WorkKind.parse(b.kind)?.label ?? b.kind].join(', ');
+
+  /// A critical memory-trim warning this close before the session was last
+  /// alive counts as dying under memory pressure (D6).
+  static const memoryWarningWindow = Duration(minutes: 2);
+
+  /// Android's trim levels that mean memory is about to run out.
+  static const criticalTrimLevels = {'RUNNING_CRITICAL', 'COMPLETE'};
+
+  /// Tag `memory_at_exit` (D6): `low`, `near_low`, `ok` or `unknown`.
+  static String memoryAtExit(SessionRecord previous) {
+    final sample = previous.memory;
+    if (sample?.lowMemory ?? false) return 'low';
+    final alive = previous.lastAlive;
+    final critical = previous.trail.any((t) =>
+        t.category == 'memory' &&
+        criticalTrimLevels.contains(t.data?['level']) &&
+        !t.at.isAfter(alive) &&
+        alive.difference(t.at) <= memoryWarningWindow);
+    if (critical) return 'low';
+    if (sample == null) return 'unknown';
+    return sample.nearLow ? 'near_low' : 'ok';
   }
 
   /// "Slow start" (crash-visibility D4): about this launch from the
@@ -539,7 +662,7 @@ abstract final class ErrorReports {
 
   /// Breadcrumb categories the app records itself; everything else (the
   /// SDK's HTTP, console and lifecycle trail) is dropped.
-  static const categories = {'navigation', 'tune', 'server', 'error', 'startup', 'memory', 'lifecycle'};
+  static const categories = {'navigation', 'tune', 'server', 'error', 'startup', 'memory', 'lifecycle', 'work'};
 
   @visibleForTesting
   static Breadcrumb? filterBreadcrumb(Breadcrumb? crumb, Hint hint) {
@@ -660,6 +783,62 @@ abstract final class ErrorReports {
     if (_crumbsToSdk) unawaited(Sentry.addBreadcrumb(crumb));
   }
 
+  // ---- Heavy work (show-remap-exit-diagnosis D3) ------------------------------
+
+  /// Marks [kind] as under way: a "started" crumb with [counts] (numbers
+  /// only), and the work in the session record, saved before this returns.
+  /// With reporting off it records nothing. End the mark in a `finally`.
+  static Future<WorkMark> startWork(WorkKind kind, {Map<String, int>? counts}) {
+    final record = _session;
+    final keep = record != null && record.recording;
+    if (!keep && !_crumbsToSdk) return SynchronousFuture(WorkMark._off(kind));
+    final described = counts == null || counts.isEmpty
+        ? ''
+        : ' (${[for (final e in counts.entries) '${e.value} ${e.value == 1 && e.key.endsWith('s') ? e.key.substring(0, e.key.length - 1) : e.key}'].join(', ')})';
+    breadcrumb('work', '${_capital(kind.label)} started$described', data: {'kind': kind.name, ...?counts});
+    if (!keep) return SynchronousFuture(WorkMark._(kind, null, true));
+    final entry = BusyWork(kind.name, record.now());
+    return record.startBusy(entry).then((_) {
+      if (kind == WorkKind.channelRebuild) _workExitCheck(record);
+      return WorkMark._(kind, entry, true);
+    });
+  }
+
+  /// Runs [body] inside a [kind] mark, ending it as failed when it throws.
+  static Future<T> work<T>(WorkKind kind, Future<T> Function() body, {Map<String, int>? counts}) async {
+    final mark = await startWork(kind, counts: counts);
+    var failed = true;
+    try {
+      final result = await body();
+      failed = false;
+      return result;
+    } finally {
+      await mark.end(failed: failed);
+    }
+  }
+
+  static String _capital(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+  /// The `workexit` hook fired already: it kills once.
+  static bool _workExitFired = false;
+
+  /// How the `workexit` hook kills the app; tests count the calls instead.
+  @visibleForTesting
+  static void Function() debugKill = NativeFault.killSelf;
+
+  /// Sets the live-check hook, in tests.
+  @visibleForTesting
+  static set debugForced(String? value) => _forced = value;
+
+  /// The `workexit` hook: a channel rebuild's mark is saved; the app dies
+  /// now if it's in front (once: a rebuild in the background waits for the
+  /// next).
+  static void _workExitCheck(SessionRecord record) {
+    if (_workExitFired || !record.foreground || ForcedCheck.parse(_forced) != ForcedCheck.workexit) return;
+    _workExitFired = true;
+    debugKill();
+  }
+
   static Future<String?> _readForced() async =>
       PlatformInfo.isAndroid ? await PlatformInfo.forcedError() : Platform.environment['NTV_FORCE_ERROR'];
 
@@ -695,7 +874,7 @@ abstract final class ErrorReports {
             if (_session?.foreground ?? true) NativeFault.killSelf();
           });
         });
-      case ForcedCheck.slowstart || null:
+      case ForcedCheck.slowstart || ForcedCheck.workexit || null:
         break;
     }
     return check;
@@ -772,6 +951,8 @@ abstract final class ErrorReports {
     _session = null;
     _previous = null;
     _forced = null;
+    _workExitFired = false;
+    debugKill = NativeFault.killSelf;
     _ownTrails.clear();
     _serverMode = false;
     serversContext = null;

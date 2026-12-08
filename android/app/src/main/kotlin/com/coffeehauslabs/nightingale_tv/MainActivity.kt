@@ -269,13 +269,14 @@ class MainActivity : FlutterActivity() {
                     }
                     // Crash visibility (crash-visibility D2, D5): memory
                     // samples, the previous process's exit reason, this
-                    // boot's identity, and the session the clean-exit mark
-                    // names.
+                    // boot's identity and time since boot, and the session
+                    // the clean-exit mark names.
                     "memoryInfo" -> result.success(CrashVisibility.memoryInfo(this))
                     "exitReason" -> result.success(
                         CrashVisibility.exitReason(this, (call.arguments as Number).toLong())
                     )
                     "bootId" -> result.success(CrashVisibility.bootId(this))
+                    "uptime" -> result.success(CrashVisibility.uptime())
                     "sessionId" -> {
                         sessionId = call.arguments as? String
                         result.success(null)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Linux release the Docker image downloads (docker-web-admin D10):
-#   dist/nightingale-tv-linux-x64-<version>.tar.gz and its .sha256
+#   dist/nightingale-tv-linux-<arch>-<version>.tar.gz and its .sha256
+# <arch> is this machine's: x64 (x86_64) or arm64 (aarch64), docker-arm64 D3.
 # The Linux app's bundle, with the web admin in its web/ folder (where server
 # mode serves it from). Fails if either doesn't build, so a shared model that
 # picks up dart:io fails the release instead of shipping.
@@ -27,14 +28,20 @@ source tool/youtube_client.sh
 youtube_client_check
 
 VERSION="${1:-$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)}"
-FILE="nightingale-tv-linux-x64-${VERSION}.tar.gz"
+# Flutter's own architecture names (build/linux/<arch>/...).
+case "$(uname -m)" in
+  x86_64) ARCH=x64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
+  *) echo "Nightingale TV's Linux release builds on x86_64 or aarch64 machines (not $(uname -m))" >&2; exit 1 ;;
+esac
+FILE="nightingale-tv-linux-${ARCH}-${VERSION}.tar.gz"
 # NTV_DIST puts the archive in another folder, like dist/1.2.4.
 DIST="${NTV_DIST:-dist}"
 mkdir -p "$DIST"
 DIST="$(cd "$DIST" && pwd)"
 # The debug file of the Dart code (library-scan-anr D3), for
 # tool/symbolize_event.py. Kept beside the archive, never inside it.
-DEBUG="$DIST/symbols/libapp-linux-x64.debug"
+DEBUG="$DIST/symbols/libapp-linux-${ARCH}.debug"
 mkdir -p "$DIST/symbols"
 SAVING="$(debug_files_fresh "$DEBUG")"
 
@@ -43,8 +50,8 @@ debug_files_keep "$SAVING" "$DEBUG"
 tool/build_web_admin.sh
 
 # Where `flutter build linux` puts the app: the default flavor's folder
-# (pubspec default-flavor: free), not build/linux/x64/release.
-BUNDLE=build/linux/x64/free/release/bundle
+# (pubspec default-flavor: free), not build/linux/<arch>/release.
+BUNDLE=build/linux/$ARCH/free/release/bundle
 rm -rf "$BUNDLE/web"
 cp -r build/web "$BUNDLE/web"
 # The service worker isn't used (--pwa-strategy=none leaves a stub).

@@ -9,13 +9,51 @@ import 'package:nightingale_tv/channels/lineup_allocator.dart';
 import 'package:nightingale_tv/channels/program_block.dart';
 import 'package:nightingale_tv/channels/show_key_remap.dart';
 import 'package:nightingale_tv/commercials/break_plan.dart';
+import 'package:nightingale_tv/commercials/commercial_pool.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
+import 'package:nightingale_tv/library/index_builder.dart';
 import 'package:nightingale_tv/library/library_index.dart';
 import 'package:nightingale_tv/live/live_data.dart';
 import 'package:nightingale_tv/live/live_source.dart';
+import 'package:nightingale_tv/reporting/error_reports.dart';
+import 'package:nightingale_tv/reporting/session_record.dart';
+import 'package:nightingale_tv/server/media_server.dart';
 
 import 'fixtures.dart';
 import 'lineup_fixture.dart';
+
+/// [index] with [series] (and their [episodes]) added.
+LibraryIndex withShows(LibraryIndex index, List<SeriesEntry> series, {List<MediaEntry> episodes = const []}) => LibraryIndex(
+    series: [...index.series, ...series],
+    episodes: [...index.episodes, ...episodes],
+    movies: index.movies,
+    fetchedAt: index.fetchedAt);
+
+/// A server whose scan is [index] as it is.
+class _IndexServer implements MediaServer {
+  _IndexServer(this.index, {this.error});
+
+  final LibraryIndex index;
+
+  /// The scan fails with this instead.
+  final Object? error;
+
+  @override
+  Future<LibraryIndex> fetchLibraryIndex(
+          {List<CommercialPool> pools = const [],
+          Set<String> channelRoots = const {},
+          bool providerIds = false,
+          void Function(String status)? onStatus,
+          void Function(List<ServerLibrary> libraries)? onLibraries,
+          IndexFinish? finish}) async =>
+      error == null ? index : throw error!;
+
+  @override
+  void close() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// What breaks the lineup rules (lineup-rewrite, generated-lineup): a
 /// title airing on two generated channels, their loops and generated blocks
@@ -234,6 +272,63 @@ void main() {
       expect(block.source.seriesKeys, ['show b|2009']);
       expect([for (final s in block.lineup) '${s.seriesKey}×${s.count}'], ['show a|2001×2', 'show a|2001×1']);
     });
+
+    group('keys without a year part (show-remap-exit-diagnosis D1, D2)', () {
+      final mixed = withShows(fresh, const [
+        SeriesEntry(key: 'home:x:y', id: 'home-y', name: 'Summer 2019'),
+        SeriesEntry(key: 'yt:abc', id: 'yt-abc', name: 'A channel'),
+      ]);
+
+      test('the name match skips home videos and YouTube channels', () {
+        final remap = ShowKeyRemap(mixed, previous: old);
+        expect(remap.resolve('gone|1990'), isNull);
+        expect(remap.resolve('show a|'), 'show a|2001');
+        expect(remap.resolve('home:x:y'), 'home:x:y');
+        expect(remap.map('yt:abc'), 'yt:abc');
+        expect(ShowKeyRemap(mixed).resolve('gone|1990'), isNull, reason: 'without a previous index');
+      });
+
+      test('a key that fails to resolve changes nothing', () {
+        final custom = Channel(
+            id: 'custom',
+            number: 1,
+            name: 'custom',
+            icon: const ChannelIcon.builtin('tv'),
+            source: const ChannelSource(seriesKeys: ['show a|', 'gone|1990'], excluded: ['show b season 3|2009']),
+            order: PlaybackOrder.cyclic,
+            playlist: const [],
+            anchor: DateTime(2026));
+        final show = Channel(
+            id: 'auto:show:show a|',
+            number: 2,
+            name: 'Show A',
+            icon: const ChannelIcon.builtin('tv'),
+            auto: true,
+            source: const ChannelSource(seriesKeys: ['show a|']),
+            order: PlaybackOrder.cyclic,
+            playlist: const [],
+            anchor: DateTime(2026));
+        final block = ProgramBlock(
+            id: 'b',
+            title: 'b',
+            channelId: 'custom',
+            days: {1},
+            startMinute: 0,
+            endMinute: 60,
+            source: const ChannelSource(seriesKeys: ['show b season 4|']),
+            order: PlaybackOrder.cyclic,
+            playlist: const [],
+            anchor: DateTime(2026),
+            lineup: [LineupSlot(seriesKey: 'show a|', count: 2), LineupSlot(seriesKey: 'broken|')]);
+        final sources = (custom.source, show.source, block.source, block.lineup);
+        final error = StateError('resolve failed');
+        final remap = ShowKeyRemap(mixed, previous: old)..debugResolve = (k) => k == 'broken|' ? throw error : null;
+        expect(() => remap.apply([custom, show], [block]), throwsA(same(error)));
+        expect((custom.source, show.source, block.source, block.lineup), sources, reason: 'nothing half-remapped');
+        expect(custom.source.seriesKeys, ['show a|', 'gone|1990']);
+        expect(show.id, 'auto:show:show a|');
+      });
+    });
   });
 
   group('refreshes', () {
@@ -255,6 +350,65 @@ void main() {
       app.client = library.jellyfinServer();
       await app.refreshLibrary(background: true);
     }
+
+    /// A share's home videos, or a subscribed YouTube channel, beside
+    /// Jellyfin's shows; a custom channel's show leaves and Show F gains a
+    /// season (show-remap-exit-diagnosis 1.4).
+    Future<void> showLeavesBeside(SeriesEntry other) async {
+      final library = FixtureLibrary.standard();
+      MediaEntry clip(int i) => MediaEntry(
+          id: '${other.id}-$i', kind: MediaKind.episode, title: 'Clip $i', runtime: const Duration(minutes: 20),
+          seriesKey: other.key, seriesId: other.id, seriesName: other.name, season: 1, episode: i);
+      LibraryIndex withOther(LibraryIndex index) => withShows(index, [other], episodes: [for (var i = 1; i <= 6; i++) clip(i)]);
+      final before = withOther(library.index(ServerShape.jellyfin));
+      final gone = before.series.firstWhere((s) => s.name == 'Show E').key;
+      final grows = before.series.firstWhere((s) => s.name == 'Show F').key;
+      expect(gone, contains('|'));
+      app = await signedInApp(dir, before, editChannels: (channels) {
+        channels.add({
+          ...channels.firstWhere((c) => (c['id'] as String).startsWith('auto:show:')),
+          'id': 'custom:gone',
+          'number': 40,
+          'name': 'Gone show',
+          'auto': false,
+          'source': ChannelSource(seriesKeys: [gone], includeEpisodes: true).toJson(),
+        });
+      });
+      final f = library.items.firstWhere((i) => i.name == 'Show F');
+      final after = library.copyWith(items: [
+        for (final i in library.items)
+          if (i.name == 'Show E') ...[] else if (i == f) f.withEpisodes([...f.episodes, for (var e = 1; e <= 10; e++) (9, e)]) else i,
+      ]);
+      final fresh = withOther(after.index(ServerShape.jellyfin));
+      final added = [for (final e in fresh.episodes) if (e.seriesKey == grows && e.season == 9) e.id];
+      expect(added, hasLength(10));
+      app.client = _IndexServer(fresh);
+      await app.refreshLibrary(background: true);
+      expect(app.syncError, isNull);
+      expect(app.library.seriesByKey.containsKey(gone), isFalse);
+      expect(app.library.seriesByKey.containsKey(other.key), isTrue);
+      expect(app.channelById('custom:gone')!.source.seriesKeys, [gone], reason: 'kept as it was');
+      final airing = {for (final c in app.allChannels) if (!c.isLive) ...c.playlist};
+      expect(airing, containsAll(added), reason: 'the new episodes are on their channels');
+      expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
+      await AppStorage.flushAll();
+      final storage = await AppStorage.at(dir);
+      final saved = LibraryIndex.fromJson((await storage.readJson('library.json'))! as Map<String, Object?>);
+      expect({for (final e in saved.episodes) e.id}, containsAll(added), reason: 'the library file is written');
+      final channels = (await storage.readJson('channels.json'))! as List;
+      final custom = channels.cast<Map<String, Object?>>().firstWhere((c) => c['id'] == 'custom:gone');
+      expect(ChannelSource.fromJson(custom['source']! as Map<String, Object?>).seriesKeys, [gone]);
+      final playlists = {for (final c in channels.cast<Map<String, Object?>>()) ...?(c['playlist'] as List?)?.cast<String>()};
+      expect(playlists, containsAll(added), reason: 'the channels file is written');
+    }
+
+    test('home videos on a share, a custom channel\'s show gone, new episodes: the refresh completes', () async {
+      await showLeavesBeside(const SeriesEntry(key: 'home:smb1:Summer 2019', id: 'home-summer', name: 'Summer 2019'));
+    });
+
+    test('a YouTube channel in the library, a custom channel\'s show gone, new episodes: the refresh completes', () async {
+      await showLeavesBeside(const SeriesEntry(key: 'yt:UCabcdefghijklmnop', id: 'yt-UCabc', name: 'A channel'));
+    });
 
     test('five refreshes keep the rules; user-built and live channels stay; a repeat changes nothing', () async {
       var library = FixtureLibrary.standard();
@@ -373,6 +527,67 @@ void main() {
       expect(a.playlist.toSet(), {for (final e in app.library.episodesBySeries['show a|2001']!) e.id});
       expect(app.scheduleFor(a)!.programAt(DateTime.now()).item, isNotNull);
       expect(lineupProblems(app.library, app.allChannels, app.blocks), isEmpty);
+    });
+  });
+
+  group('work marks (show-remap-exit-diagnosis D3)', () {
+    late Directory dir;
+    late AppState app;
+    late SessionRecord record;
+    setUp(() async => dir = await Directory.systemTemp.createTemp('nightingale_tv_work'));
+    tearDown(() async {
+      ErrorReports.debugSession = null;
+      await app.close();
+      await dir.delete(recursive: true);
+    });
+
+    /// The app's work crumbs from now on.
+    Future<void> watch() async {
+      app = await signedInApp(dir, FixtureLibrary.standard().index(ServerShape.jellyfin));
+      record = ErrorReports.debugSession =
+          SessionRecord(id: 'aaaabbbbcccc', version: '1.2.9', platform: 'linux', started: DateTime.now());
+    }
+
+    List<String?> work() => [for (final t in record.trail) if (t.category == 'work') t.message];
+
+    test('a refresh: scan started with its servers, the rebuild inside it, then the scan done', () async {
+      await watch();
+      final library = FixtureLibrary.standard();
+      app.client = library.jellyfinServer();
+      await app.refreshLibrary(background: true);
+      expect(work(), [
+        'Library scan started (1 server)',
+        matches(RegExp(r'^Channel rebuild started \(\d+ episodes, \d+ movies, \d+ channels\)$')),
+        'Channel rebuild done in 0 s',
+        'Library scan done in 0 s',
+      ]);
+      expect(record.busy, isEmpty);
+    });
+
+    test('a refresh that ends in a ServerException ends the scan as failed', () async {
+      await watch();
+      app.client = _IndexServer(LibraryIndex(series: const [], episodes: const [], movies: const [], fetchedAt: DateTime(2026)), error: ServerException('Server unreachable', statusCode: 500));
+      await app.refreshLibrary(background: true);
+      expect(app.syncError, isNotNull);
+      expect(work(), ['Library scan started (1 server)', 'Library scan failed after 0 s']);
+      expect(record.busy, isEmpty);
+    });
+
+    test('the Channels setting: one channel rebuild', () async {
+      await watch();
+      await app.setChannelLimit(app.minChannelLimit);
+      expect(work(), [startsWith('Channel rebuild started ('), 'Channel rebuild done in 0 s']);
+      expect(record.busy, isEmpty);
+    });
+
+    test('a break-plan change: one break plan change', () async {
+      await watch();
+      final n = app.allChannels.length;
+      await app.setGlobalPlan(app.settings.commercialPlan == BreakPlan.off ? BreakPlan.automatic : BreakPlan.off);
+      expect(work(), ['Break plan change started ($n channels)', 'Break plan change done in 0 s']);
+      await app.setChannelPlan(app.allChannels.first, BreakPlan.automatic);
+      expect(work(), hasLength(4));
+      expect(record.busy, isEmpty);
     });
   });
 

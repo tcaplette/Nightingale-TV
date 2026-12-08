@@ -290,6 +290,24 @@ abstract final class PlatformInfo {
 
   static const _linuxBootIdFile = '/proc/sys/kernel/random/boot_id';
 
+  /// Android's milliseconds since boot, deep sleep included
+  /// (show-remap-exit-diagnosis D4); null elsewhere or when it can't be
+  /// read. It resets only at boot.
+  static Future<int?> uptime() async {
+    if (debugUptime case final fake?) return fake();
+    if (!isAndroid) return null;
+    try {
+      return (await _channel.invokeMethod<num>('uptime'))?.toInt();
+    } on Object catch (e) {
+      debugPrint('Uptime unavailable: $e');
+      return null;
+    }
+  }
+
+  /// Stands in for [uptime], in tests.
+  @visibleForTesting
+  static Future<int?> Function()? debugUptime;
+
   /// This launch's session id, which Android writes as its clean-exit mark
   /// when the activity finishes (crash-visibility D2).
   static Future<void> setSessionId(String id) async {
@@ -310,5 +328,6 @@ abstract final class PlatformInfo {
     _renderer = null;
     _androidSdk = null;
     debugBootId = null;
+    debugUptime = null;
   }
 }

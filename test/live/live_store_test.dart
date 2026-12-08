@@ -72,4 +72,12 @@ void main() {
     await cache.delete('s');
     expect((await cache.load('s')).guide, isEmpty);
   });
+
+  test('a closed cache drops late writes: a refresh ending after the profile closed leaves no folder', () async {
+    final cache = LiveCache(dir);
+    cache.close();
+    await cache.saveState('s', LiveRefreshState(channelsAt: DateTime(2026), failures: 0));
+    await cache.saveChannels('s', const []);
+    expect(cache.dir.existsSync(), isFalse);
+  });
 }

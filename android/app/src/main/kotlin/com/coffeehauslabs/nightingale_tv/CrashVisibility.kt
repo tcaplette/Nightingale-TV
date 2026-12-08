@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import java.io.File
@@ -17,7 +18,8 @@ object CrashVisibility {
     /** Beside lib/reporting/session_record.dart's session.json. */
     private const val CLEAN_EXIT = "reports/clean_exit"
 
-    /** `ActivityManager.MemoryInfo`, in bytes. A cheap binder call. */
+    /** `ActivityManager.MemoryInfo`, in bytes, and [uptime]. A cheap
+     *  binder call. */
     fun memoryInfo(context: Context): Map<String, Any> {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val info = ActivityManager.MemoryInfo()
@@ -27,8 +29,14 @@ object CrashVisibility {
             "totalMem" to info.totalMem,
             "threshold" to info.threshold,
             "lowMemory" to info.lowMemory,
+            "uptime" to uptime(),
         )
     }
+
+    /** Milliseconds since boot, deep sleep included
+     *  (show-remap-exit-diagnosis D4): it resets only at boot, so a lower
+     *  value than a session last saw means the device restarted since. */
+    fun uptime(): Long = SystemClock.elapsedRealtime()
 
     /** Android 11+: the newest recorded exit of this app's process at or
      *  after [sinceMs] (the previous launch's start), or null. */
