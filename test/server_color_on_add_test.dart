@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/data/app_storage.dart';
 import 'package:nightingale_tv/l10n/tr.dart';
+import 'package:nightingale_tv/live/live_source.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/sign_in_flow.dart';
 import 'package:nightingale_tv/ui/guide_color_screen.dart';
@@ -200,6 +202,10 @@ void main() {
       for (final c in ServerColor.palette) {
         expect(find.byKey(ValueKey('color-${c.name}')), findsOneWidget);
       }
+      // Default first (servers-menu-default-colour), never "used by".
+      expect(tester.getRect(find.byKey(const ValueKey('color-default'))).top,
+          lessThan(tester.getRect(find.byKey(const ValueKey('color-purple'))).top));
+      expect(find.text(tr.colorDefault), findsOneWidget);
       expect(focusedColor(), 'color-green');
       final main = h.app.sourceName(h.app.servers.main.key)!;
       expect(find.text(tr.guideColorUsedBy(tr.colorPurple, main)), findsOneWidget);
@@ -260,6 +266,94 @@ void main() {
       await settle(tester);
       expect(find.byType(GuideColorScreen), findsNothing);
       expect(h.app.settings.serverColors[key], 'cocoa');
+    });
+    /// The Guide colour screen for [key], over a page.
+    Future<void> guideColor(WidgetTester tester, PortraitHarness h, String key) async {
+      await h.show(
+          tester,
+          Builder(
+              builder: (context) => Center(
+                  child: TextButton(
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GuideColorScreen(sourceKey: key))),
+                      child: const Text('Servers')))));
+      await tester.tap(find.text('Servers'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<(PortraitHarness, String)> twoServers(WidgetTester tester, {bool tv = true}) async {
+      runAs(TargetPlatform.android, television: tv);
+      setWindow(tester, tv ? const Size(1920, 1080) : narrowPhone);
+      final h = await PortraitHarness.start(tester);
+      final other = FakeServer('Attic', items: fakeItems(), url: 'http://a.example', serverId: 'a');
+      await tester.runAsync(() => h.app.addServer(other.session, other.client, refresh: false));
+      return (h, h.app.servers.all.last.key);
+    }
+
+    testWidgets('Guide colour: Default first; the D-pad picks it, saved as "default", then selected and focused',
+        (tester) async {
+      final (h, key) = await twoServers(tester);
+      await guideColor(tester, h, key);
+      final rows = [for (final t in tester.widgetList<TvToggle>(find.byType(TvToggle))) (t.key as ValueKey<String>?)?.value];
+      expect(rows.first, 'color-default');
+      expect(focusedColor(), 'color-green');
+      var redraws = 0;
+      void count() => redraws++;
+      h.app.addListener(count);
+      addTearDown(() => h.app.removeListener(count));
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+      }
+      expect(focusedColor(), 'color-default');
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await settle(tester);
+      expect(find.byType(GuideColorScreen), findsNothing);
+      expect(h.app.settings.serverColors[key], 'default');
+      expect(h.app.serverColors[key]!.isDefault, isTrue);
+      expect(redraws, greaterThan(0), reason: 'the guide is told to redraw at once');
+      // Open again: Default is selected and has the focus; the Jellyfin
+      // colour it left is no longer "used by".
+      await guideColor(tester, h, key);
+      expect(focusedColor(), 'color-default');
+      expect(tester.widget<TvToggle>(find.byKey(const ValueKey('color-default'))).on, isTrue);
+      expect(tester.widget<TvToggle>(find.byKey(const ValueKey('color-green'))).label, tr.colorGreen);
+    });
+
+    testWidgets('Guide colour: a pointer click picks Default', (tester) async {
+      final (h, key) = await twoServers(tester);
+      await guideColor(tester, h, key);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('color-default'))));
+      await tester.pump();
+      await mouse.down(tester.getCenter(find.byKey(const ValueKey('color-default'))));
+      await mouse.up();
+      await settle(tester);
+      expect(h.app.settings.serverColors[key], 'default');
+    });
+
+    testWidgets('Guide colour on a phone: a tap picks Default', (tester) async {
+      final (h, key) = await twoServers(tester, tv: false);
+      await guideColor(tester, h, key);
+      await tester.ensureVisible(find.byKey(const ValueKey('color-default')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('color-default')));
+      await settle(tester);
+      expect(h.app.settings.serverColors[key], 'default');
+    });
+
+    testWidgets("an M3U source's Guide colour offers Default too", (tester) async {
+      runAs(TargetPlatform.android, television: true);
+      setWindow(tester, const Size(1920, 1080));
+      final h = await PortraitHarness.start(tester);
+      final source = LiveSource(id: 'm3u1', kind: LiveSourceKind.m3u, name: 'Antenna', playlistUrl: 'http://m.example/l.m3u');
+      await tester.runAsync(() => h.app.addLiveSource(source, const []));
+      await guideColor(tester, h, 'live:m3u1');
+      expect(find.byKey(const ValueKey('color-default')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('color-default')));
+      await settle(tester);
+      expect(h.app.settings.serverColors['live:m3u1'], 'default');
     });
   });
 }

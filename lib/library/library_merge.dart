@@ -8,8 +8,11 @@ import 'library_index.dart';
 ///   shared means different titles);
 /// - otherwise episodes match on show key, season and episode number,
 ///   movies on title and year, songs on artist, album and title, music
-///   videos on artist and title. Episodes without numbers and movies without
-///   a year never match;
+///   videos on artist and title. A title ending in the movie's year,
+///   "Copper Moon (1991)" (Plex without a metadata agent names movies by
+///   their file), matches as "Copper Moon", and gives the year when the
+///   server gave none. Episodes without
+///   numbers and movies without a year never match;
 /// - commercials and home videos never merge.
 ///
 /// A merged entry keeps the id it had in [previous] while that copy exists,
@@ -58,6 +61,19 @@ Set<String> keptIds(LibraryIndex previous) =>
 
 String _norm(String s) => s.trim().toLowerCase();
 
+final _titleYear = RegExp(r'^(.*\S)\s*\((\d{4})\)$');
+
+/// [m]'s merge key: its title and year. A title ending in its year, "Copper
+/// Moon (1991)", counts as "Copper Moon"; with no year given, that one is
+/// the year.
+String? _movieKey(MediaEntry m) {
+  final named = _titleYear.firstMatch(m.title.trim());
+  final year = m.year ?? int.tryParse(named?.group(2) ?? '');
+  if (year == null) return null;
+  final title = named != null && int.parse(named.group(2)!) == year ? named.group(1)! : m.title;
+  return '${_norm(title)}|$year';
+}
+
 /// The merge so far, as parts are added in Play from order.
 class _Merge {
   _Merge(this.kept);
@@ -68,7 +84,7 @@ class _Merge {
     if (e.seriesKey == null || e.season == null || e.episode == null) return null;
     return '${e.seriesKey}|${e.season}|${e.episode}';
   });
-  final movies = _Groups((m) => m.year == null ? null : '${_norm(m.title)}|${m.year}');
+  final movies = _Groups(_movieKey);
   final songs = _Groups((s) => s.artist == null ? null : '${_norm(s.artist!)}|${_norm(s.album ?? '')}|${_norm(s.title)}');
   final musicVideos = _Groups((m) => m.artist == null ? null : '${_norm(m.artist!)}|${_norm(m.title)}');
   final commercials = <MediaEntry>[];

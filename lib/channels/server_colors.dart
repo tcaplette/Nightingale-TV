@@ -3,6 +3,7 @@ import 'dart:ui' show Color;
 
 import '../l10n/tr.dart';
 import '../server/media_server.dart';
+import '../theme/tv_theme.dart' show GuideTheme;
 
 /// One guide colour (guide-server-colors): a program's background, and the
 /// shade every other row of a channel takes.
@@ -10,10 +11,27 @@ class ServerColor {
   const ServerColor(this.name, this.cell, this.alternate);
 
   final String name;
+
+  /// Stored shades. [defaultColor]'s are the standard theme's, only a
+  /// fallback: draw with [cellIn] and [alternateIn].
   final Color cell;
   final Color alternate;
 
+  /// Default (servers-menu-default-colour D4): the guide's own theme
+  /// colour, as when server colours are off.
+  bool get isDefault => name == 'default';
+
+  /// The program cell's colour in the guide theme [g].
+  Color cellIn(GuideTheme g) => isDefault ? g.cell : cell;
+
+  /// Every other row's shade in the guide theme [g].
+  Color alternateIn(GuideTheme g) => isDefault ? g.cellAlt : alternate;
+
+  /// The channel band's colour in [g]: Default is the channel column's own.
+  Color bandIn(GuideTheme g) => isDefault ? g.channelColumn : cell;
+
   String get label => switch (name) {
+        'default' => tr.colorDefault,
         'purple' => tr.colorPurple,
         'green' => tr.colorGreen,
         'amber' => tr.colorAmber,
@@ -40,7 +58,13 @@ class ServerColor {
     ServerColor('wine', Color(0xFF6E1C2C), Color(0xFF601826)),
   ];
 
-  static ServerColor? byName(String? name) => palette.where((c) => c.name == name).firstOrNull;
+  /// The theme's own colour, first in every colour list. Not in [palette]:
+  /// it's never "next unused" and has no contrast of its own to check.
+  static final defaultColor =
+      ServerColor('default', GuideTheme.cableGuide.cell, GuideTheme.cableGuide.cellAlt);
+
+  static ServerColor? byName(String? name) =>
+      name == defaultColor.name ? defaultColor : palette.where((c) => c.name == name).firstOrNull;
 
   /// The colour each kind starts with.
   static String defaultFor(ServerKind? kind) => switch (kind) {
@@ -72,7 +96,8 @@ class ServerColor {
     for (final s in sources) {
       if (byName(saved[s.key]) case final c?) out[s.key] = c;
     }
-    final used = {for (final c in out.values) c.name};
+    // Default leaves its source's colour free for another source.
+    final used = {for (final c in out.values) if (!c.isDefault) c.name};
     for (final s in sources) {
       if (out.containsKey(s.key)) continue;
       var name = defaultFor(s.kind);

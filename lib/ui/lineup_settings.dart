@@ -7,6 +7,7 @@ import '../app_scope.dart';
 import '../app_state.dart';
 import '../l10n/tr.dart';
 import '../theme/tv_theme.dart';
+import 'widgets/settings_rows.dart';
 import 'widgets/tv_focus.dart';
 
 /// The one-time notice after the lineup was rebuilt for one home per title
@@ -71,7 +72,8 @@ abstract final class LineupRewriteNotice {
 String channelLimitLabel(AppState app, int? limit) =>
     limit == null ? tr.channelsAutomaticUpTo(app.maxChannelLimit) : '$limit';
 
-/// The TV menu's Channels row (lineup-rewrite D6): left and right step the
+/// The Channels page's Number of channels row (lineup-rewrite D6,
+/// menu-reorganization D7): left and right step the
 /// number (Automatic past the top), applied once the steps stop; OK, a
 /// click or a tap opens the picker. [guard] asks for a grown-up's PIN on a
 /// kid profile; while [locked], stepping waits for OK.
@@ -153,11 +155,12 @@ class _ChannelLimitButtonState extends State<ChannelLimitButton> {
         }
         return KeyEventResult.ignored;
       },
-      child: TvButton(
+      child: SettingsRow(
         key: ChannelLimitButton.buttonKey,
-        label: tr.channelsSetting(channelLimitLabel(app, value)),
-        icon: widget.locked ? Icons.lock : Icons.view_list,
-        expand: true,
+        label: tr.menuNumberOfChannels,
+        value: channelLimitLabel(app, value),
+        icon: Icons.view_list,
+        locked: widget.locked,
         onPressed: widget.guard(() async {
           _apply?.cancel();
           if (_stepping) {
@@ -176,61 +179,18 @@ class _ChannelLimitButtonState extends State<ChannelLimitButton> {
 /// The Channels picker: Automatic, then every number the library fills,
 /// the most first. Returns the choice (`(null,)` is Automatic), or null
 /// when backed out of.
-Future<(int?,)?> pickChannelLimit(BuildContext context, AppState app) => showDialog<(int?,)>(
-      context: context,
-      barrierColor: Colors.black87,
-      builder: (context) {
-        final g = context.guide;
-        final current = app.settings.generatedChannelLimit;
-        final choices = [null, for (var n = app.maxChannelLimit; n >= app.minChannelLimit; n--) n];
-        return Dialog(
-          backgroundColor: g.panel,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(g.radius * 2),
-            side: BorderSide(color: g.cellBorder, width: 2),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(dialogPadding(context)),
-            child: SizedBox(
-              width: dialogWidth(context, 820, padding: dialogPadding(context)),
-              height: MediaQuery.sizeOf(context).height * 0.8,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tr.howManyChannels, style: g.display(48, weight: FontWeight.w800)),
-                  const SizedBox(height: 12),
-                  Text('${tr.channelsFillUpTo(app.maxChannelLimit)} ${tr.channelsAutomaticHelp}',
-                      style: g.body(26, color: g.textDim)),
-                  const SizedBox(height: 24),
-                  Expanded(
-                    child: FocusTraversalGroup(
-                      child: ListView(
-                        children: [
-                          for (final n in choices)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: TvToggle(
-                                key: ValueKey('channel-limit-${n ?? 'auto'}'),
-                                label: n == null ? tr.channelsAutomaticUpTo(app.maxChannelLimit) : '$n',
-                                radio: true,
-                                on: n == current,
-                                autofocus: n == current,
-                                onPressed: () => Navigator.pop(context, (n,)),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+Future<(int?,)?> pickChannelLimit(BuildContext context, AppState app) => showChoicePicker<int?>(
+      context,
+      title: tr.howManyChannels,
+      help: '${tr.channelsFillUpTo(app.maxChannelLimit)} ${tr.channelsAutomaticHelp}',
+      choices: [null, for (var n = app.maxChannelLimit; n >= app.minChannelLimit; n--) n],
+      selected: app.settings.generatedChannelLimit,
+      label: (n) => n == null ? tr.channelsAutomaticUpTo(app.maxChannelLimit) : '$n',
+      keyOf: (n) => ValueKey('channel-limit-${n ?? 'auto'}'),
     );
 
-/// The TV menu's Music channels toggle (lineup-rewrite D6).
+/// The menu's Music channels switch (lineup-rewrite D6), on the Channels
+/// page.
 class MusicChannelsButton extends StatelessWidget {
   const MusicChannelsButton({super.key, required this.locked, required this.guard});
 
@@ -243,12 +203,13 @@ class MusicChannelsButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final on = app.settings.musicChannels;
-    return TvButton(
+    return SettingsSwitchRow(
       key: buttonKey,
-      label: tr.musicChannelsValue(on ? tr.onLabel2 : tr.off),
-      icon: locked ? Icons.lock : (on ? Icons.check_box : Icons.check_box_outline_blank),
-      expand: true,
-      onPressed: guard(() => app.setMusicChannels(!on)),
+      label: tr.musicChannels,
+      icon: Icons.music_note,
+      on: on,
+      locked: locked,
+      onChanged: (_) => guard(() => app.setMusicChannels(!on))(),
     );
   }
 }

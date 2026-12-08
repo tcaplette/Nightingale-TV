@@ -431,7 +431,7 @@ extension _ChannelsApi on SetupServer {
                     if (p.endsEarly) 'endsEarly': true,
                     'breaks': ?_breaksOf(schedule, p),
                     if (colors)
-                      if (app.sourceKeyOf(c, p) case final key?) ...{'source': key, 'color': _SharesApi._hex(app.serverColors[key]?.cell)},
+                      if (app.sourceKeyOf(c, p) case final key?) ...{'source': key, 'color': _SharesApi.colorHex(app.serverColors[key])},
                   },
             ],
           },

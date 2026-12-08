@@ -4,11 +4,15 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/platform/platform_info.dart';
 import 'package:nightingale_tv/remote/key_dispatch.dart';
 import 'package:nightingale_tv/ui/channel_editor_screen.dart';
+import 'package:nightingale_tv/ui/menu_entries.dart';
+import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/widgets/adaptive.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'portrait_harness.dart';
@@ -78,7 +82,7 @@ Finder get field => find.byType(EditableText);
 bool fieldFocused(WidgetTester tester) => tester.widget<EditableText>(field).focusNode.hasFocus;
 
 String? focusedButton() =>
-    FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+    (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
 Future<void> focusField(WidgetTester tester) async {
   tester.widget<EditableText>(field).focusNode.requestFocus();
@@ -503,6 +507,35 @@ void main() {
       expect(tester.testTextInput.hasAnyClients, isFalse);
       await h.end(tester);
     });
+
+    testWidgets('on a TV, Back twice: the first closes the keyboard, the second returns to the Channels page', (tester) async {
+      runAs(TargetPlatform.android, television: true);
+      setWindow(tester, sideways);
+      addTearDown(tester.view.resetViewInsets);
+      final h = await PortraitHarness.start(tester);
+      await h.show(tester, MenuCategoryPage(id: MenuCategoryId.channels, lock: MenuLock(kid: false)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const ValueKey('menu-edit-channels')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await focusField(tester);
+      await press(tester, LogicalKeyboardKey.select);
+      tester.view.viewInsets = keyboard;
+      await tester.pump();
+      expect(keyboardShown(tester), isTrue);
+      // The first Back is the keyboard's: it closes, the page stays.
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(ChannelEditorScreen), findsOneWidget);
+      expect(tester.widget<EditableText>(field).readOnly, isTrue);
+      // The second leaves the page.
+      await press(tester, LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(ChannelEditorScreen), findsNothing);
+      expect(find.byType(MenuCategoryPage), findsOneWidget);
+      await h.end(tester);
+    });
   });
 
   group('the landscape layout', () {
@@ -516,14 +549,12 @@ void main() {
       return h;
     }
 
-    testWidgets('on a phone the hints and pinned rows give way to the keyboard, and come back unchanged', (tester) async {
+    testWidgets('on a phone the hints give way to the keyboard, and come back with the list unchanged', (tester) async {
       final h = await openEditor(tester);
-      expect(find.text('CHANNEL LOGO').hitTestable(), findsOneWidget);
       final hints = find.textContaining('ESC Back');
       expect(hints, findsOneWidget);
-      await tester.tap(find.text('3 hours'));
-      await tester.pump(const Duration(milliseconds: 300));
-      final logoState = tester.state(find.ancestor(of: find.text('3 hours'), matching: find.byType(TvFocusable)));
+      final newChannel = find.ancestor(of: find.text(tr.newChannel), matching: find.byType(TvFocusable));
+      final listState = tester.state(newChannel);
 
       await tester.tap(field);
       await tester.pump();
@@ -532,7 +563,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(hints, findsNothing);
-      expect(find.text('3 hours').hitTestable(), findsNothing);
       final box = tester.getRect(field);
       expect(box.top, greaterThanOrEqualTo(0));
       expect(box.bottom, lessThanOrEqualTo(sideways.height - 250), reason: 'above the keyboard');
@@ -542,10 +572,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(hints, findsOneWidget);
-      expect(find.text('3 hours').hitTestable(), findsOneWidget);
-      expect(tester.state(find.ancestor(of: find.text('3 hours'), matching: find.byType(TvFocusable))), same(logoState),
-          reason: 'the same widgets, their state kept');
-      expect(h.app.settings.guideRangeHours, 3);
+      expect(find.text(tr.newChannel).hitTestable(), findsOneWidget);
+      expect(tester.state(newChannel), same(listState), reason: 'the same widgets, their state kept');
       await h.end(tester);
     });
 
@@ -624,7 +652,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining('ESC Back'), findsOneWidget);
-      expect(find.text('CHANNEL LOGO').hitTestable(), findsOneWidget);
+      expect(find.text(tr.newChannel).hitTestable(), findsOneWidget);
+      expect(find.byType(TvTextField).hitTestable(), findsOneWidget);
       await h.end(tester);
     });
   });

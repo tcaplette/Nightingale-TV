@@ -10,7 +10,7 @@ import 'share_settings.dart';
 import 'youtube_setup.dart';
 import '../../l10n/tr.dart';
 
-/// A profile's servers (multi-server): the TV's Servers screen in the
+/// A profile's servers (multi-server): the TV's Manage servers screen in the
 /// browser. Each server's state and item counts, Add a server (the same
 /// steps as signing in, Plex link code included), Sign in again, Remove,
 /// the Play from order and a quality limit per server.

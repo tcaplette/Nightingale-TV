@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_state.dart';
+import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/sign_in_flow.dart';
 import 'package:nightingale_tv/server/youtube/google_sign_in.dart';
@@ -86,7 +87,7 @@ void main() {
     f.dispose();
   });
 
-  test('Servers → YouTube → Google client still opens the own-client screen', () async {
+  test('Manage servers → YouTube → Google client still opens the own-client screen', () async {
     GoogleClient.sharedOverride = const GoogleClient(id: 'shared-client', secret: 'shared-client-secret');
     addTearDown(() => GoogleClient.sharedOverride = null);
     final f = flow(adding: false);
@@ -258,7 +259,7 @@ void main() {
     final key = app.servers.added.single.key;
     expect(app.servers.byKey(key)!.session!.clientId, 'own-client');
     final channels = [for (final c in app.youTubeChannels) (c.number, c.name)];
-    // Servers → YouTube → Google client → Use Nightingale TV's client.
+    // Manage servers → YouTube → Google client → Use Nightingale TV's client.
     final back = flow(adding: false, againKey: key);
     await back.startYouTube(client: GoogleClient.shared);
     await until(back, (_) => back.finished);
@@ -271,6 +272,22 @@ void main() {
     expect(google.refreshTokens, contains(await refreshOf(key)), reason: 'the new sign-in still works');
     back.dispose();
   });
+  test('Add YouTube (servers-menu-default-colour D3): Back from the code lands on the connect stage with no error, '
+      'and a declined sign-in with "Sign-in was cancelled": what the screen closes on', () async {
+    GoogleClient.sharedOverride = const GoogleClient(id: 'shared-client', secret: 'shared-client-secret');
+    addTearDown(() => GoogleClient.sharedOverride = null);
+    final f = flow();
+    await f.startYouTube();
+    expect(f.step.stage, SignInStage.youtubeCode);
+    f.back();
+    expect((f.step.stage, f.step.error, f.step.busy, f.finished), (SignInStage.server, null, false, false));
+    google.deny = true;
+    await f.startYouTube();
+    await until(f, (s) => s.stage == SignInStage.server);
+    expect((f.step.error, f.step.busy, f.finished), (tr.signInWasCancelled, false, false));
+    f.dispose();
+  });
+
   group('Use my own Google client on the code step (youtube-unverified-signin D2)', () {
     setUp(() => GoogleClient.sharedOverride = const GoogleClient(id: 'shared-client', secret: 'shared-client-secret'));
     tearDown(() {

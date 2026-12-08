@@ -89,6 +89,9 @@ void main() {
     expect(first.chapters, [Duration.zero, const Duration(seconds: 145), const Duration(seconds: 290)]);
     // As Plex's Personal Media agent names them: the MP4's title tag, the MKV's file name.
     expect(index.movies.map((m) => m.title).toSet(), {'The Long Hallway', 'Copper Moon (1991)'});
+    // That agent gives no year: it comes from the file name, as Plex's own
+    // agents read it.
+    expect({for (final m in index.movies) m.title: m.year}, {'The Long Hallway': 1984, 'Copper Moon (1991)': 1991});
     expect(index.commercials, isEmpty, reason: 'home videos are neither programs nor commercials without a pool');
     final song = index.songs.first;
     expect(song.artist, isNotNull);

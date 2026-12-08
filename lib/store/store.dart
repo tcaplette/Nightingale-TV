@@ -162,12 +162,12 @@ class PlayStore implements Store {
 }
 
 /// The stand-in store (play-unlock D7), for testing without Google Play:
-/// price "$4.99", and Unlock does what [mode] says. What it "sold" is kept in
+/// price "$8.99", and Unlock does what [mode] says. What it "sold" is kept in
 /// `store/fake_store.json`, so a restart finds it as Play would.
 class FakeStore implements Store {
   FakeStore(this.mode, this._storage, {this.pendingFor = const Duration(seconds: 5)});
 
-  static const price = r'$4.99';
+  static const price = r'$8.99';
   static const file = 'store/fake_store.json';
 
   /// buy, pending, cancel, error, offline or redeem.

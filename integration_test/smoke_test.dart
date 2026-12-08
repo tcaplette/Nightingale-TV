@@ -160,13 +160,15 @@ void main() {
     await snap('5-guide-moved');
     await press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
 
-    // Menu → channel editor → icon picker tabs.
+    // Menu → Channels → Edit channels → Icon's picker tabs.
     await press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
     await snap('6-menu');
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.enter, after: const Duration(seconds: 1));
+    await tester.tap(find.byKey(const ValueKey('menu-category-channels')));
+    await wait(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const ValueKey('menu-edit-channels')));
+    await wait(const Duration(seconds: 1));
     await snap('7-channel-editor');
-    await tester.tap(find.text('Change icon'));
+    await tester.tap(find.byKey(const ValueKey('editor-icon')));
     await wait(const Duration(seconds: 1));
     await snap('8-icons-builtin');
     for (final tab in ['9-icons-badges', '10-icons-shows', '11-icons-mine']) {
@@ -386,7 +388,9 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await wait(const Duration(seconds: 1));
-    expect(find.textContaining('Commercial break'), findsOneWidget);
+    // The banner's line ("Commercial break · 10:30 – 11:00"); the break
+    // notice card keeps its own "Commercial break in 1" as it slides out.
+    expect(find.textContaining(RegExp(r'^Commercial break\s+·')), findsOneWidget);
     await snap('13-commercial-break');
 
     // Wait out the clip; the reel is never reported to Jellyfin.

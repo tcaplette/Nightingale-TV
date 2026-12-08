@@ -140,12 +140,16 @@ class EmbyClient extends JellyfinClient {
   }
 
   /// Items Emby lists without an Etag get one from when the file changed
-  /// (and its size, when listed), for the index cache.
+  /// (and its size, when listed), for the index cache. Emby sends an item's
+  /// ProductionYear only when asked, unlike Jellyfin: every query that names
+  /// fields asks for it (movies merge across servers on title and year).
   @override
   Future<List<Map<String, Object?>>> allItems(Map<String, Object?> query, {int pageSize = 500}) async {
     final fields = query['Fields'];
     final wantsEtag = fields is String && fields.split(',').contains('Etag');
-    final items = await super.allItems(wantsEtag ? {...query, 'Fields': '$fields,DateModified'} : query,
+    final asked = fields is String ? fields.split(',') : const <String>[];
+    final extra = [if (wantsEtag) 'DateModified', if (fields is String && !asked.contains('ProductionYear')) 'ProductionYear'];
+    final items = await super.allItems(extra.isEmpty ? query : {...query, 'Fields': [...asked, ...extra].join(',')},
         pageSize: pageSize);
     if (!wantsEtag) return items;
     return [for (final item in items) _withEtag(item)];

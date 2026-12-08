@@ -41,6 +41,7 @@ import 'package:nightingale_tv/ui/captions_picker.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/playback_screen.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 /// From the environment, or on a device from --dart-define.
@@ -220,7 +221,7 @@ void main() {
       return t.style!.fontSize!;
     }
 
-    String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+    String? focused() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
     final ok = linux ? LogicalKeyboardKey.enter : LogicalKeyboardKey.select;
     final adbNames = {
@@ -306,9 +307,12 @@ void main() {
       return '${(c.dx * r).round()} ${(c.dy * r).round()}';
     }
 
-    /// Opens Menu > Playback and scrolls to the sizes with keys.
+    /// Opens Menu > Picture & sound > Playback and scrolls to the sizes with keys.
     Future<void> menuSizesByKeys() async {
       await press(LogicalKeyboardKey.keyM);
+      await wait(const Duration(seconds: 1));
+      await moveTo(LogicalKeyboardKey.arrowDown, {'Picture & sound'});
+      await press(ok);
       await wait(const Duration(seconds: 1));
       await moveTo(LogicalKeyboardKey.arrowDown, {'Playback'});
       await press(ok);
@@ -320,8 +324,11 @@ void main() {
     Future<void> leaveMenu() async {
       await press(back);
       await wait(const Duration(seconds: 1));
-      // One more only if the menu is still up: Back on the TV leaves the app.
-      if (find.byType(MenuScreen).evaluate().isNotEmpty) {
+      // Through Picture & sound and the menu, only while they're up: Back on
+      // the TV leaves the app.
+      for (var i = 0;
+          i < 2 && (find.byType(MenuCategoryPage).evaluate().isNotEmpty || find.byType(MenuScreen).evaluate().isNotEmpty);
+          i++) {
         await press(back);
         await wait(const Duration(seconds: 1));
       }
@@ -451,6 +458,9 @@ void main() {
     await press(back);
     await wait(const Duration(seconds: 1));
     await press(LogicalKeyboardKey.keyM);
+    await wait(const Duration(seconds: 1));
+    await moveTo(LogicalKeyboardKey.arrowDown, {'Picture & sound'});
+    await press(ok);
     await wait(const Duration(seconds: 1));
     await moveTo(LogicalKeyboardKey.arrowDown, {'Playback'});
     await press(ok);

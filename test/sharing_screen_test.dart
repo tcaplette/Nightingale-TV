@@ -9,9 +9,11 @@ import 'package:nightingale_tv/profiles/household.dart';
 import 'package:nightingale_tv/sharing/share_client.dart';
 import 'package:nightingale_tv/sharing/share_service.dart';
 import 'package:nightingale_tv/theme/tv_theme.dart';
+import 'package:nightingale_tv/ui/menu_entries.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/sharing_screen.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -99,7 +101,7 @@ void main() {
     });
   }
 
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  String? focused() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   bool fieldFocused(String label) =>
       FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvTextField>()?.label == label;
@@ -126,9 +128,21 @@ void main() {
   }
 
   group('menu', () {
-    testWidgets('an adult profile has Sharing', (tester) async {
+    /// The entries of Menu → Profiles & account.
+    List<String> profilesAccount(WidgetTester tester) => [
+          for (final e in menuCategories(tester.element(find.byType(MenuScreen)))
+              .firstWhere((c) => c.id == MenuCategoryId.profilesAccount)
+              .entries)
+            e.label,
+        ];
+
+    testWidgets('an adult profile has Sharing, in Profiles & account', (tester) async {
       await setUpHousehold(tester);
       await show(tester, const MenuScreen());
+      expect(profilesAccount(tester), contains('Sharing'));
+      await tester.tap(find.text('Profiles & account'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Sharing'), findsOneWidget);
       await finish(tester);
     });
@@ -136,14 +150,14 @@ void main() {
     testWidgets('a kid profile has no Sharing entry', (tester) async {
       await setUpHousehold(tester, watching: 'Kids');
       await show(tester, const MenuScreen());
-      expect(find.text('Sharing'), findsNothing);
+      expect(profilesAccount(tester), isNot(contains('Sharing')));
       await finish(tester);
     });
 
     testWidgets('no entry when this build has no sharing', (tester) async {
       await setUpHousehold(tester, sharing: false);
       await show(tester, const MenuScreen());
-      expect(find.text('Sharing'), findsNothing);
+      expect(profilesAccount(tester), isNot(contains('Sharing')));
       await finish(tester);
     });
   });

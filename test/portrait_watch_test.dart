@@ -90,7 +90,7 @@ void main() {
             key: const Key('home'),
             children: [
               Text('${ScreenLayout.of(context).canvas}', key: const Key('canvas')),
-              TvButton(label: 'Back to TV', icon: Icons.tv, onPressed: () {}),
+              TvButton(label: 'Guide', icon: Icons.tv, onPressed: () {}),
             ],
           ),
         ),

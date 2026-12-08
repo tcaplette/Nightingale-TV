@@ -324,6 +324,39 @@ void main() {
       expect(merged.movies.length, 2);
     });
 
+    test('a movie named "Title (Year)" with no year merges with that title and year', () {
+      // Plex without a metadata agent names a movie by its file.
+      final items = fakeItems(shows: const {}, movies: 2);
+      final named = (
+        series: items.series,
+        episodes: items.episodes,
+        movies: [
+          for (final m in items.movies)
+            {...m, 'Name': '${m['Name']} (${m['ProductionYear']})'}..remove('ProductionYear'),
+        ],
+        commercials: items.commercials,
+      );
+      final merged = mergeLibraries([_part(items), _part(renamed(named, 'x'), key: 's2')]);
+      expect(merged.movies.length, 2);
+      expect(merged['movie-1']!.alternates.single.id, 's2~xmovie-1');
+      // A year in the title that isn't the movie's keeps them apart.
+      final wrong = (
+        series: items.series,
+        episodes: items.episodes,
+        movies: [for (final m in items.movies) {...m, 'Name': '${m['Name']} (1900)'}..remove('ProductionYear')],
+        commercials: items.commercials,
+      );
+      expect(mergeLibraries([_part(items), _part(renamed(wrong, 'x'), key: 's2')]).movies.length, 4);
+      // The year given too, and the title still ending in it.
+      final both = (
+        series: items.series,
+        episodes: items.episodes,
+        movies: [for (final m in items.movies) {...m, 'Name': '${m['Name']} (${m['ProductionYear']})'}],
+        commercials: items.commercials,
+      );
+      expect(mergeLibraries([_part(items), _part(renamed(both, 'x'), key: 's2')]).movies.length, 2);
+    });
+
     test('commercials are never merged', () {
       final ads = fakeItems(shows: const {'Alpha': 1}, commercials: const [Duration(seconds: 30)]);
       final merged = mergeLibraries([_part(ads), _part(renamed(ads, 'x'), key: 's2')]);

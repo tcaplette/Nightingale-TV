@@ -62,7 +62,7 @@ class _ColorsSectionState extends State<ColorsSection> {
         for (final s in sources)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Container(width: 20, height: 20, decoration: BoxDecoration(color: hexColor(s['hex']), shape: BoxShape.circle)),
+            leading: Container(width: 20, height: 20, decoration: BoxDecoration(color: hexColor(s['hex']) ?? Theme.of(context).colorScheme.secondaryContainer, shape: BoxShape.circle)),
             title: ServerText('${s['name']}'),
             trailing: DropdownButton<String>(
               value: s['color'] as String?,
@@ -71,7 +71,7 @@ class _ColorsSectionState extends State<ColorsSection> {
                   DropdownMenuItem(
                     value: c['name'] as String,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Container(width: 14, height: 14, color: hexColor(c['hex'])),
+                      Container(width: 14, height: 14, color: hexColor(c['hex']) ?? Theme.of(context).colorScheme.secondaryContainer),
                       const SizedBox(width: 8),
                       ServerText('${c['label']}'),
                     ]),

@@ -18,6 +18,7 @@ import 'package:nightingale_tv/ui/portrait_watch_screen.dart' show PortraitWatch
 import 'package:nightingale_tv/ui/sharing_screen.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
 import 'package:nightingale_tv/ui/widgets/destination_switch.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'fake_party.dart';
@@ -129,7 +130,7 @@ void main() {
   /// The label of the dialog button the focus is on.
   String? focusedButton() {
     final ctx = FocusManager.instance.primaryFocus?.context;
-    return ctx?.findAncestorWidgetOfExactType<TvButton>()?.label;
+    return (ctx?.findAncestorWidgetOfExactType<TvButton>()?.label ?? ctx?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
   }
 
   MediaEntry episode() => h.app.library.episodes.first;

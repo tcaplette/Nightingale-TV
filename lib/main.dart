@@ -153,13 +153,7 @@ Future<void> main(List<String> args) async {
   final remote = household.remote =
       hasPhoneRemote ? RemoteControl(household, wake: PlatformInfo.isDesktop ? _wakeWindow : null) : null;
   if (PlatformInfo.isDesktop) {
-    HardwareKeyboard.instance.addHandler((event) {
-      if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.f11) {
-        windowManager.isFullScreen().then((full) => windowManager.setFullScreen(!full));
-        return true;
-      }
-      return false;
-    });
+    HardwareKeyboard.instance.addHandler(fullScreenKey);
   } else if (remote != null) {
     // Android may keep the process after the app closes; the remote's port
     // mustn't stay open.
@@ -627,4 +621,14 @@ class _Root extends StatelessWidget {
       AppPhase.ready => const TvScreen(),
     };
   }
+}
+
+/// F11 switches full screen on desktop (the menu has no row for it): a
+/// HardwareKeyboard handler, so it works on every screen.
+bool fullScreenKey(KeyEvent event) {
+  if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.f11) {
+    windowManager.isFullScreen().then((full) => windowManager.setFullScreen(!full));
+    return true;
+  }
+  return false;
 }

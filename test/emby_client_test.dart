@@ -188,6 +188,18 @@ void main() {
     expect(items.single['Etag'], '2026-10-21T18:00:00Z|');
   });
 
+  test('every query that names fields asks for ProductionYear, which Emby leaves out otherwise', () async {
+    final asked = <String?>[];
+    final client = emby((r) async {
+      asked.add(r.url.queryParameters['Fields']);
+      return json({'Items': <Object?>[], 'TotalRecordCount': 0});
+    });
+    await client.allItems({'Fields': 'Overview,Etag'});
+    await client.allItems({'Fields': 'Genres,ProductionYear'});
+    await client.allItems({'ParentId': '1'});
+    expect(asked, ['Overview,Etag,DateModified,ProductionYear', 'Genres,ProductionYear', null]);
+  });
+
   group('PlaybackInfo', () {
     Map<String, Object?> answer({bool direct = false, String reasons = 'ContainerBitrateExceedsLimit'}) {
       final j = fixture('playback_info_transcode') as Map<String, Object?>;

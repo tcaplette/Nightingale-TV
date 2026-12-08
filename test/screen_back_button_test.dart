@@ -1,17 +1,24 @@
 // screen-back-button: every screen with a previous screen has a back button,
 // on every platform and for every input.
+import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nightingale_tv/server/sign_in_flow.dart';
+import 'package:nightingale_tv/server/youtube/google_sign_in.dart';
+import 'package:nightingale_tv/server/youtube/youtube_client_config.dart';
 import 'package:nightingale_tv/ui/channel_editor_screen.dart';
 import 'package:nightingale_tv/ui/guide_view.dart';
 import 'package:nightingale_tv/ui/login_screen.dart';
+import 'package:nightingale_tv/ui/menu_entries.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
+import '../integration_test/fake_google.dart';
 import 'portrait_harness.dart';
 
 const sideways = Size(915, 412);
@@ -37,7 +44,7 @@ Future<void> showHome(WidgetTester tester, Widget home) async {
 }
 
 String? focusedButton() =>
-    FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+    (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
 bool backFocused() => FocusManager.instance.primaryFocus?.debugLabel == 'back button';
 
@@ -230,6 +237,45 @@ void main() {
       });
     }
 
+    testWidgets('Add YouTube: the keys leave the code step for the button and come back', (tester) async {
+      runAs(TargetPlatform.android, television: true);
+      setWindow(tester, tv);
+      final google = (await tester.runAsync(FakeGoogle.start))!;
+      GoogleEndpoints.override = GoogleEndpoints(oauth: google.url, api: google.url);
+      GoogleClient.sharedOverride = const GoogleClient(id: 'shared-client', secret: 'shared-client-secret');
+      SignInFlow.googleDelayOverride = (_) => Future<void>.delayed(Duration.zero);
+      final http = HttpOverrides.current;
+      HttpOverrides.global = _RealHttp();
+      addTearDown(() async {
+        HttpOverrides.global = http;
+        GoogleClient.sharedOverride = null;
+        SignInFlow.googleDelayOverride = null;
+        GoogleEndpoints.override = null;
+        await tester.runAsync(google.close);
+      });
+      final h = await PortraitHarness.start(tester);
+      await h.show(tester, const LoginScreen(adding: true, youTube: true));
+      for (var i = 0; i < 100 && find.byKey(const ValueKey('use-own-google-client')).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(find.byKey(const ValueKey('use-own-google-client')), findsOneWidget, reason: 'the code step');
+      for (var i = 0; i < 6 && !backFocused(); i++) {
+        await press(tester, up);
+      }
+      expect(backFocused(), isTrue);
+      await press(tester, down);
+      expect(backFocused(), isFalse);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      // A token check on its way finishes (its time limit is on the test clock).
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump(const Duration(seconds: 30));
+      }
+      await h.end(tester);
+    });
+
     testWidgets('hover highlights it, without scrolling; a click presses it', (tester) async {
       runAs(TargetPlatform.android, television: true);
       setWindow(tester, tv);
@@ -359,28 +405,28 @@ void main() {
       expect(focusedButton(), 'Open');
     });
 
-    testWidgets('the menu opens on Back to TV, not the back button', (tester) async {
+    testWidgets('the menu opens on its first row, not the back button', (tester) async {
       runAs(TargetPlatform.android, television: true);
       setWindow(tester, tv);
-      final h = await PortraitHarness.start(tester);
+      final h = await PortraitHarness.start(tester, sleep: true);
       await h.show(tester, const MenuScreen());
       await tester.pump(const Duration(milliseconds: 500));
-      expect(focusedButton(), 'Back to TV');
+      expect(focusedButton(), 'Sleep timer');
+      expect(find.text('Back to TV'), findsNothing);
       await h.end(tester);
     });
   });
 
-  testWidgets('after renaming a channel, the back button reaches the menu', (tester) async {
+  testWidgets('after renaming a channel, the back button reaches the Channels page', (tester) async {
     runAs(TargetPlatform.android, television: true);
     setWindow(tester, tv);
     final h = await PortraitHarness.start(tester);
-    await h.show(tester, Builder(builder: (context) => TvButton(
-      label: 'The menu',
-      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ChannelEditorScreen())),
-    )));
-    await tester.tap(find.text('The menu'));
+    await h.show(tester, MenuCategoryPage(id: MenuCategoryId.channels, lock: MenuLock(kid: false)));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('menu-edit-channels')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(ChannelEditorScreen), findsOneWidget);
     final ch = h.app.allChannels.first;
     final field = find.byType(EditableText);
     await tester.ensureVisible(field);
@@ -397,7 +443,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(ChannelEditorScreen), findsNothing);
-    expect(find.text('The menu'), findsOneWidget);
+    expect(find.byType(MenuCategoryPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu-edit-channels')).hitTestable(), findsOneWidget);
     await h.end(tester);
   });
 
@@ -485,3 +532,5 @@ void main() {
     });
   });
 }
+
+class _RealHttp extends HttpOverrides {}

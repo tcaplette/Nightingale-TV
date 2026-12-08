@@ -45,18 +45,26 @@ class DestinationSwitch extends StatelessWidget {
   final ValueChanged<Destination>? onHover;
   final bool focusable;
 
+  /// The space between the segments.
+  static const gap = 8.0;
+
   @override
   Widget build(BuildContext context) {
     final g = context.guide;
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: g.panel.withValues(alpha: 0.9),
         borderRadius: BorderRadius.circular(g.radius * 2 + 4),
         border: Border.all(color: g.cellBorder, width: 2),
       ),
+      // Apart, so a focused segment never fuses with the selected one
+      // (menu-reorganization D9).
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (final d in Destination.values) _segment(context, d),
+        for (final (i, d) in Destination.values.indexed) ...[
+          if (i > 0) const SizedBox(width: gap),
+          _segment(context, d),
+        ],
       ]),
     );
   }
@@ -97,21 +105,38 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = context.guide;
-    final fg = lit || selected ? g.onFocus : g.text;
+    // Lit: the app's one focus look. Selected and not lit: accent text with
+    // an underline, no fill, so only a lit segment is ever solid (D9).
+    final fg = lit ? g.onFocus : (selected ? g.accent : g.text);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
       decoration: BoxDecoration(
-        color: lit ? g.focus : (selected ? g.accent : Colors.transparent),
+        color: lit ? g.focus : Colors.transparent,
         borderRadius: BorderRadius.circular(g.radius * 2),
         border: Border.all(color: lit ? Colors.white : Colors.transparent, width: 2),
         boxShadow: lit ? [BoxShadow(color: g.focus.withValues(alpha: 0.45), blurRadius: 18)] : null,
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(destination.icon, size: 28, color: fg),
-        const SizedBox(width: 10),
-        Text(destination.label, maxLines: 1, style: g.display(28, weight: FontWeight.w800, color: fg)),
+      child: IntrinsicWidth(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(destination.icon, size: 28, color: fg),
+          const SizedBox(width: 10),
+          Text(destination.label, maxLines: 1, style: g.display(28, weight: FontWeight.w800, color: fg)),
+        ]),
+        const SizedBox(height: 3),
+        // The underline marks the selected segment; its room is kept on the
+        // other, so the two stay the same height.
+        Container(
+          key: selected && !lit ? const ValueKey('destination-underline') : null,
+          height: 3,
+          decoration: BoxDecoration(
+            color: selected && !lit ? g.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
       ]),
+      ),
     );
   }
 }

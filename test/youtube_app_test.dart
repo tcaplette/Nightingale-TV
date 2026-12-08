@@ -190,7 +190,7 @@ void main() {
       await app.setYouTubePicks(mom.key, picks(0, 5), refresh: false);
       expect(app.youTubeSharedCount(), 5);
       await expectLater(app.setYouTubePicks(mom.key, picks(0, 6), refresh: false), throwsA(isA<StateError>()
-          .having((e) => e.message, 'message', contains('Servers → YouTube → Google client'))));
+          .having((e) => e.message, 'message', contains('Manage servers → YouTube → Google client'))));
       expect(app.youTubeChannels, hasLength(5));
     });
 

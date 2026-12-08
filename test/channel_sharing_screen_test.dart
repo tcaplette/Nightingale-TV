@@ -15,6 +15,7 @@ import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/sharing_screen.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'backup_fixtures.dart';
@@ -108,7 +109,7 @@ void main() {
     });
   }
 
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  String? focused() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   /// The focused row's title text, for rows that aren't buttons.
   bool rowFocused(String text) {
@@ -268,18 +269,25 @@ void main() {
     });
   }
 
-  testWidgets('the menu badge counts waiting shares', (tester) async {
+  testWidgets('the menu badge counts waiting shares, on Profiles & account and on Sharing inside it', (tester) async {
     await setUpLinked(tester);
     backend.shareIn('sc-1', senderRecipe(const {'Alpha': 3}));
     backend.shareIn('sc-2', senderRecipe(const {'Beta': 3}));
     await tester.runAsync(() => service!.channels.refreshIncoming());
     await show(tester, const MenuScreen());
+    final category = tester.widget<SettingsRow>(find.widgetWithText(SettingsRow, 'Profiles & account'));
+    expect(category.badge, 2);
+    expect(find.text('2'), findsOneWidget);
+    for (var i = 0; i < 30 && focused() != 'Profiles & account'; i++) {
+      await press(tester, LogicalKeyboardKey.arrowDown, 1);
+    }
+    await press(tester, LogicalKeyboardKey.enter);
     for (var i = 0; i < 30 && focused() != 'Sharing'; i++) {
       await press(tester, LogicalKeyboardKey.arrowDown, 1);
     }
-    final button = tester.widget<TvButton>(find.widgetWithText(TvButton, 'Sharing'));
-    expect(button.badge, 2);
-    expect(find.text('2'), findsOneWidget);
+    final row = tester.widget<SettingsRow>(find.widgetWithText(SettingsRow, 'Sharing'));
+    expect(row.badge, 2);
+    expect(find.descendant(of: find.byType(MenuCategoryPage), matching: find.text('2')), findsOneWidget);
     await finish(tester);
   });
 
@@ -295,10 +303,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     final before = FocusManager.instance.primaryFocus;
-    sharing.channels.notice.value = 'Tyler shared 2 channels with you. Open Menu → Sharing to add those channels.';
+    sharing.channels.notice.value = 'Tyler shared 2 channels with you. Open Menu → Profiles & account → Sharing to add those channels.';
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Tyler shared 2 channels with you. Open Menu → Sharing to add those channels.'), findsOneWidget);
+    expect(find.text('Tyler shared 2 channels with you. Open Menu → Profiles & account → Sharing to add those channels.'), findsOneWidget);
     expect(FocusManager.instance.primaryFocus, before, reason: 'playback keeps the focus');
     await tester.pump(const Duration(seconds: 9));
     expect(find.textContaining('Tyler shared 2 channels'), findsNothing, reason: 'it dismisses itself');

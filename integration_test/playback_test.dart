@@ -1,4 +1,4 @@
-// Menu → Playback: behind the grown-up PIN on a kid profile, and usable
+// Menu → Picture & sound → Playback: behind the grown-up PIN on a kid profile, and usable
 // with arrow keys alone. Needs no server.
 //
 //   SNAP_DIR=/tmp/snaps flutter test integration_test/playback_test.dart -d linux
@@ -36,14 +36,16 @@ void main() {
     // The kid picks Playback: the PIN comes first.
     await h.press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
     expect(find.byType(MenuScreen), findsOneWidget);
-    await h.choose('Playback', LogicalKeyboardKey.arrowDown);
-    expect(find.byType(PlaybackScreen), findsNothing);
+    await h.choose('Picture & sound', LogicalKeyboardKey.arrowDown);
+    expect(find.byType(MenuCategoryPage), findsNothing);
     expect(find.text('Enter a grown-up\'s PIN.'), findsOneWidget);
     await h.snap('pb1-pin');
     for (final d in '1234'.split('')) {
       await h.press(LogicalKeyboardKey(0x30 + int.parse(d)), after: const Duration(milliseconds: 200));
     }
     await h.wait(const Duration(seconds: 1));
+    expect(find.byType(MenuCategoryPage), findsOneWidget);
+    await h.choose('Playback', LogicalKeyboardKey.arrowDown);
     expect(find.byType(PlaybackScreen), findsOneWidget);
     await h.snap('pb2-off');
 
@@ -66,10 +68,10 @@ void main() {
 
     // Saved for next time.
     final saved = await tester.runAsync(() => h.app.storage.readJson('settings.json')) as Map<String, Object?>;
-    expect(saved['playback'], {'transcodeIfNeeded': true, 'bitrate': 8000, 'volumeLeveling': false});
+    expect(saved['playback'], allOf(containsPair('transcodeIfNeeded', true), containsPair('bitrate', 8000), containsPair('volumeLeveling', false)));
 
     await h.press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
-    expect(find.byType(MenuScreen), findsOneWidget);
+    expect(find.byType(MenuCategoryPage), findsOneWidget, reason: 'back to Picture & sound');
     await h.dispose();
   });
 }

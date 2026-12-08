@@ -97,7 +97,7 @@ void main() {
       await channels().refreshIncoming();
       expect(channels().waiting.length, 1);
       expect(channels().notice.value,
-          'Tyler shared 1 channel with you. Open Menu → Sharing to add that channel.');
+          'Tyler shared 1 channel with you. Open Menu → Profiles & account → Sharing to add that channel.');
       channels().notice.value = null;
       await channels().refreshIncoming();
       expect(channels().notice.value, isNull, reason: 'once per new set of shares');

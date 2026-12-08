@@ -539,7 +539,7 @@ List<YouTubeSubscription> currentPicks(AppState app, String key) => [
               avatarUrl: c.icon.kind == ChannelIconKind.remote ? c.icon.value : null),
     ];
 
-/// Servers → YouTube → Channels: the picker for an added (or main)
+/// Manage servers → YouTube → Channels: the picker for an added (or main)
 /// YouTube server, its subscriptions loaded once per opening.
 class YouTubeChannelsScreen extends StatefulWidget {
   const YouTubeChannelsScreen({super.key, required this.serverKey});

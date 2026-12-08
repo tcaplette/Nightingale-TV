@@ -40,7 +40,8 @@ void main() {
     const ok = LogicalKeyboardKey.enter, back = LogicalKeyboardKey.escape;
 
     await h.press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
-    await h.choose('Channels & icons', down);
+    await h.choose('Channels', down);
+    await h.choose('Edit channels', down);
     expect(find.byType(ChannelEditorScreen), findsOneWidget);
     await h.snap('cc1-channels');
 
@@ -77,7 +78,7 @@ void main() {
 
     // Edit it: add a show.
     await h.press(right);
-    await h.choose('Edit content', down);
+    await h.choose('Content', down);
     expect(find.byType(SourcePickerScreen), findsOneWidget);
     await h.press(ok); // The first show, focused.
     await h.press(right);
@@ -85,18 +86,17 @@ void main() {
     expect(find.byType(SourcePickerScreen), findsNothing);
     expect(ch.playlist.where((id) => id.startsWith('Alpha')), hasLength(12));
 
-    // 30-minute filler slots.
-    for (var i = 0; i < 12 && !(h.focusedLabel()?.endsWith(' min') ?? false); i++) {
-      await h.press(down, after: const Duration(milliseconds: 250));
-    }
-    await h.choose('30 min', right);
+    // 30-minute filler slots: Slot length's picker.
+    await h.choose('Slot length', down);
+    await h.choose('30 min', down);
     expect(ch.slotRule, const SlotRule(length: Duration(minutes: 30)));
     await h.wait(const Duration(milliseconds: 300));
     await h.snap('cc4-slots');
-    expect(find.text('TAIL'), findsOneWidget);
+    expect(find.text('Tail'), findsOneWidget);
+    expect(h.focusedLabel(), 'Slot length', reason: 'focus stays on the row');
     expect(ch.anchor.minute % 30, 0);
 
-    // Reset the lineup: the channel stays.
+    // Reset the lineup, last on the Channels page: the channel stays.
     await h.press(left);
     await h.press(back, after: const Duration(seconds: 1));
     await h.choose('Reset channel lineup', down);

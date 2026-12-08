@@ -95,11 +95,13 @@ void main() {
     // A Jellyfin server's colour is purple: the main server has it, so the
     // next unused one is suggested.
     final palette = (color['palette'] as List).cast<Map>();
-    expect([for (final c in palette) c['name']], [for (final c in ServerColor.palette) c.name]);
+    // Default first, with no hex and never "used by" (servers-menu-default-colour).
+    expect([for (final c in palette) c['name']], ['default', for (final c in ServerColor.palette) c.name]);
+    expect(palette.first, {'name': 'default', 'label': 'Default', 'hex': null});
     expect(palette.firstWhere((c) => c['name'] == 'purple'), containsPair('usedBy', 'Home'));
     expect(color['selected'], isNot('purple'));
     expect(palette.firstWhere((c) => c['name'] == color['selected']).containsKey('usedBy'), isFalse);
-    expect(palette.first['hex'], matches(RegExp(r'^#[0-9a-f]{6}$')));
+    expect(palette[1]['hex'], matches(RegExp(r'^#[0-9a-f]{6}$')));
     // An unknown colour is refused, and the step stays.
     var r = await admin.post(base, {'action': 'color', 'name': 'yellow'});
     expect(r.status, 400);
@@ -111,6 +113,19 @@ void main() {
     expect(a.serverColors['s2']!.name, 'wine');
     expect(a.settings.serverColors['s2'], 'wine');
     expect(((await admin.get('/api/v1/profiles/${id()}/colors')).json! as Map)['sources'], contains(containsPair('color', 'wine')));
+    // The colours section: Default first, and a source set to it reads back
+    // as 'default' with no hex.
+    final colors = (await admin.get('/api/v1/profiles/${id()}/colors')).json! as Map;
+    expect(((colors['palette'] as List).first as Map)['name'], 'default');
+    expect(((colors['palette'] as List).first as Map)['hex'], isNull);
+    r = await admin.edit('PUT', '/api/v1/profiles/${id()}/colors', body: {'colors': {'s2': 'default'}}, revisionOf: '/api/v1/profiles/${id()}/logo');
+    expect(r.status, 200, reason: '${r.json}');
+    expect(a.settings.serverColors['s2'], 'default');
+    final s2 = (((await admin.get('/api/v1/profiles/${id()}/colors')).json! as Map)['sources'] as List)
+        .cast<Map>()
+        .firstWhere((s) => s['key'] == 's2');
+    expect((s2['color'], s2['hex']), ('default', null));
+    await admin.edit('PUT', '/api/v1/profiles/${id()}/colors', body: {'colors': {'s2': 'wine'}}, revisionOf: '/api/v1/profiles/${id()}/logo');
 
     // A second add, closed on the colour step: added, with its suggestion.
     plex = FakeServer('Attic', items: renamed(fakeItems(shows: const {'Yak': 2}), 'q'), url: 'http://attic.plex.example', serverId: 'p3');

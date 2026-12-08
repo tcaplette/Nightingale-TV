@@ -104,6 +104,9 @@ void main() {
     await h.snap('x3-kid-pin');
     await typePin('1234');
     await h.wait(const Duration(seconds: 1));
+    // The PIN opened Other devices; its entries need no second PIN.
+    expect(find.byType(MenuCategoryPage), findsOneWidget);
+    await h.tap('Live TV export');
     expect(find.byType(LiveTvExportScreen), findsOneWidget);
 
     await h.dispose();

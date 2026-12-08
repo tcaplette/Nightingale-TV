@@ -45,3 +45,12 @@ Future<void> loadAppFonts() async {
     await loader.load();
   }
 }
+
+/// Loads Flutter's Material icon font from the SDK running the tests, so
+/// goldens show the icons rather than empty boxes.
+Future<void> loadMaterialIcons() async {
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root == null) throw StateError('FLUTTER_ROOT is not set: run with flutter test');
+  final file = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())))).load();
+}

@@ -15,6 +15,7 @@ import 'package:nightingale_tv/server/plex/plex_connections.dart';
 import 'package:nightingale_tv/server/smb/smb_discovery.dart';
 import 'package:nightingale_tv/server/smb/smb_share.dart';
 import 'package:nightingale_tv/ui/login_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'portrait_harness.dart';
@@ -132,7 +133,7 @@ void main() {
   // The connect step: the address field, Connect, Sign in with Plex, then
   // SMB share (server-kinds-wording).
   final smbButton = find.byKey(const ValueKey('smb-share'));
-  String? focusedButton() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  String? focusedButton() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   /// The sign-in screen with share finding on a fake that finds nothing.
   Future<void> openForShares(WidgetTester tester, Size size) async {

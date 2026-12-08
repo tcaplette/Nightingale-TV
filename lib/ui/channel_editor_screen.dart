@@ -22,6 +22,7 @@ import 'source_picker_screen.dart';
 import 'widgets/channel_logo.dart';
 import 'widgets/adaptive.dart';
 import 'widgets/screen_layout.dart';
+import 'widgets/settings_rows.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
 import 'widgets/server_text.dart';
@@ -38,7 +39,11 @@ class ChannelEditorScreen extends StatefulWidget {
 class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   String? _selectedId;
   final _name = TextEditingController();
-  final _offlineNode = FocusNode(debugLabel: 'offline image');
+
+  /// Each setting row's focus, by setting: a picker hands it back to its
+  /// row, and rows coming and going below it don't move it (D8).
+  final _settings = <String, FocusNode>{};
+  FocusNode _setting(String id) => _settings.putIfAbsent(id, () => FocusNode(debugLabel: 'setting $id'));
 
   /// The channel's settings: the keyboard scrolls them to the name box, and
   /// a rename scrolls back to the heading showing the result.
@@ -47,12 +52,14 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
   /// Each row's focus, so a tapped row holds it too: the list comes back to
   /// it, and the side-by-side layout keeps it selected after turning.
   final _rows = <String, FocusNode>{};
-  FocusNode _row(String id) => _rows.putIfAbsent(id, () => FocusNode(debugLabel: 'channel $id'));
+  FocusNode _listRow(String id) => _rows.putIfAbsent(id, () => FocusNode(debugLabel: 'channel $id'));
 
   @override
   void dispose() {
     _name.dispose();
-    _offlineNode.dispose();
+    for (final node in _settings.values) {
+      node.dispose();
+    }
     _detailScroll.dispose();
     for (final node in _rows.values) {
       node.dispose();
@@ -81,27 +88,6 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     final layout = ScreenLayout.of(context);
     final portrait = layout.isPortrait;
 
-    final logoModes = [
-      for (final mode in LogoMode.values)
-        TvToggle(
-          label: mode.label,
-          radio: true,
-          on: app.settings.logoMode == mode,
-          onPressed: () => app.setMainLogoMode(mode),
-        ),
-    ];
-    final logoHelp = tr.theChannelLogo;
-    // How far ahead the guide goes (guide-range).
-    final guideRanges = [
-      for (final hours in GuideRange.choices)
-        TvToggle(
-          label: tr.hours(hours),
-          radio: true,
-          on: app.settings.guideRangeHours == hours,
-          onPressed: () => app.setGuideRange(hours),
-        ),
-    ];
-    final rangeHelp = tr.howFarAhead;
     final rows = [
       for (final (i, ch) in channels.indexed)
         Padding(
@@ -109,10 +95,10 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
           child: Builder(
             builder: (rowContext) => TvFocusable(
               autofocus: i == 0,
-              focusNode: _row(ch.id),
+              focusNode: _listRow(ch.id),
               onPressed: () {
                 _select(ch);
-                _row(ch.id).requestFocus();
+                _listRow(ch.id).requestFocus();
                 // Upright, the channel's settings are a page of their own.
                 ListDetail.open(rowContext);
               },
@@ -169,21 +155,6 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
             ? EdgeInsetsDirectional.fromSTEB(layout.gutter, 24, layout.gutter, 32)
             : const EdgeInsetsDirectional.fromSTEB(80, 32, 24, 32),
         children: [
-          // Upright, the main logo setting scrolls with the list, wrapping.
-          if (portrait) ...[
-            Text(tr.channelLogo, style: g.display(24, weight: FontWeight.w800, color: g.accent)),
-            const SizedBox(height: 12),
-            Wrap(spacing: 16, runSpacing: 16, children: logoModes),
-            const SizedBox(height: 12),
-            Text(logoHelp, style: g.body(22, color: g.textDim)),
-            const SizedBox(height: 28),
-            Text(tr.guideRange, style: g.display(24, weight: FontWeight.w800, color: g.accent)),
-            const SizedBox(height: 12),
-            Wrap(spacing: 16, runSpacing: 16, children: guideRanges),
-            const SizedBox(height: 12),
-            Text(rangeHelp, style: g.body(22, color: g.textDim)),
-            const SizedBox(height: 28),
-          ],
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: Padding(
@@ -197,55 +168,12 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     );
 
     return TvPage(
-      title: tr.channelsIcons,
+      title: tr.menuEditChannels,
       hints: tr.channelsEditOk,
       onBack: () => Navigator.of(context).pop(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!portrait)
-            // Gives way to the field being edited, its state kept.
-            Offstage(
-              offstage: ScreenLayout.keyboardTakesRoom(context),
-              child: ExcludeFocus(
-                excluding: ScreenLayout.keyboardTakesRoom(context),
-                child: FocusTraversalGroup(
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(80, 24, 100, 0),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            // One label width, so both rows' toggles line up.
-                            SizedBox(
-                              width: 250,
-                              child: Text(tr.channelLogo, style: g.display(24, weight: FontWeight.w800, color: g.accent)),
-                            ),
-                            for (final toggle in logoModes) ...[toggle, const SizedBox(width: 16)],
-                            Expanded(
-                              child: Text(logoHelp, maxLines: 2, overflow: TextOverflow.ellipsis, style: g.body(22, color: g.textDim)),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            SizedBox(
-                              width: 250,
-                              child: Text(tr.guideRange, style: g.display(24, weight: FontWeight.w800, color: g.accent)),
-                            ),
-                            for (final toggle in guideRanges) ...[toggle, const SizedBox(width: 16)],
-                            Expanded(
-                              child: Text(rangeHelp, maxLines: 2, overflow: TextOverflow.ellipsis, style: g.body(22, color: g.textDim)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
           Expanded(
             child: ListDetail(
               list: list,
@@ -284,6 +212,162 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     final live = ch.isLive ? app.live.lookup(ch) : null;
 
     final portrait = ScreenLayout.of(context).isPortrait;
+
+    // The channel's settings as rows, in the channel-editor order (D8).
+    final channel = <Widget>[
+      // The name box stays inline: it shows its value as a row would.
+      Row(
+        children: [
+          Expanded(
+            child: TvTextField(controller: _name, label: tr.channelName, onSubmitted: (_) => _saveName(ch)),
+          ),
+          const SizedBox(width: 16),
+          TvButton(label: tr.rename, icon: Icons.check, onPressed: () => _saveName(ch)),
+        ],
+      ),
+      _row('number', label: tr.number3, icon: Icons.tag, value: '${ch.number}', onPressed: () async {
+        await showChannelNumberDialog(context, ch);
+        _focusAfterBuild(_setting('number'));
+      }),
+      _row('icon', label: tr.icon, icon: Icons.image, chevron: true, onPressed: () async {
+        final icon = await Navigator.of(context).push<ChannelIcon>(MaterialPageRoute(builder: (_) => IconPickerScreen(channel: ch)));
+        if (icon != null) await app.updateChannel(ch, icon: icon);
+      }),
+      if (live != null)
+        _row('source-logo',
+            label: tr.sourcesLogo,
+            icon: Icons.settings_input_antenna,
+            onPressed: () => app.updateChannel(ch, icon: LiveTvManager.defaultIcon(live.info))),
+      _switch('favorite',
+          label: tr.favorite, icon: Icons.star, on: ch.favorite, onChanged: (on) => app.updateChannel(ch, favorite: on)),
+      _switch('show-in-guide',
+          label: tr.showInGuide, icon: Icons.visibility, on: !ch.hidden, onChanged: (on) => app.updateChannel(ch, hidden: !on)),
+      if (_canShare(context, ch))
+        _row('share',
+            label: tr.sharingShareEllipsis,
+            icon: Icons.ios_share,
+            chevron: true,
+            onPressed: () =>
+                Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => ShareChannelsScreen(initial: {ch.id})))),
+    ];
+
+    final rule = ch.playsPrograms ? ch.slotRule : null;
+    final whatPlays = <Widget>[
+      if (ch.playsPrograms && ch.isCustom)
+        _row('content', label: tr.menuContent, icon: Icons.video_library, chevron: true, onPressed: () => _editContent(context, ch)),
+      if (!ch.blockOnly && !ch.isLive && !ch.isYouTube)
+        _row('order',
+            label: tr.menuOrder,
+            icon: Icons.shuffle,
+            // Music channels only shuffle, never the same artist twice in a row.
+            value: ch.isMusic ? PlaybackOrder.random.label : ch.order.label,
+            onPressed: ch.isMusic
+                ? () {}
+                : () => _pick<PlaybackOrder>(context, 'order',
+                    title: tr.menuOrder,
+                    choices: PlaybackOrder.values,
+                    selected: ch.order,
+                    label: (o) => o.label,
+                    keyOf: (o) => 'order-${o.name}',
+                    onPick: (order) async {
+                      final notice = order == ch.order ? null : app.shareStopNotice(ch);
+                      await app.updateChannel(ch, order: order);
+                      if (context.mounted) await _retuneIfWatching(context, ch);
+                      if (context.mounted) await afterShareEdit(context, ch, notice);
+                    })),
+      if (ch.playsPrograms) ..._slotRows(context, ch, rule),
+      if (!ch.blockOnly && !ch.isMusic && !ch.isLive && !ch.isYouTube)
+        _switch('premieres',
+            label: tr.newEpisodePremieres,
+            icon: Icons.fiber_new,
+            on: ch.premieres,
+            onChanged: (on) async {
+              final tuner = AppScope.tunerOf(context);
+              await app.setChannelPremieres(ch, on);
+              // A show's premieres may have moved on or off the tuned channel.
+              if (tuner.channel != null) await tuner.reschedule();
+            }),
+      if (ch.playsPrograms && app.canReshuffle(ch))
+        _row('reshuffle', label: tr.menuReshuffleNow, icon: Icons.shuffle_on, onPressed: () async {
+          final tuner = AppScope.tunerOf(context);
+          final notice = app.shareStopNotice(ch);
+          await app.reshuffleChannel(ch);
+          if (tuner.channel?.id == ch.id) await tuner.reschedule();
+          if (context.mounted) await afterShareEdit(context, ch, notice);
+        }),
+    ];
+
+    final main = app.settings;
+    final onScreen = <Widget>[
+      if (!ch.isLive && !ch.isYouTube)
+        _row('commercials',
+            label: tr.commercials,
+            icon: Icons.campaign,
+            value: ch.commercialPlan?.mode.label ?? tr.mainSetting(main.commercialPlan.mode.label),
+            onPressed: () => _pick<BreakMode?>(context, 'commercials',
+                title: tr.commercials,
+                choices: [null, BreakMode.off, BreakMode.automatic, BreakMode.custom],
+                selected: ch.commercialPlan?.mode,
+                label: (m) => switch (m) {
+                      null => tr.mainSetting(main.commercialPlan.mode.label),
+                      BreakMode.off => tr.off,
+                      BreakMode.automatic => tr.automatic,
+                      BreakMode.custom => tr.custom2,
+                    },
+                keyOf: (m) => 'commercials-${m?.name ?? 'main'}',
+                onPick: (mode) async {
+                  switch (mode) {
+                    case null:
+                      await _setPlan(context, ch, null);
+                    case BreakMode.off:
+                      await _setPlan(context, ch, BreakPlan.off);
+                    case BreakMode.automatic:
+                      await _setPlan(context, ch, BreakPlan.automatic);
+                    case BreakMode.custom:
+                      // Starts from the channel's own settings, else the main ones.
+                      final start = (ch.commercialPlan ?? main.commercialPlan).roles;
+                      final roles = await Navigator.of(context).push<CustomRoles>(MaterialPageRoute(
+                          builder: (_) => BreakPlanEditorScreen(initial: start, title: tr.breaksOn(ch.displayName))));
+                      if (roles != null && context.mounted) {
+                        await _setPlan(context, ch, BreakPlan(mode: BreakMode.custom, roles: roles));
+                      }
+                  }
+                })),
+      // Nothing is drawn over a YouTube picture: no logo or retro look on it.
+      if (!ch.isYouTube) ...[
+        _row('channel-logo',
+            label: tr.channelLogo2,
+            icon: Icons.branding_watermark,
+            value: ch.logoMode?.label ?? tr.mainSetting(main.logoMode.label),
+            onPressed: () => _pick<LogoMode?>(context, 'channel-logo',
+                title: tr.channelLogo2,
+                help: tr.theChannelLogo,
+                choices: [null, ...LogoMode.values],
+                selected: ch.logoMode,
+                label: (m) => m?.label ?? tr.mainSetting(main.logoMode.label),
+                keyOf: (m) => 'logo-${m?.name ?? 'main'}',
+                onPick: (mode) => app.setChannelLogoMode(ch, mode))),
+        _row('retro',
+            label: tr.retroLook,
+            icon: Icons.filter_vintage,
+            value: channelRetroValue(ch),
+            chevron: true,
+            onPressed: () =>
+                Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => ChannelRetroPage(channelId: ch.id)))),
+      ],
+    ];
+
+    final remove = <Widget>[
+      if (ch.playsPrograms && ch.isCustom)
+        _row('remove', label: tr.removeChannel, icon: Icons.delete, danger: true, onPressed: () => _remove(context, ch)),
+    ];
+
+    final sections = [
+      (tr.channel3, channel),
+      if (whatPlays.isNotEmpty) (tr.menuWhatPlays, whatPlays),
+      if (onScreen.isNotEmpty) (tr.menuOnScreen, onScreen),
+      if (remove.isNotEmpty) (null, remove),
+    ];
 
     return ListView(
       controller: _detailScroll,
@@ -331,276 +415,107 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
         ),
         ..._shareDetails(context, ch),
         const SizedBox(height: 36),
-        Row(
-          children: [
-            Expanded(
-              child: TvTextField(controller: _name, label: tr.channelName, onSubmitted: (_) => _saveName(ch)),
-            ),
-            const SizedBox(width: 16),
-            TvButton(label: tr.rename, icon: Icons.check, onPressed: () => _saveName(ch)),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            TvButton(
-              label: tr.changeIcon,
-              icon: Icons.image,
-              onPressed: () async {
-                final icon = await Navigator.of(context)
-                    .push<ChannelIcon>(MaterialPageRoute(builder: (_) => IconPickerScreen(channel: ch)));
-                if (icon != null) await app.updateChannel(ch, icon: icon);
-              },
-            ),
-            if (live != null)
-              TvButton(
-                label: tr.sourcesLogo,
-                icon: Icons.settings_input_antenna,
-                onPressed: () => app.updateChannel(ch, icon: LiveTvManager.defaultIcon(live.info)),
-              ),
-            TvButton(
-              label: tr.number2,
-              icon: Icons.remove,
-              onPressed: ch.number > 1 ? () => app.updateChannel(ch, number: ch.number - 1) : null,
-            ),
-            TvButton(
-              label: tr.number,
-              icon: Icons.add,
-              onPressed: () => app.updateChannel(ch, number: ch.number + 1),
-            ),
-            if (_canShare(context, ch))
-              TvButton(
-                label: tr.sharingShareEllipsis,
-                icon: Icons.ios_share,
-                onPressed: () => Navigator.of(context)
-                    .push<void>(MaterialPageRoute(builder: (_) => ShareChannelsScreen(initial: {ch.id}))),
-              ),
-          ],
-        ),
-        // Always there on a channel that plays programs: a button leaving
-        // mustn't move what follows, which would lose its focus.
-        if (ch.playsPrograms) ...[
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              if (ch.isCustom)
-                TvButton(label: tr.editContent, icon: Icons.video_library, onPressed: () => _editContent(context, ch)),
-              if (app.canReshuffle(ch))
-                TvButton(
-                  label: tr.reshuffle,
-                  icon: Icons.shuffle,
-                  onPressed: () async {
-                    final tuner = AppScope.tunerOf(context);
-                    final notice = app.shareStopNotice(ch);
-                    await app.reshuffleChannel(ch);
-                    if (tuner.channel?.id == ch.id) await tuner.reschedule();
-                    if (context.mounted) await afterShareEdit(context, ch, notice);
-                  },
-                ),
-              if (ch.isCustom)
-                TvButton(label: tr.removeChannel, icon: Icons.delete, onPressed: () => _remove(context, ch)),
-            ],
-          ),
-        ],
-        if (!ch.blockOnly && !ch.isLive && !ch.isYouTube) const SizedBox(height: 16),
-        if (!ch.blockOnly && !ch.isLive && !ch.isYouTube)
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              // Music channels only shuffle, never the same artist twice in a row.
-              for (final order in PlaybackOrder.values)
-                if (!ch.isMusic || order == PlaybackOrder.random)
-                TvButton(
-                  label: order.label,
-                  icon: ch.order == order ? Icons.radio_button_checked : Icons.radio_button_off,
-                  onPressed: () async {
-                    final notice = order == ch.order ? null : app.shareStopNotice(ch);
-                    await app.updateChannel(ch, order: order);
-                    if (context.mounted) await _retuneIfWatching(context, ch);
-                    if (context.mounted) await afterShareEdit(context, ch, notice);
-                  },
-                ),
-            ],
-          ),
-        if (ch.playsPrograms) ..._slotControls(context, ch),
-        if (!ch.isLive && !ch.isYouTube) ...[
-        const SizedBox(height: 28),
-        Text(tr.commercials2, style: g.display(24, weight: FontWeight.w800, color: g.accent)),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            TvToggle(
-              label: tr.mainSetting(app.settings.commercialPlan.mode.label),
-              radio: true,
-              on: ch.commercialPlan == null,
-              onPressed: () => _setPlan(context, ch, null),
-            ),
-            TvToggle(
-              label: tr.off,
-              radio: true,
-              on: ch.commercialPlan?.mode == BreakMode.off,
-              onPressed: () => _setPlan(context, ch, BreakPlan.off),
-            ),
-            TvToggle(
-              label: tr.automatic,
-              radio: true,
-              on: ch.commercialPlan?.mode == BreakMode.automatic,
-              onPressed: () => _setPlan(context, ch, BreakPlan.automatic),
-            ),
-            TvToggle(
-              label: tr.custom2,
-              radio: true,
-              on: ch.commercialPlan?.mode == BreakMode.custom,
-              onPressed: () async {
-                // Starts from the channel's own settings, else the main ones.
-                final start = (ch.commercialPlan ?? app.settings.commercialPlan).roles;
-                final roles = await Navigator.of(context).push<CustomRoles>(MaterialPageRoute(
-                    builder: (_) => BreakPlanEditorScreen(initial: start, title: tr.breaksOn(ch.displayName))));
-                if (roles != null && context.mounted) {
-                  await _setPlan(context, ch, BreakPlan(mode: BreakMode.custom, roles: roles));
-                }
-              },
-            ),
-          ],
-        ),
-        ],
-        // Nothing is drawn over a YouTube picture: no logo on it.
-        if (!ch.isYouTube) ...[
-        const SizedBox(height: 28),
-        Text(tr.channelLogo, style: g.display(24, weight: FontWeight.w800, color: g.accent)),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            TvToggle(
-              label: tr.mainSetting(app.settings.logoMode.label),
-              radio: true,
-              on: ch.logoMode == null,
-              onPressed: () => app.setChannelLogoMode(ch, null),
-            ),
-            for (final mode in LogoMode.values)
-              TvToggle(
-                label: mode.label,
-                radio: true,
-                on: ch.logoMode == mode,
-                onPressed: () => app.setChannelLogoMode(ch, mode),
-              ),
-          ],
-        ),
-        ],
-        if (!ch.blockOnly && !ch.isMusic && !ch.isLive && !ch.isYouTube) ...[
-          const SizedBox(height: 16),
-          TvToggle(
-            label: tr.newEpisodePremieres,
-            on: ch.premieres,
-            onPressed: () async {
-              final tuner = AppScope.tunerOf(context);
-              await app.setChannelPremieres(ch, !ch.premieres);
-              // A show's premieres may have moved on or off the tuned channel.
-              if (tuner.channel != null) await tuner.reschedule();
-            },
-          ),
-        ],
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            TvButton(
-              label: ch.favorite ? tr.unfavorite : tr.favorite,
-              icon: ch.favorite ? Icons.star : Icons.star_border,
-              onPressed: () => app.updateChannel(ch, favorite: !ch.favorite),
-            ),
-            TvButton(
-              label: ch.hidden ? tr.showInGuide : tr.hideFromGuide,
-              icon: ch.hidden ? Icons.visibility : Icons.visibility_off,
-              onPressed: () => app.updateChannel(ch, hidden: !ch.hidden),
-            ),
-          ],
-        ),
-        if (!ch.isYouTube) ChannelRetroSection(channel: ch),
+        for (final (i, (title, rows)) in sections.indexed)
+          SettingsSection(title: title, last: i == sections.length - 1, children: rows),
       ],
     );
   }
 
-  /// SLOT LENGTH and, with one set, TAIL, the filler pool and the offline
-  /// image (slot-duration).
-  List<Widget> _slotControls(BuildContext context, Channel ch) {
+  /// A setting's row, keyed and focused by [id].
+  Widget _row(String id,
+          {required String label,
+          IconData? icon,
+          String? value,
+          bool chevron = false,
+          bool danger = false,
+          required VoidCallback onPressed}) =>
+      SettingsRow(
+        key: ValueKey('editor-$id'),
+        focusNode: _setting(id),
+        label: label,
+        icon: icon,
+        value: value,
+        chevron: chevron,
+        danger: danger,
+        onPressed: onPressed,
+      );
+
+  Widget _switch(String id,
+          {required String label, IconData? icon, required bool on, required ValueChanged<bool> onChanged}) =>
+      SettingsSwitchRow(key: ValueKey('editor-$id'), focusNode: _setting(id), label: label, icon: icon, on: on, onChanged: onChanged);
+
+  /// Opens [id]'s picker; a pick runs [onPick], and the row keeps the focus.
+  Future<void> _pick<T>(BuildContext context, String id,
+      {required String title,
+      String? help,
+      required List<T> choices,
+      required T selected,
+      required String Function(T choice) label,
+      required String Function(T choice) keyOf,
+      required Future<void> Function(T choice) onPick}) async {
+    final picked = await showChoicePicker<T>(context,
+        title: title, help: help, choices: choices, selected: selected, label: label, keyOf: (c) => ValueKey(keyOf(c)));
+    if (picked != null && context.mounted) await onPick(picked.$1);
+    _focusAfterBuild(_setting(id));
+  }
+
+  /// Slot length and, with one set, Tail, Filler pool, Offline image and
+  /// Use the default card (slot-duration). They're below Slot length, so
+  /// they come and go without moving its focus.
+  List<Widget> _slotRows(BuildContext context, Channel ch, SlotRule? rule) {
     final app = AppScope.read(context);
-    final g = context.guide;
-    final rule = ch.slotRule;
-    final poolName = app.settings.commercialPools.where((p) => p.id == rule?.poolId).firstOrNull?.name ?? tr.allPools;
+    final pools = [
+      for (final p in app.settings.commercialPools)
+        if (p.kind == PoolKind.commercials) p,
+    ];
+    String poolName(String? id) => pools.where((p) => p.id == id).firstOrNull?.name ?? tr.allPools;
     return [
-      const SizedBox(height: 28),
-      Text(tr.slotLength, style: g.display(24, weight: FontWeight.w800, color: g.accent)),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 16,
-        runSpacing: 16,
-        children: [
-          TvToggle(label: tr.off, radio: true, on: rule == null, onPressed: () => _setRule(context, ch, null)),
-          for (final length in SlotRule.lengths)
-            TvToggle(
-              label: tr.min(length.inMinutes),
-              radio: true,
-              on: rule?.length == length,
-              onPressed: () => _setRule(
-                  context, ch, rule?.copyWith(length: length) ?? SlotRule(length: length)),
-            ),
-        ],
-      ),
+      _row('slot-length',
+          label: tr.slotLength2,
+          icon: Icons.timer,
+          value: rule == null ? tr.off : tr.min(rule.length.inMinutes),
+          onPressed: () => _pick<Duration?>(context, 'slot-length',
+              title: tr.slotLength2,
+              choices: [null, ...SlotRule.lengths],
+              selected: rule?.length,
+              label: (d) => d == null ? tr.off : tr.min(d.inMinutes),
+              keyOf: (d) => 'slot-${d?.inMinutes ?? 'off'}',
+              onPick: (length) =>
+                  _setRule(context, ch, length == null ? null : rule?.copyWith(length: length) ?? SlotRule(length: length)))),
       if (rule != null) ...[
-        const SizedBox(height: 20),
-        Text(tr.tail2, style: g.display(24, weight: FontWeight.w800, color: g.accent)),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            for (final tail in TailMode.values)
-              TvToggle(
-                label: tail.label,
-                radio: true,
-                on: rule.tail == tail,
-                onPressed: () => _setRule(context, ch, rule.copyWith(tail: tail)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            if (rule.tail != TailMode.offline)
-              TvButton(
-                label: tr.fillerPool(poolName),
-                icon: DirectionalIcons.playlistPlay,
-                onPressed: () => _nextPool(context, ch, rule),
-              ),
-            TvButton(
-              label: rule.offlineImage == null ? tr.offlineImage2 : tr.changeOfflineImage,
-              icon: Icons.image,
-              focusNode: _offlineNode,
-              onPressed: () => _pickOfflineImage(context, ch, rule),
-            ),
-            if (rule.offlineImage != null)
-              TvButton(
-                label: tr.defaultCard,
-                onPressed: () async {
-                  await _setRule(context, ch, rule.copyWith(offlineImage: () => null));
-                  _focusAfterBuild(_offlineNode);
-                },
-              ),
-          ],
-        ),
+        _row('tail',
+            label: tr.tail,
+            icon: Icons.more_time,
+            value: rule.tail.label,
+            onPressed: () => _pick<TailMode>(context, 'tail',
+                title: tr.tail,
+                choices: TailMode.values,
+                selected: rule.tail,
+                label: (t) => t.label,
+                keyOf: (t) => 'tail-${t.name}',
+                onPick: (tail) => _setRule(context, ch, rule.copyWith(tail: tail)))),
+        if (rule.tail != TailMode.offline)
+          _row('filler-pool',
+              label: tr.fillerPool2,
+              icon: DirectionalIcons.playlistPlay,
+              value: poolName(rule.poolId),
+              onPressed: () => _pick<String?>(context, 'filler-pool',
+                  title: tr.fillerPool2,
+                  choices: [null, for (final p in pools) p.id],
+                  selected: pools.any((p) => p.id == rule.poolId) ? rule.poolId : null,
+                  label: poolName,
+                  keyOf: (id) => 'pool-${id ?? 'all'}',
+                  onPick: (id) => _setRule(context, ch, rule.copyWith(poolId: () => id)))),
+        _row('offline-image',
+            label: tr.offlineImage,
+            icon: Icons.image,
+            value: rule.offlineImage == null ? tr.defaultCard : tr.menuYourImage,
+            onPressed: () => _pickOfflineImage(context, ch, rule)),
+        if (rule.offlineImage != null)
+          _row('default-card', label: tr.menuUseDefaultCard, icon: Icons.restore, onPressed: () async {
+            await _setRule(context, ch, rule.copyWith(offlineImage: () => null));
+            _focusAfterBuild(_setting('offline-image'));
+          }),
       ],
     ];
   }
@@ -615,17 +530,6 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     final tuner = AppScope.tunerOf(context);
     await AppScope.read(context).setSlotRule(ch, rule);
     if (tuner.channel?.id == ch.id) await tuner.reschedule();
-  }
-
-  /// Each press moves to the next pool, then back to all of them.
-  Future<void> _nextPool(BuildContext context, Channel ch, SlotRule rule) {
-    final ids = <String?>[
-      null,
-      for (final p in AppScope.read(context).settings.commercialPools)
-        if (p.kind == PoolKind.commercials) p.id,
-    ];
-    final next = ids[(ids.indexOf(rule.poolId) + 1) % ids.length];
-    return _setRule(context, ch, rule.copyWith(poolId: () => next));
   }
 
   Future<void> _pickOfflineImage(BuildContext context, Channel ch, SlotRule rule) async {
@@ -663,7 +567,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
       _selectedId = created.id;
       _name.text = created.displayName;
     });
-    _focusAfterBuild(_row(created.id));
+    _focusAfterBuild(_listRow(created.id));
   }
 
   Future<void> _editContent(BuildContext context, Channel ch) async {
@@ -744,7 +648,7 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     if (!mounted) return;
     setState(() => _selectedId = null);
     if (portrait) navigator.pop();
-    if (app.allChannels.firstOrNull case final first?) _focusAfterBuild(_row(first.id));
+    if (app.allChannels.firstOrNull case final first?) _focusAfterBuild(_listRow(first.id));
   }
 
   Future<void> _saveName(Channel ch) async {
@@ -779,5 +683,100 @@ class _ChannelEditorScreenState extends State<ChannelEditorScreen> {
     if (d.inHours >= 48) return tr.days2((d.inHours / 24).toStringAsFixed(1));
     if (d.inHours >= 1) return tr.hrMin(d.inHours, d.inMinutes % 60);
     return tr.min(d.inMinutes);
+  }
+}
+
+/// Number (channel-editor): a box for typing [ch]'s new number, opened with
+/// the keyboard and the current number in it. Saving a number another
+/// channel has swaps the two; below 1 isn't accepted.
+Future<void> showChannelNumberDialog(BuildContext context, Channel ch) => showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (_) => _ChannelNumberDialog(channel: ch, app: AppScope.read(context)),
+    );
+
+class _ChannelNumberDialog extends StatefulWidget {
+  const _ChannelNumberDialog({required this.channel, required this.app});
+
+  final Channel channel;
+  final AppState app;
+
+  @override
+  State<_ChannelNumberDialog> createState() => _ChannelNumberDialogState();
+}
+
+class _ChannelNumberDialogState extends State<_ChannelNumberDialog> {
+  late final _number = TextEditingController(text: '${widget.channel.number}');
+  String? _error;
+
+  @override
+  void dispose() {
+    _number.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final number = int.tryParse(_number.text.trim());
+    if (number == null || number < 1) {
+      setState(() => _error = tr.menuNumberTooLow);
+      return;
+    }
+    final navigator = Navigator.of(context);
+    if (number != widget.channel.number) await widget.app.updateChannel(widget.channel, number: number);
+    navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.guide;
+    final padding = dialogPadding(context);
+    final error = _error;
+    return Dialog(
+      backgroundColor: g.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(g.radius * 2),
+        side: BorderSide(color: g.cellBorder, width: 2),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(padding),
+        child: SizedBox(
+          width: dialogWidth(context, 820, padding: padding),
+          child: FocusTraversalGroup(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr.menuNumberTitle, style: g.display(48, weight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                Text(tr.menuNumberSwap, style: g.body(26, color: g.textDim)),
+                const SizedBox(height: 24),
+                // Made for typing: focused with the keyboard open (text-entry).
+                TvTextField(
+                  controller: _number,
+                  label: tr.number3,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  leftToRight: true,
+                  onSubmitted: (_) => _save(),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 16),
+                  Text(error, style: g.body(26, weight: FontWeight.w600, color: g.nowLine)),
+                ],
+                const SizedBox(height: 32),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 16,
+                  children: [
+                    TvButton(label: tr.save, icon: Icons.check, onPressed: _save),
+                    TvButton(label: tr.cancel, onPressed: () => Navigator.pop(context)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

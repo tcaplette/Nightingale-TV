@@ -12,7 +12,7 @@ import 'package:nightingale_tv/store/unlock.dart';
 
 /// A store that answers what the test sets, and counts its calls.
 class _TestStore implements Store {
-  StoreState answer = const StoreState(available: true, price: r'$4.99');
+  StoreState answer = const StoreState(available: true, price: r'$8.99');
   BuyResult buyResult = const BuyResult(BuyOutcome.owned);
   int queries = 0;
   int buys = 0;
@@ -100,7 +100,7 @@ void main() {
       final u = await restart();
       expect(u.value.status, UnlockStatus.trial);
       expect(u.value.daysLeft, 14);
-      expect(u.value.price, r'$4.99');
+      expect(u.value.price, r'$8.99');
       await storage.flush();
       final saved = await storage.readJson(TrialClock.file) as Map;
       expect(saved['start'], now.millisecondsSinceEpoch);
@@ -154,7 +154,7 @@ void main() {
 
   group('the purchase', () {
     test('owned: unlocked and cached, and a restart stays unlocked', () async {
-      store.answer = const StoreState(available: true, owned: true, price: r'$4.99');
+      store.answer = const StoreState(available: true, owned: true, price: r'$8.99');
       expect((await restart()).value.status, UnlockStatus.unlocked);
       await storage.flush();
       expect((await storage.readJson(Unlock.cacheFile) as Map)['owned'], isTrue);

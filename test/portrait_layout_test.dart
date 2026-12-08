@@ -38,6 +38,7 @@ import 'package:nightingale_tv/ui/pool_editor_screen.dart';
 import 'package:nightingale_tv/ui/profiles_screen.dart';
 import 'package:nightingale_tv/ui/sync_screen.dart';
 import 'package:nightingale_tv/ui/widgets/screen_layout.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'package:nightingale_tv/l10n/tr.dart';
@@ -148,7 +149,9 @@ void layoutSweep(
       final box = element.renderObject! as RenderBox;
       if (!box.hasSize || !box.attached) continue;
       final rect = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
-      final label = element.findAncestorWidgetOfExactType<TvButton>()?.label ?? element.widget.toStringShort();
+      final label = element.findAncestorWidgetOfExactType<TvButton>()?.label ??
+          element.findAncestorWidgetOfExactType<SettingsRow>()?.label ??
+          element.widget.toStringShort();
       expect(rect.left, greaterThanOrEqualTo(-0.5), reason: '$label starts off the left of the screen');
       expect(rect.right, lessThanOrEqualTo(window.width + 0.5), reason: '$label ends off the right of the screen');
     }
@@ -416,7 +419,7 @@ void layoutSweep(
           expect(tester.widget<TvButton>(button).onPressed, isNull);
           expect(find.text(tr.youTubeSharedTooMany(AppState.youTubeSharedLimit)), findsOneWidget);
         }),
-    // Servers → YouTube → Google client: the client form stays up; the
+    // Manage servers → YouTube → Google client: the client form stays up; the
     // server's own sign-in again (a new code) mustn't replace it.
     'YouTube: Google client': withYouTube(shared: true, (key) => (tester, h) async {
           late SignInFlow flow;

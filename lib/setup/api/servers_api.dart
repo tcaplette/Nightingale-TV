@@ -44,7 +44,7 @@ extension _ServersApi on SetupServer {
             'songs': counts[s.key]?.songs ?? 0,
             if (s.kind == ServerKind.youtube) ...{
               'youtubeChannels': app.youTubeChannels.where((c) => c.youtube!.serverKey == s.key).length,
-              // As the TV's Servers screen says it: the user's own client or Nightingale TV's.
+              // As the TV's Manage servers screen says it: the user's own client or Nightingale TV's.
               'googleClient': s.session?.clientId != null ? 'own' : 'shared',
             },
           }

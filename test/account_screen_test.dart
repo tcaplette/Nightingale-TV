@@ -1,4 +1,4 @@
-// Menu → Account (account tasks 4.5, 4.6, 5.1): where it is in the menu, the
+// Menu → Profiles & account → Account (account tasks 4.5, 4.6, 5.1): where it is in the menu, the
 // same screens as the onboarding modal while signed out (no Skip), every
 // signed-in step with a D-pad, an air mouse and touch, upright, and the
 // options each kind of build offers.
@@ -23,6 +23,7 @@ import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/account_screen.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -133,7 +134,7 @@ void main() {
     await drainWrites(tester);
   }
 
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  String? focused() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key, [int rounds = 3]) async {
     await tester.sendKeyEvent(key);
@@ -172,24 +173,28 @@ void main() {
       });
 
   group('the menu (5.1)', () {
-    testWidgets('Account is just below Back to TV, and the summary heads the media server "Media server"', (tester) async {
+    testWidgets('Account is after Profiles in Profiles & account, and the overview heads the media server "Media server"',
+        (tester) async {
       await setUpHousehold(tester);
       await show(tester, const MenuScreen());
-      final labels = [for (final b in tester.widgetList<TvButton>(find.byType(TvButton))) b.label];
-      expect(labels.indexOf(tr.account), labels.indexOf(tr.backToTv) + 1);
-      final icon = tester.widget<TvButton>(find.widgetWithText(TvButton, tr.account)).icon;
-      expect(icon, Icons.account_circle);
       expect(find.text(tr.mediaServer), findsOneWidget);
       expect(tr.mediaServer, 'MEDIA SERVER');
+      await tester.tap(find.widgetWithText(SettingsRow, tr.menuProfilesAccount));
+      await settle(tester);
+      final labels = [for (final r in tester.widgetList<SettingsRow>(find.byType(SettingsRow))) r.label];
+      expect(labels.indexOf(tr.account), labels.indexOf(tr.profiles) + 1);
+      expect(tester.widget<SettingsRow>(find.widgetWithText(SettingsRow, tr.account)).icon, Icons.account_circle);
       await finish(tester);
     });
 
-    testWidgets('a kid profile asks for a grown-up\'s PIN', (tester) async {
+    testWidgets('a kid profile asks for a grown-up\'s PIN at Profiles & account', (tester) async {
       await setUpHousehold(tester, watching: 'Kids');
       await show(tester, const MenuScreen());
-      await tester.tap(find.widgetWithText(TvButton, tr.account));
+      expect(tester.widget<SettingsRow>(find.widgetWithText(SettingsRow, tr.menuProfilesAccount)).locked, isTrue);
+      await tester.tap(find.widgetWithText(SettingsRow, tr.menuProfilesAccount));
       await settle(tester);
       expect(find.text(tr.parentalControls), findsWidgets, reason: 'the PIN prompt');
+      expect(find.byType(MenuCategoryPage), findsNothing);
       expect(find.byType(AccountScreen), findsNothing);
       await finish(tester);
     });

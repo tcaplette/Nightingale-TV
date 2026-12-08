@@ -13,6 +13,7 @@ import 'backup_screen.dart';
 import 'menu_screen.dart' show showMessage;
 import 'profiles_screen.dart' show grownUpCheck;
 import 'widgets/screen_layout.dart';
+import 'widgets/settings_rows.dart';
 import 'widgets/tv_focus.dart';
 
 /// The Play version's free trial and unlock purchase on screen
@@ -276,10 +277,14 @@ class UnlockScreen extends StatelessWidget {
 /// profile's menu lock; buying and redeeming ask for the PIN there. Nothing
 /// when unlocked or not a locked install.
 class UnlockMenuItem extends StatelessWidget {
-  const UnlockMenuItem({super.key});
+  const UnlockMenuItem({super.key, this.autofocus = false, this.onFocusChanged});
 
   static const buttonKey = ValueKey('menu-unlock');
   static const redeemKey = ValueKey('menu-redeem');
+
+  /// Unlock takes the menu's first focus (no quick action before it).
+  final bool autofocus;
+  final ValueChanged<bool>? onFocusChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -292,31 +297,32 @@ class UnlockMenuItem extends StatelessWidget {
         final g = context.guide;
         final pending = state.status == UnlockStatus.pending;
         return Padding(
-          padding: const EdgeInsets.only(top: 18),
+          padding: const EdgeInsets.only(bottom: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TvButton(
+              SettingsRow(
                 key: buttonKey,
                 label: tr.unlockNightingaleTv,
                 icon: pending ? Icons.hourglass_top : Icons.lock_open,
-                expand: true,
+                autofocus: autofocus,
+                onFocusChanged: onFocusChanged,
                 // A pending purchase is on its way: nothing to buy.
                 onPressed: pending ? null : () => unawaited(buyUnlock(context)),
               ),
               if (!pending) ...[
-                const SizedBox(height: 18),
-                TvButton(
+                const SizedBox(height: 12),
+                SettingsRow(
                   key: redeemKey,
                   label: tr.redeemPlayCode,
                   icon: Icons.redeem,
-                  expand: true,
+                  onFocusChanged: onFocusChanged,
                   onPressed: () => unawaited(redeemCode(context)),
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
+                padding: const EdgeInsets.symmetric(horizontal: 28),
                 child: Text(
                   pending ? tr.purchasePending : tr.trialDaysLeftMenu(state.daysLeft),
                   style: g.body(24, color: g.textDim),

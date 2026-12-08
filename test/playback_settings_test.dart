@@ -385,6 +385,16 @@ void main() {
       expect(upstream.path, '/Videos/item1/stream');
       await app.close();
     });
+
+    test('the analyzer never reads another server\'s item from the main one', () async {
+      final app = await signedInApp(dir, fakeLibrary(), serverId: 'srv', runAnalysis: true);
+      final proxy = app.analyzerProxy!;
+      // s9 isn't connected: its id would mean nothing to the main server.
+      expect(() => proxy.upstream('s9~84'), throwsStateError);
+      expect(() => proxy.headersFor!('s9~84'), throwsStateError);
+      expect(proxy.upstream('item1'), app.client!.streamUri('item1'));
+      await app.close();
+    });
   });
 
   group('still watching (idle-power)', () {

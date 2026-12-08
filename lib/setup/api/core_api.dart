@@ -279,7 +279,7 @@ extension _CoreApi on SetupServer {
   }
 
   /// The colour step: the added server, the colour it has now, and the
-  /// fixed set with the source using each colour.
+  /// fixed set (Default first) with the source using each colour.
   Map<String, Object?> _colorStepJson(AppState app, String key) {
     final colors = app.serverColors;
     return {
@@ -287,11 +287,12 @@ extension _CoreApi on SetupServer {
       'name': app.sourceName(key),
       'selected': colors[key]?.name,
       'palette': [
-        for (final c in ServerColor.palette)
+        for (final c in [ServerColor.defaultColor, ...ServerColor.palette])
           {
             'name': c.name,
             'label': c.label,
-            'hex': _SharesApi._hex(c.cell),
+            'hex': _SharesApi.colorHex(c),
+            if (!c.isDefault)
             if (colors.entries.where((e) => e.key != key && e.value.name == c.name).firstOrNull case final e?)
               'usedBy': app.sourceName(e.key),
           },

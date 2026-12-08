@@ -71,7 +71,7 @@ Google asks for a demo video. Record it as below, upload it to YouTube as **Unli
 
 Record the TV (or the Linux app in a window) and a computer browser, in one take if you can, with no cuts during the sign-in.
 
-1. On the TV, open Menu → Servers → **Add a server** → **YouTube**. Hold on the step for a few seconds: the consent sentence, the three QR codes (YouTube Terms of Service, the Nightingale TV terms of service, the privacy policy), and the code.
+1. On the TV, open Menu → Servers → **Add YouTube**. Hold on the step for a few seconds: the consent sentence, the three QR codes (YouTube Terms of Service, the Nightingale TV terms of service, the privacy policy), and the code.
 2. On the computer, open a browser at `https://www.google.com/device` with the **address bar visible**, and type the code from the TV.
 3. Pick the Google account. Google's consent page shows **Nightingale TV** and the access it asks for ("See your YouTube account"). Hold on it so the app name, the scope and the address bar are all readable.
 4. Choose **Allow** (tick the YouTube box if Google shows one).
@@ -86,7 +86,7 @@ Say or caption what each step is: Google's reviewers watch for the app name on t
 - **Where is the data stored?** Only on the user's own device (TV, phone, Linux PC or the user's own server). Nightingale TV has no server that receives YouTube data. Each item is refreshed or deleted within 30 days. Sign-in tokens are stored encrypted on the device. Removing YouTube, signing out or deleting the profile revokes the token with Google and deletes the data.
 - **Is the data shared or sold?** No. It's used only to show the user their own channels. The privacy policy's Limited Use statement says so.
 - **Which API methods are called?** `subscriptions.list` (mine), `channels.list`, `playlistItems.list` and `videos.list`, for the subscribed channels' public videos.
-- **Where can the reviewer see the privacy policy and terms in the app?** On the YouTube sign-in step (QR codes and, on phones and Linux, links), and on Menu → Licences (the about page).
+- **Where can the reviewer see the privacy policy and terms in the app?** On the YouTube sign-in step (QR codes and, on phones and Linux, links), and on Menu → System → Licences (the about page).
 
 Reply from the project owner's account. Google often takes a few days to weeks, and may ask for a changed video or text: change only what they ask for.
 

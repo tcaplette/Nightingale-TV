@@ -14,6 +14,7 @@ import 'package:nightingale_tv/remote/firewall_check.dart';
 import 'package:nightingale_tv/remote/remote_control.dart';
 import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/phone_remote_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -108,7 +109,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  String? focused() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   /// Every text on screen, joined.
   String allText(WidgetTester tester) => [

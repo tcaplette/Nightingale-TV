@@ -1375,7 +1375,7 @@ abstract class AppLocalizations {
   /// No description provided for @openMenuPhone.
   ///
   /// In en, this message translates to:
-  /// **'Open Menu → Phone remote on the TV to pair'**
+  /// **'Open Menu → Other devices → Phone remote on the TV to pair'**
   String get openMenuPhone;
 
   /// No description provided for @yourAccountCantWatch.
@@ -4636,12 +4636,6 @@ abstract class AppLocalizations {
   /// **'Sign out?'**
   String get signOut2;
 
-  /// No description provided for @fullScreenOn.
-  ///
-  /// In en, this message translates to:
-  /// **'Full screen on/off (F11)'**
-  String get fullScreenOn;
-
   /// No description provided for @nothingWasReset.
   ///
   /// In en, this message translates to:
@@ -4689,6 +4683,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Servers'**
   String get servers;
+
+  /// Servers page in the menu: the row that opens the list of the profile's servers (Play from order, colours, quality limits, Sign in again, Remove), and that screen's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage servers'**
+  String get manageServers;
 
   /// No description provided for @phoneRemote.
   ///
@@ -7322,7 +7322,7 @@ abstract class AppLocalizations {
   /// No description provided for @channelOverrides.
   ///
   /// In en, this message translates to:
-  /// **'{count} channels have its own setting (Channels & icons).'**
+  /// **'{count} channels have its own setting (Edit channels).'**
   String channelOverrides(int count);
 
   /// No description provided for @noShowLogosOn.
@@ -8215,7 +8215,7 @@ abstract class AppLocalizations {
   /// No description provided for @remotePairHelp.
   ///
   /// In en, this message translates to:
-  /// **'Scan the code on the TV (Menu → Phone remote), or enter the 6-digit code shown there.'**
+  /// **'Scan the code on the TV (Menu → Other devices → Phone remote), or enter the 6-digit code shown there.'**
   String get remotePairHelp;
 
   /// No description provided for @remotePairingCode.
@@ -9229,13 +9229,13 @@ abstract class AppLocalizations {
   /// No description provided for @sharingNewShares.
   ///
   /// In en, this message translates to:
-  /// **'{name} shared {count, plural, =1{1 channel} other{{count} channels}} with you. Open Menu → Sharing to add {count, plural, =1{that channel} other{those channels}}.'**
+  /// **'{name} shared {count, plural, =1{1 channel} other{{count} channels}} with you. Open Menu → Profiles & account → Sharing to add {count, plural, =1{that channel} other{those channels}}.'**
   String sharingNewShares(Object name, int count);
 
   /// No description provided for @sharingNewSharesMany.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 channel was} other{{count} channels were}} shared with you. Open Menu → Sharing to add {count, plural, =1{that channel} other{those channels}}.'**
+  /// **'{count, plural, =1{1 channel was} other{{count} channels were}} shared with you. Open Menu → Profiles & account → Sharing to add {count, plural, =1{that channel} other{those channels}}.'**
   String sharingNewSharesMany(int count);
 
   /// No description provided for @sharingSharedWithYou.
@@ -10306,7 +10306,7 @@ abstract class AppLocalizations {
   /// **'Pair'**
   String get convertPair;
 
-  /// Servers screen, above Add a server: the kinds of server that can be added. Jellyfin, Emby, Plex, SMB and NAS aren't translated.
+  /// Shown in the menu's Servers page pane, under its description: the kinds of server that can be added.
   ///
   /// In en, this message translates to:
   /// **'You can add Jellyfin, Emby, Plex, YouTube and SMB shares (a NAS, or a computer\'s shared folder).'**
@@ -10675,7 +10675,7 @@ abstract class AppLocalizations {
   /// No description provided for @youTubeSharedLimit.
   ///
   /// In en, this message translates to:
-  /// **'Nightingale TV\'s client allows {limit} YouTube channels. For more, use your own Google client in Servers → YouTube → Google client.'**
+  /// **'Nightingale TV\'s client allows {limit} YouTube channels. For more, use your own Google client in Manage servers → YouTube → Google client.'**
   String youTubeSharedLimit(int limit);
 
   /// No description provided for @youTubeSharedTooMany.
@@ -11967,6 +11967,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Scroll forward'**
   String get scrollForward;
+
+  /// No description provided for @menuPictureSound.
+  ///
+  /// In en, this message translates to:
+  /// **'Picture & sound'**
+  String get menuPictureSound;
+
+  /// No description provided for @menuProfilesAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Profiles & account'**
+  String get menuProfilesAccount;
+
+  /// No description provided for @menuOtherDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Other devices'**
+  String get menuOtherDevices;
+
+  /// No description provided for @menuSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get menuSystem;
+
+  /// No description provided for @menuOnAir.
+  ///
+  /// In en, this message translates to:
+  /// **'On air'**
+  String get menuOnAir;
+
+  /// No description provided for @menuWhatPlays.
+  ///
+  /// In en, this message translates to:
+  /// **'What plays'**
+  String get menuWhatPlays;
+
+  /// No description provided for @menuOnScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'On screen'**
+  String get menuOnScreen;
+
+  /// No description provided for @menuEditChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit channels'**
+  String get menuEditChannels;
+
+  /// No description provided for @menuNumberOfChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Number of channels'**
+  String get menuNumberOfChannels;
+
+  /// No description provided for @menuGuideRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Guide range'**
+  String get menuGuideRange;
+
+  /// No description provided for @menuOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Order'**
+  String get menuOrder;
+
+  /// No description provided for @menuUseDefaultCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the default card'**
+  String get menuUseDefaultCard;
+
+  /// No description provided for @menuYourImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your image'**
+  String get menuYourImage;
+
+  /// No description provided for @menuReshuffleNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Reshuffle now'**
+  String get menuReshuffleNow;
+
+  /// No description provided for @menuContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Content'**
+  String get menuContent;
+
+  /// No description provided for @menuMainSettingOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Main setting'**
+  String get menuMainSettingOnly;
+
+  /// No description provided for @menuSetForChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Set for this channel'**
+  String get menuSetForChannel;
+
+  /// No description provided for @menuChannelCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 channel} other{{count} channels}}'**
+  String menuChannelCount(int count);
+
+  /// No description provided for @menuSleepLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min left'**
+  String menuSleepLeft(Object minutes);
+
+  /// No description provided for @menuNumberTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel number'**
+  String get menuNumberTitle;
+
+  /// No description provided for @menuNumberSwap.
+  ///
+  /// In en, this message translates to:
+  /// **'If another channel has this number, the two swap.'**
+  String get menuNumberSwap;
+
+  /// No description provided for @menuNumberTooLow.
+  ///
+  /// In en, this message translates to:
+  /// **'The number must be 1 or more.'**
+  String get menuNumberTooLow;
+
+  /// No description provided for @menuVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String menuVersion(Object version);
+
+  /// No description provided for @menuAboutChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lineup, the guide, and what airs on your channels.'**
+  String get menuAboutChannels;
+
+  /// No description provided for @menuAboutPictureSound.
+  ///
+  /// In en, this message translates to:
+  /// **'How programs play and look: quality, captions, sound and the retro look.'**
+  String get menuAboutPictureSound;
+
+  /// No description provided for @menuAboutServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Where programs come from: your media servers, live TV sources and the library.'**
+  String get menuAboutServers;
+
+  /// No description provided for @menuAboutProfilesAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Who\'s watching, the household\'s account, sharing and watch history.'**
+  String get menuAboutProfilesAccount;
+
+  /// No description provided for @menuAboutOtherDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your phone as a remote, and send your channels to other TVs.'**
+  String get menuAboutOtherDevices;
+
+  /// No description provided for @menuAboutSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Language, backups, error reports and licences.'**
+  String get menuAboutSystem;
+
+  /// Servers page in the menu: the row that signs in a YouTube account and adds it as a server.
+  ///
+  /// In en, this message translates to:
+  /// **'Add YouTube'**
+  String get menuAddYouTube;
+
+  /// Guide colour list: the first choice, which draws this server's programmes in the guide's own theme colour (as when server colours are off).
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get colorDefault;
 }
 
 class _AppLocalizationsDelegate

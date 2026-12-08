@@ -1,6 +1,7 @@
 // Web admin: Add a server ends with the new server's guide colour (server-color-on-add 3.7).
-// An SMB share is added three times: its colour chosen by keyboard on a computer, by touch on
-// a phone, then the dialog closed on the colour step (the suggestion is kept). The guide shows
+// An SMB share is added four times: its colour chosen by keyboard on a computer, by touch on
+// a phone, then the dialog closed on the colour step (the suggestion is kept), then Default
+// (servers-menu-default-colour), first in the list. The guide shows
 // each chosen colour in its key. Run from a folder with playwright installed, in the Playwright
 // container on the ntv-offline network, against a server (Linux bundle --server, or the Docker
 // image) whose profile NTV_PROFILE has one media server and can reach the Samba test shares at
@@ -20,6 +21,9 @@ async function open(opts,path){
   await page.goto(B+`/profiles/${pid}/${path}`,{timeout:60000}); await page.waitForTimeout(3000);
   await page.evaluate(()=>{const p=document.querySelector('flt-semantics-placeholder'); p&&p.click()});
   await page.waitForTimeout(1500);
+  // The account onboarding opens over a fresh web admin: Skip it.
+  const skip=page.getByRole('button',{name:'Skip',exact:true});
+  if(await skip.count()){await skip.first().click(); await page.waitForTimeout(1500)}
   return {ctx,page};
 }
 const labels=page=>page.evaluate(()=>[...document.querySelectorAll('flt-semantics')].map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim()));
@@ -48,7 +52,11 @@ async function addShare(page,tag,tap){
   const all=await labels(page);
   if(!all.some(l=>l.startsWith('Guide colour · '))) {fail(tag+': no colour step '+JSON.stringify(all.slice(0,30))); return false}
   ok(tag+': the colour step follows the folders');
-  if(await page.getByRole('radio').count()!==9) fail(tag+': '+(await page.getByRole('radio').count())+' colours, not 9');
+  // Default first, then the nine colours (servers-menu-default-colour).
+  const radios=page.getByRole('radio');
+  if(await radios.count()!==10) fail(tag+': '+(await radios.count())+' colours, not 10');
+  if(!/^Default$/.test((await radios.first().getAttribute('aria-label'))||(await radios.first().innerText()).trim()))
+    fail(tag+': the first colour is not Default'); else ok(tag+': Default is first');
   // The share's own teal is suggested; the media server's colour is named with it.
   const teal=page.getByRole('radio',{name:'Teal'});
   if(!(await teal.count())||!(await teal.first().isChecked())) fail(tag+': teal is not selected');
@@ -105,6 +113,21 @@ async function guideHas(ctx,name){
     if(!share) fail('close: the share is gone');
     const c=share&&await colorOf(ctx,share.name);
     if(c!=='teal') fail('close: colour is '+c); else ok('close: added, keeping teal');
+  }
+  await remove(ctx);
+  await ctx.browser().close();
+
+  // ---- Default, by pointer: saved as default, listed in the guide's key ----
+  ({ctx,page}=await open({viewport:{width:1280,height:900}},'servers'));
+  if(await addShare(page,'default',false)){
+    await page.getByRole('radio',{name:'Default'}).click(); await page.waitForTimeout(800);
+    if(!(await page.getByRole('radio',{name:'Default'}).isChecked())) fail('default: not selected');
+    await page.getByRole('button',{name:'Done'}).click(); await page.waitForTimeout(3000);
+    await shot(page,'default-done');
+    const share=await shareOf(ctx);
+    const src=share&&((await api(ctx,'GET',`profiles/${pid}/colors`)).j.sources||[]).find(s=>s.name===share.name);
+    if(src?.color!=='default'||src?.hex!==null) fail('default: colour is '+JSON.stringify(src)); else ok('default: chosen and saved, no hex');
+    if(share&&!(await guideHas(ctx,share.name))) fail('default: the guide key has no '+share.name); else ok('default: in the guide key');
   }
   await remove(ctx);
   await ctx.browser().close();

@@ -51,13 +51,14 @@ class _GuidePageState extends State<GuidePage> {
   /// The profile's server colours (guide-server-colors), when it shows them.
   Map? _colors;
 
-  /// The key: each source's colour and name.
+  /// The key: each source's colour and name; Default (no hex) in the
+  /// guide's own programme colour.
   Widget _key(BuildContext context) {
     final sources = (_colors?['sources'] as List? ?? const []).cast<Map>();
     return Wrap(spacing: 16, runSpacing: 4, children: [
       for (final s in sources)
         Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 14, height: 14, decoration: BoxDecoration(color: hexColor(s['hex']), shape: BoxShape.circle)),
+          Container(width: 14, height: 14, decoration: BoxDecoration(color: hexColor(s['hex']) ?? Theme.of(context).colorScheme.secondaryContainer, shape: BoxShape.circle)),
           const SizedBox(width: 6),
           ServerText('${s['name']}'),
         ]),
