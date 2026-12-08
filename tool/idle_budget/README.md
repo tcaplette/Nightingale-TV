@@ -45,8 +45,10 @@ The Linux bundle:
 
 ```
 flutter build linux --release
-XVFB=/path/to/Xvfb tool/idle_budget/server_check.sh --bundle build/linux/x64/free/release/bundle
+XVFB=/path/to/Xvfb tool/idle_budget/server_check.sh --bundle build/linux/<arch>/free/release/bundle
 ```
+
+`<arch>` is `x64` on an x86-64 machine and `arm64` on an aarch64 one.
 
 It runs the app in server mode on its own Xvfb (`:77`, or `XVFB_DISPLAY`) with a copy of `seed/` as its data dirs, laid out like the image's `/config`. Xvfb isn't installed on the dev machine. Get it with `apt-get download xvfb` and `dpkg-deb -x` into a scratch folder.
 
@@ -60,7 +62,7 @@ sg docker -c "docker build --network host --build-arg NTV_RELEASES=http://127.0.
 tool/idle_budget/server_check.sh --docker nightingale-tv-server:idle-check
 ```
 
-`NTV_RELEASES` must serve `v<version>/nightingale-tv-linux-x64-<version>.tar.gz` and its `.sha256`. The container maps 8484 and 5004–5009, as `docker-compose.bridge.yml` does. It measures the container's processes from the host (`docker top`).
+`NTV_RELEASES` must serve `v<version>/nightingale-tv-linux-<arch>-<version>.tar.gz` and its `.sha256` for the image's architecture: `nightingale-tv-linux-x64-<version>.tar.gz` for `linux/amd64`, `nightingale-tv-linux-arm64-<version>.tar.gz` for `linux/arm64`. The container maps 8484 and 5004–5009, as `docker-compose.bridge.yml` does. It measures the container's processes from the host (`docker top`).
 
 ## The seed config
 

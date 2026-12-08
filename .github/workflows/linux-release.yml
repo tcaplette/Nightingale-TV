@@ -1,14 +1,20 @@
 # Builds the Linux version of Nightingale TV for a release, with the web
-# admin, and attaches it to that release, as
-# nightingale-tv-linux-x64-<version>.tar.gz (and its .sha256). Then builds
-# the Docker image (docker/), which downloads that file, and publishes it to
-# GitHub's registry as ghcr.io/<owner>/nightingale-tv-server:<version> and
-# :latest.
+# admin, for 64-bit Intel/AMD and 64-bit ARM (docker-arm64), and attaches both
+# to that release as nightingale-tv-linux-x64-<version>.tar.gz and
+# nightingale-tv-linux-arm64-<version>.tar.gz (each with its .sha256). Each
+# is built natively, on ubuntu-24.04 and ubuntu-24.04-arm, the same Ubuntu
+# release the Docker image runs on, so its libraries (GTK, libmpv2) match.
+# Then the Docker image (docker/) is built for linux/amd64 and linux/arm64 on
+# the same two runners, each smoke-tested natively (docker/smoke_test.sh),
+# and only then published as one multi-arch image:
+# ghcr.io/<owner>/nightingale-tv-server:<version> and :latest.
+#
+# A pre-release tag (a version with "-", e.g. v1.2.10-rc1) builds and
+# publishes the same way, but its GitHub release is marked pre-release and
+# only :<version> is written, never :latest.
 #
 # Runs when a version tag is pushed (or a release is created with a new tag
 # on GitHub). For an existing tag: Actions → Linux release → Run workflow.
-# It's built on Ubuntu 24.04, the same release the Docker image runs on, so
-# its libraries (GTK, libmpv2) match.
 name: Linux release
 
 on:
@@ -23,6 +29,9 @@ on:
 permissions:
   contents: write
 
+env:
+  FLUTTER_VERSION: 3.47.7
+
 jobs:
   # The tag as typed by hand: spaces trimmed, "v" added if left off, and
   # checked to exist, so a typo fails here with a plain message.
@@ -31,6 +40,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
     steps:
       - id: tag
         env:
@@ -43,16 +53,30 @@ jobs:
             echo "::error::There's no tag \"$T\" in this repository (typed: \"$INPUT\"). Use a release's tag, e.g. v1.1.0."
             exit 1
           fi
-          echo "tag=$T" >> "$GITHUB_OUTPUT"
-          echo "version=${T#v}" >> "$GITHUB_OUTPUT"
+          # A semver pre-release (docker-arm64 D7) never moves :latest.
+          PRE=false
+          [[ "$T" == *-* ]] && PRE=true
+          {
+            echo "tag=$T"
+            echo "version=${T#v}"
+            echo "prerelease=$PRE"
+          } >> "$GITHUB_OUTPUT"
           echo "Building $T"
 
   linux:
     needs: tag
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     env:
       TAG: ${{ needs.tag.outputs.tag }}
       VERSION: ${{ needs.tag.outputs.version }}
+      PRERELEASE: ${{ needs.tag.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,10 +88,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libwebkit2gtk-4.1-dev liblzma-dev
 
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: 3.47.7
-          channel: stable
+      # Flutter from git at the pinned tag (docker-arm64 D2): Flutter
+      # publishes no arm64 Linux SDK archive, so both builds install it the
+      # same way.
+      - name: Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version | tee "$RUNNER_TEMP/flutter-version.txt"
+          if ! head -1 "$RUNNER_TEMP/flutter-version.txt" | grep -q "^Flutter $FLUTTER_VERSION "; then
+            echo "::error::Expected Flutter $FLUTTER_VERSION"
+            exit 1
+          fi
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --linux
 
       # Error reports (error-reporting D2): the DSN from the repository
       # secret NTV_ERROR_DSN, when it's set; without it the release reports
@@ -105,7 +138,7 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           tool/build_linux_release.sh "$VERSION"
-          echo "FILE=dist/nightingale-tv-linux-x64-${VERSION}.tar.gz" >> "$GITHUB_ENV"
+          echo "FILE=dist/nightingale-tv-linux-${{ matrix.arch }}-${VERSION}.tar.gz" >> "$GITHUB_ENV"
 
       # The Dart code's debug file (library-scan-anr D3), kept with the run
       # and never attached to the release: tool/symbolize_event.py reads it
@@ -113,8 +146,8 @@ jobs:
       - name: Keep the debug file
         uses: actions/upload-artifact@v4
         with:
-          name: debug-files-linux-x64-${{ env.VERSION }}
-          path: dist/symbols/libapp-linux-x64.debug
+          name: debug-files-linux-${{ matrix.arch }}-${{ env.VERSION }}
+          path: dist/symbols/libapp-linux-${{ matrix.arch }}.debug
           if-no-files-found: error
           retention-days: 90
 
@@ -122,13 +155,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --notes ""
+          PRE=()
+          [[ "$PRERELEASE" == true ]] && PRE=(--prerelease)
+          # Both legs may get here at once: a create that loses the race
+          # finds the release made by the other.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes "" ${PRE[@]+"${PRE[@]}"} \
+              || gh release view "$TAG" >/dev/null
+          fi
+          # A release made by hand without the pre-release box ticked.
+          if [[ "$PRERELEASE" == true ]]; then gh release edit "$TAG" --prerelease; fi
           gh release upload "$TAG" "$FILE" "$FILE.sha256" --clobber
 
-  # The server image, made from the Linux release just attached.
+  # The server image for each architecture, made from the Linux release just
+  # attached, pushed by digest only (no tag) and smoke-tested on a machine of
+  # that architecture (docker-arm64 D5).
   image:
     needs: [tag, linux]
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - platform: linux/amd64
+            machine: x86_64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            machine: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -141,7 +194,10 @@ jobs:
           ref: ${{ env.TAG }}
 
       - name: Image name
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nightingale-tv-server" >> "$GITHUB_ENV"
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nightingale-tv-server" >> "$GITHUB_ENV"
+          P="${{ matrix.platform }}"
+          echo "PLATFORM_PAIR=${P//\//-}" >> "$GITHUB_ENV"
 
       - uses: docker/login-action@v3
         with:
@@ -151,12 +207,75 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: docker
-          push: true
+          platforms: ${{ matrix.platform }}
           build-args: NTV_VERSION=${{ env.VERSION }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          tags: |
-            ${{ env.IMAGE }}:${{ env.VERSION }}
-            ${{ env.IMAGE }}:latest
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Smoke test
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: docker/smoke_test.sh "$IMAGE@$DIGEST" "${{ matrix.machine }}"
+
+      - name: Keep the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ env.PLATFORM_PAIR }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # One multi-arch image from both smoke-tested digests. Tags are only
+  # written here, so a failed build or smoke test leaves every tag as it was.
+  manifest:
+    needs: [tag, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.tag.outputs.version }}
+      PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Tag the image
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nightingale-tv-server"
+          TAGS=(-t "$IMAGE:$VERSION")
+          [[ "$PRERELEASE" == true ]] || TAGS+=(-t "$IMAGE:latest")
+          SOURCES=()
+          for d in *; do SOURCES+=("$IMAGE@sha256:$d"); done
+          [[ ${#SOURCES[@]} == 2 ]] || { echo "::error::Expected 2 digests, got ${#SOURCES[@]}"; exit 1; }
+          docker buildx imagetools create "${TAGS[@]}" "${SOURCES[@]}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          PLATFORMS="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}' \
+            | tr ' ' '\n' | grep -v '^unknown/' | grep . | sort | tr '\n' ' ')"
+          if [[ "$PLATFORMS" != "linux/amd64 linux/arm64 " ]]; then
+            echo "::error::$IMAGE:$VERSION lists \"$PLATFORMS\", not exactly linux/amd64 and linux/arm64"
+            exit 1
+          fi
+          echo "$IMAGE:$VERSION has linux/amd64 and linux/arm64"

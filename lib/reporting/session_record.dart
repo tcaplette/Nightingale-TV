@@ -8,7 +8,7 @@ import '../data/app_storage.dart';
 
 /// One launch's record on the device (crash-visibility D2): whether the app
 /// is in front, whether it exited cleanly, how far start-up got, the last
-/// memory sample and the trail. The next launch reads it to report a death
+/// memory sample, the trail and the heavy work in progress. The next launch reads it to report a death
 /// in the foreground ("Unexpected exit") or a start that never got going
 /// ("Slow start"). Kept in the app's data folder beside the report switch,
 /// never in profiles or backups.
@@ -19,6 +19,7 @@ class SessionRecord extends ChangeNotifier {
     required this.platform,
     required this.started,
     this.boot,
+    this.uptime,
     this.recording = true,
     this.foreground = true,
     this.cleanExit = false,
@@ -30,10 +31,12 @@ class SessionRecord extends ChangeNotifier {
     this.memory,
     this.servers,
     List<RecentReport>? reports,
+    List<BusyWork>? busy,
     DateTime Function()? now,
   })  : steps = steps ?? [],
         trail = trail ?? [],
         reports = reports ?? [],
+        busy = busy ?? [],
         _now = now ?? DateTime.now;
 
   /// A new launch's record, keeping [previous]'s recent reports.
@@ -43,6 +46,7 @@ class SessionRecord extends ChangeNotifier {
       required bool recording,
       DateTime? started,
       String? boot,
+      int? uptime,
       SessionRecord? previous,
       DateTime Function()? now}) {
     final clock = now ?? DateTime.now;
@@ -52,6 +56,7 @@ class SessionRecord extends ChangeNotifier {
       platform: platform,
       started: started ?? clock(),
       boot: boot,
+      uptime: uptime,
       recording: recording,
       reports: [...?previous?.reports],
       now: clock,
@@ -86,6 +91,11 @@ class SessionRecord extends ChangeNotifier {
   /// unknown, or in records from 1.2.8 and older.
   final String? boot;
 
+  /// Android's milliseconds since boot, the latest seen: at the start, and
+  /// raised by each memory sample (show-remap-exit-diagnosis D4). Null
+  /// elsewhere, or in records from 1.2.9 and older.
+  int? uptime;
+
   /// Reporting was on: only then is anything about this session reported
   /// later.
   bool recording;
@@ -116,6 +126,10 @@ class SessionRecord extends ChangeNotifier {
 
   /// The last [reportsKept] reports this device sent, oldest first.
   final List<RecentReport> reports;
+
+  /// The heavy work in progress, in start order (show-remap-exit-diagnosis
+  /// D3). Saved at once as each starts and ends.
+  final List<BusyWork> busy;
 
   final DateTime Function() _now;
 
@@ -156,6 +170,7 @@ class SessionRecord extends ChangeNotifier {
       platform: '${json['platform'] ?? ''}',
       started: started,
       boot: json['boot'] as String?,
+      uptime: (json['uptime'] as num?)?.toInt(),
       recording: json['recording'] != false,
       foreground: json['foreground'] == true,
       cleanExit: json['cleanExit'] == true,
@@ -170,6 +185,7 @@ class SessionRecord extends ChangeNotifier {
         _ => null,
       },
       reports: list('reports', RecentReport.fromJson),
+      busy: list('busy', BusyWork.fromJson),
     );
   }
 
@@ -179,6 +195,7 @@ class SessionRecord extends ChangeNotifier {
         'platform': platform,
         'started': started.toUtc().toIso8601String(),
         'boot': boot,
+        if (uptime != null) 'uptime': uptime,
         'recording': recording,
         'foreground': foreground,
         'cleanExit': cleanExit,
@@ -190,6 +207,7 @@ class SessionRecord extends ChangeNotifier {
         'memory': memory?.toJson(),
         if (servers != null) 'servers': servers,
         'reports': [for (final r in reports) r.toJson()],
+        'busy': [for (final b in busy) b.toJson()],
       };
 
   /// From now on the record is saved to [storage]; it's written at once.
@@ -252,9 +270,35 @@ class SessionRecord extends ChangeNotifier {
     if (recording) saveSoon();
   }
 
+  /// The latest sample; its uptime raises the record's, never lowers it.
   void setMemory(MemorySample sample) {
     memory = sample;
+    if (sample.uptime case final u? when u > (uptime ?? -1)) uptime = u;
     if (recording) saveSoon();
+  }
+
+  /// Heavy work started; saved before this returns.
+  Future<void> startBusy(BusyWork work) async {
+    if (!recording) return;
+    busy.add(work);
+    await saveNow();
+  }
+
+  /// [work] ended: only that entry goes, then the record is saved.
+  Future<void> endBusy(BusyWork work) async {
+    final before = busy.length;
+    busy.removeWhere((b) => identical(b, work));
+    if (busy.length != before && recording) await saveNow();
+  }
+
+  /// When the session was last known alive: its newest crumb, memory
+  /// sample or start-up step, else its start.
+  DateTime get lastAlive {
+    var latest = started;
+    for (final at in [trail.lastOrNull?.at, memory?.at, steps.lastOrNull?.at]) {
+      if (at != null && at.isAfter(latest)) latest = at;
+    }
+    return latest;
   }
 
   /// A report this device sent, for the Error reports screen.
@@ -271,6 +315,7 @@ class SessionRecord extends ChangeNotifier {
     recording = false;
     trail.clear();
     steps.clear();
+    busy.clear();
     memory = null;
     unawaited(saveNow());
   }
@@ -369,7 +414,7 @@ class TrailEntry {
 @immutable
 class MemorySample {
   const MemorySample(
-      {required this.at, this.available, this.total, this.threshold, this.lowMemory, required this.rss});
+      {required this.at, this.available, this.total, this.threshold, this.lowMemory, required this.rss, this.uptime});
 
   final DateTime at;
   final int? available;
@@ -382,6 +427,9 @@ class MemorySample {
 
   /// The app's resident memory.
   final int rss;
+
+  /// Android's milliseconds since boot when it was taken; null elsewhere.
+  final int? uptime;
 
   /// Available memory is under twice the threshold.
   bool get nearLow => available != null && threshold != null && available! < 2 * threshold!;
@@ -396,7 +444,8 @@ class MemorySample {
         total: n('total'),
         threshold: n('threshold'),
         lowMemory: json['lowMemory'] as bool?,
-        rss: n('rss') ?? 0);
+        rss: n('rss') ?? 0,
+        uptime: n('uptime'));
   }
 
   Map<String, Object?> toJson() => {
@@ -406,6 +455,7 @@ class MemorySample {
         'threshold': threshold,
         'lowMemory': lowMemory,
         'rss': rss,
+        if (uptime != null) 'uptime': uptime,
       };
 
   static String mb(int? bytes) => bytes == null ? '?' : '${(bytes / (1024 * 1024)).round()} MB';
@@ -446,4 +496,23 @@ class RecentReport {
   }
 
   Map<String, Object?> toJson() => {'kind': kind, 'at': at.toUtc().toIso8601String(), 'id': id};
+}
+
+/// Heavy work in progress (show-remap-exit-diagnosis D3): its kind
+/// (`WorkKind.name`) and when it started. Ended by identity, so two of one
+/// kind can overlap.
+class BusyWork {
+  BusyWork(this.kind, this.since);
+
+  final String kind;
+  final DateTime since;
+
+  static BusyWork? fromJson(Map<String, Object?> json) {
+    final since = DateTime.tryParse('${json['since']}');
+    final kind = json['kind'];
+    if (since == null || kind is! String) return null;
+    return BusyWork(kind, since);
+  }
+
+  Map<String, Object?> toJson() => {'kind': kind, 'since': since.toUtc().toIso8601String()};
 }

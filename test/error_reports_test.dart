@@ -11,6 +11,7 @@ import 'package:nightingale_tv/reporting/error_reports.dart';
 import 'package:nightingale_tv/reporting/report_policy.dart';
 import 'package:nightingale_tv/reporting/report_scrubber.dart';
 import 'package:nightingale_tv/reporting/report_switch.dart';
+import 'package:nightingale_tv/reporting/session_record.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
@@ -252,6 +253,54 @@ void main() {
       expect(ErrorReports.usesAndroidSdk, isFalse);
       PlatformInfo.debugAndroidSdk = 26;
       expect(ErrorReports.usesAndroidSdk, isTrue);
+    });
+
+    group('work marks (show-remap-exit-diagnosis D3)', () {
+      SessionRecord record({bool recording = true}) => ErrorReports.debugSession =
+          SessionRecord(id: 'aaaabbbbcccc', version: '1.2.9', platform: 'linux', started: DateTime.now(), recording: recording);
+
+      test('start and end crumbs pass the category filter, with counts only', () async {
+        final r = record();
+        final result = await ErrorReports.work(WorkKind.libraryScan, () async {
+          expect([for (final b in r.busy) b.kind], ['libraryScan'], reason: 'in the record while it runs');
+          return 7;
+        }, counts: {'servers': 3});
+        expect(result, 7);
+        expect(r.busy, isEmpty);
+        expect([for (final t in r.trail) t.message], ['Library scan started (3 servers)', 'Library scan done in 0 s']);
+        for (final t in r.trail) {
+          final crumb = ErrorReports.filterBreadcrumb(t.toBreadcrumb(), Hint());
+          expect(crumb, isNotNull, reason: '${t.message}');
+          expect(crumb!.category, 'work');
+          for (final e in crumb.data!.entries) {
+            expect(e.key == 'kind' || e.key == 'result' || e.value is int, isTrue, reason: '${e.key}: ${e.value}');
+          }
+        }
+        expect(r.trail.first.data, {'kind': 'libraryScan', 'servers': 3});
+        expect(r.trail.last.data, {'kind': 'libraryScan', 'result': 'done', 'seconds': 0});
+        await ErrorReports.work(WorkKind.channelRebuild, () async {}, counts: {'episodes': 1, 'movies': 0, 'channels': 2});
+        expect(r.trail[2].message, 'Channel rebuild started (1 episode, 0 movies, 2 channels)');
+      });
+
+      test('with reporting off nothing is recorded, and the body still runs', () async {
+        final r = record(recording: false);
+        var ran = false;
+        await ErrorReports.work(WorkKind.breakPlanChange, () async => ran = true, counts: {'channels': 4});
+        expect(ran, isTrue);
+        expect(r.trail, isEmpty);
+        expect(r.busy, isEmpty);
+        ErrorReports.debugSession = null;
+        expect(await ErrorReports.work(WorkKind.libraryScan, () async => 'done'), 'done', reason: 'no record at all');
+      });
+
+      test('a throwing body ends its mark as failed and rethrows the same error', () async {
+        final r = record();
+        final error = StateError('boom');
+        await expectLater(ErrorReports.work(WorkKind.channelRebuild, () async => throw error), throwsA(same(error)));
+        expect(r.busy, isEmpty);
+        expect(r.trail.last.message, 'Channel rebuild failed after 0 s');
+        expect(r.trail.last.data!['result'], 'failed');
+      });
     });
 
     test('a build without a DSN is not available', () {

@@ -102,6 +102,7 @@ void main() {
       await ErrorReports.debugReset();
       ReportSwitch.instance.reset();
       PlatformInfo.debugBootId = null;
+      PlatformInfo.debugUptime = null;
       await dir.delete(recursive: true);
     });
 
@@ -110,6 +111,7 @@ void main() {
         bool cleanExit = false,
         bool recording = true,
         String? boot,
+        int? uptime,
         List<String> steps = const ['storage open', 'ready']}) {
       final started = DateTime.now().subtract(const Duration(minutes: 10));
       return SessionRecord(
@@ -118,6 +120,7 @@ void main() {
         platform: 'android-tv',
         started: started,
         boot: boot,
+        uptime: uptime,
         recording: recording,
         foreground: foreground,
         cleanExit: cleanExit,
@@ -431,9 +434,348 @@ void main() {
         expect(read.id, p.id);
       });
 
+      group('time since boot (show-remap-exit-diagnosis D4)', () {
+        void uptimeNow(int? ms) => PlatformInfo.debugUptime = () async => ms;
+        Future<Map<String, Object?>> exitEvent() async => (await sent.events()).single;
+        String? bootCheckOf(Map<String, Object?> e) =>
+            ((e['contexts']! as Map)['previous_session']! as Map)['boot_check'] as String?;
+
+        test('same boot count with a lower uptime: nothing sent, and the restart crumb leads', () async {
+          bootNow('android:7');
+          uptimeNow(40000);
+          await launchAfter(previous(boot: 'android:7', uptime: 900000));
+          expect(await messages(), isEmpty);
+          expect(ErrorReports.session!.trail.first.message, ErrorReports.restartCrumb);
+          expect(ErrorReports.session!.uptime, 40000, reason: 'the new record carries this launch\'s uptime');
+        });
+
+        test('same boot count with a higher uptime: reported, boot count + uptime', () async {
+          bootNow('android:7');
+          uptimeNow(950000);
+          await launchAfter(previous(boot: 'android:7', uptime: 900000));
+          expect(await messages(), ['Unexpected exit']);
+          expect(bootCheckOf(await exitEvent()), 'boot count + uptime');
+        });
+
+        test('unknown boot count with a higher uptime: reported, uptime', () async {
+          bootNow(null);
+          uptimeNow(950000);
+          await launchAfter(previous(uptime: 900000));
+          expect(await messages(), ['Unexpected exit']);
+          expect(bootCheckOf(await exitEvent()), 'uptime');
+        });
+
+        test('unknown boot count with a lower uptime: nothing sent', () async {
+          bootNow(null);
+          uptimeNow(40000);
+          await launchAfter(previous(uptime: 900000));
+          expect(await messages(), isEmpty);
+          expect(ErrorReports.session!.trail.first.message, ErrorReports.restartCrumb);
+        });
+
+        test('neither known: reported, unknown', () async {
+          bootNow(null);
+          await launchAfter(previous());
+          expect(await messages(), ['Unexpected exit']);
+          expect(bootCheckOf(await exitEvent()), 'unknown');
+        });
+
+        test('the same boot count alone: boot count', () async {
+          bootNow('linux:abc');
+          await launchAfter(previous(boot: 'linux:abc'));
+          expect(bootCheckOf(await exitEvent()), 'boot count');
+        });
+
+        test('a lower uptime with each failure Android 11+ recorded: reported', () {
+          SessionRecord now(int uptime) => SessionRecord(
+              id: 'ddddeeeeffff', version: '1.2.9+5011', platform: 'android-tv', started: DateTime.now(), boot: 'android:7', uptime: uptime);
+          final p = previous(boot: 'android:7', uptime: 900000);
+          final restarted = ErrorReports.restartedSince(p, now(40000));
+          expect(restarted, isTrue);
+          expect(ErrorReports.restartedSince(p, now(950000)), isFalse);
+          for (final reason in ErrorReports.failureReasons) {
+            expect(ErrorReports.wasUnexpectedExit(p, exitReason: reason, restarted: restarted), isTrue, reason: reason);
+          }
+          expect(ErrorReports.wasUnexpectedExit(p, exitReason: 'signaled', restarted: restarted), isFalse);
+        });
+
+        test('uptime round-trips; an old record reads null; a lower sample never lowers it', () {
+          final p = previous(uptime: 900000);
+          expect(SessionRecord.fromJson(jsonDecode(jsonEncode(p.toJson())))!.uptime, 900000);
+          final old = SessionRecord.fromJson(p.toJson()..remove('uptime'))!;
+          expect(old.uptime, isNull);
+          old.setMemory(MemorySample(at: DateTime.now(), rss: 1, uptime: 1000));
+          expect(old.uptime, 1000, reason: 'a sample sets it');
+          old.setMemory(MemorySample(at: DateTime.now(), rss: 1, uptime: 500));
+          expect(old.uptime, 1000, reason: 'a lower sample never lowers it');
+          old.setMemory(MemorySample(at: DateTime.now(), rss: 1, uptime: 2000));
+          expect(old.uptime, 2000);
+          final sample = MemorySample(at: DateTime.utc(2026), rss: 1, uptime: 1234);
+          expect(MemorySample.fromJson(jsonDecode(jsonEncode(sample.toJson())))!.uptime, 1234);
+          expect(MemorySample.fromJson(sample.toJson()..remove('uptime'))!.uptime, isNull);
+        });
+      });
+
       test('Linux reads the kernel boot id', () async {
         final id = await PlatformInfo.bootId();
         expect(id, 'linux:${File('/proc/sys/kernel/random/boot_id').readAsStringSync().trim()}');
+      });
+    });
+
+    group('work in progress (show-remap-exit-diagnosis D3)', () {
+      test('busy round-trips through the saved record; an old record reads it empty', () {
+        final p = previous()..busy.addAll([BusyWork('libraryScan', DateTime.utc(2026, 12, 8, 20)), BusyWork('channelRebuild', DateTime.utc(2026, 12, 8, 20, 1))]);
+        final read = SessionRecord.fromJson(jsonDecode(jsonEncode(p.toJson())))!;
+        expect([for (final b in read.busy) (b.kind, b.since)],
+            [('libraryScan', DateTime.utc(2026, 12, 8, 20)), ('channelRebuild', DateTime.utc(2026, 12, 8, 20, 1))]);
+        expect(SessionRecord.fromJson(p.toJson()..remove('busy'))!.busy, isEmpty);
+      });
+
+      test('two marks of one kind overlap: ending one leaves the other', () async {
+        await launchAfter(null);
+        final record = ErrorReports.session!;
+        final a = await ErrorReports.startWork(WorkKind.channelRebuild);
+        final b = await ErrorReports.startWork(WorkKind.channelRebuild);
+        expect(record.busy, hasLength(2));
+        await a.end();
+        expect(record.busy, hasLength(1));
+        await a.end();
+        expect(record.busy, hasLength(1), reason: 'ending twice removes nothing more');
+        await b.end();
+        expect(record.busy, isEmpty);
+      });
+
+      test('the file on disk holds the work as soon as startWork returns, and loses it at end', () async {
+        await launchAfter(null);
+        Future<List<Object?>> saved() async =>
+            (jsonDecode(await File(storage.pathOf(SessionRecord.file)).readAsString()) as Map)['busy'] as List;
+        final mark = await ErrorReports.startWork(WorkKind.libraryScan, counts: {'servers': 2});
+        expect([for (final b in await saved()) (b as Map)['kind']], ['libraryScan']);
+        await mark.end();
+        expect(await saved(), isEmpty);
+      });
+    });
+
+    group('exit fields and tags (show-remap-exit-diagnosis D5, D6)', () {
+      /// A session last alive at [alive]: its newest crumb then.
+      SessionRecord dying(DateTime alive,
+          {List<BusyWork> busy = const [], MemorySample? memory, bool sample = true, List<TrailEntry> trail = const []}) {
+        final started = alive.subtract(const Duration(minutes: 5));
+        return SessionRecord(
+          id: 'aaaabbbbcccc',
+          version: '1.2.9+5011',
+          platform: 'android-tv',
+          started: started,
+          stage: 'ready',
+          steps: [StartupStep('ready', started)],
+          trail: [...trail, TrailEntry(at: alive, category: 'tune', message: 'Tuned 3')],
+          memory: memory ??
+              (sample
+                  ? MemorySample(
+                      at: alive.subtract(const Duration(seconds: 10)),
+                      available: 900 << 20,
+                      total: 2000 << 20,
+                      threshold: 200 << 20,
+                      lowMemory: false,
+                      rss: 300 << 20)
+                  : null),
+          busy: [...busy],
+        );
+      }
+
+      Future<(Map<String, Object?>, Map<String, Object?>)> exitEvent() async {
+        final e = (await sent.events()).single;
+        return (
+          (e['tags']! as Map).cast<String, Object?>(),
+          ((e['contexts']! as Map)['previous_session']! as Map).cast<String, Object?>(),
+        );
+      }
+
+      test('killed 20 s into a channel rebuild, reopened 25 s later', () async {
+        final alive = DateTime.now().subtract(const Duration(seconds: 25));
+        await launchAfter(dying(alive, busy: [BusyWork('channelRebuild', alive.subtract(const Duration(seconds: 20)))]));
+        final (tags, session) = await exitEvent();
+        expect(session['busy'], ['channel rebuild for 20 s']);
+        expect(session['relaunch_after_s'], 25);
+        expect(session['last_alive'], alive.toUtc().toIso8601String());
+        expect(tags['busy_at_exit'], 'channel rebuild');
+      });
+
+      test('a scan and its rebuild: both, in start order', () async {
+        final alive = DateTime.now().subtract(const Duration(seconds: 5));
+        await launchAfter(dying(alive, busy: [
+          BusyWork('libraryScan', alive.subtract(const Duration(seconds: 50))),
+          BusyWork('channelRebuild', alive.subtract(const Duration(seconds: 3))),
+        ]));
+        final (tags, session) = await exitEvent();
+        expect(tags['busy_at_exit'], 'library scan, channel rebuild');
+        expect(session['busy'], ['library scan for 50 s', 'channel rebuild for 3 s']);
+      });
+
+      test('last alive is the newest of the trail, the memory sample and the start-up steps', () {
+        final t = DateTime.utc(2026, 12, 8, 20);
+        final r = dying(t, memory: MemorySample(at: t.add(const Duration(seconds: 7)), rss: 1));
+        expect(r.lastAlive, t.add(const Duration(seconds: 7)));
+        r.steps.add(StartupStep('library read', t.add(const Duration(seconds: 9))));
+        expect(r.lastAlive, t.add(const Duration(seconds: 9)));
+        r.trail.add(TrailEntry(at: t.add(const Duration(seconds: 11)), category: 'navigation'));
+        expect(r.lastAlive, t.add(const Duration(seconds: 11)));
+      });
+
+      test('a clock that went backwards leaves relaunch_after_s out', () async {
+        await launchAfter(dying(DateTime.now().add(const Duration(hours: 1))));
+        final (_, session) = await exitEvent();
+        expect(session.containsKey('relaunch_after_s'), isFalse);
+        expect(session['last_alive'], isNotNull);
+      });
+
+      test('an old record (no busy, no uptime): busy_at_exit none, last_alive from its trail', () async {
+        final alive = DateTime.now().subtract(const Duration(seconds: 40));
+        final json = dying(alive).toJson()
+          ..remove('busy')
+          ..remove('uptime');
+        await storage.writeJson(SessionRecord.file, json);
+        await launchAfter(null);
+        final (tags, session) = await exitEvent();
+        expect(tags['busy_at_exit'], 'none');
+        expect(session['busy'], isEmpty);
+        expect(session['last_alive'], alive.toUtc().toIso8601String());
+        expect(session['relaunch_after_s'], 40);
+      });
+
+      group('memory_at_exit', () {
+        final t = DateTime.utc(2026, 12, 8, 20);
+        TrailEntry trim(String level, Duration before) =>
+            TrailEntry(at: t.subtract(before), category: 'memory', message: 'Memory trim: $level', data: {'level': level});
+        MemorySample sample({bool low = false, int availableMb = 900}) => MemorySample(
+            at: t.subtract(const Duration(seconds: 10)),
+            available: availableMb << 20,
+            total: 2000 << 20,
+            threshold: 200 << 20,
+            lowMemory: low,
+            rss: 300 << 20);
+
+        test('a low sample: low', () {
+          expect(ErrorReports.memoryAtExit(dying(t, memory: sample(low: true))), 'low');
+        });
+
+        test('RUNNING_CRITICAL inside the 2-minute window: low; just outside: the sample\'s own value', () {
+          expect(ErrorReports.memoryWarningWindow, const Duration(minutes: 2));
+          const inside = Duration(minutes: 1, seconds: 59), outside = Duration(minutes: 2, seconds: 1);
+          expect(ErrorReports.memoryAtExit(dying(t, trail: [trim('RUNNING_CRITICAL', inside)])), 'low');
+          expect(ErrorReports.memoryAtExit(dying(t, trail: [trim('RUNNING_CRITICAL', outside)])), 'ok');
+          expect(ErrorReports.memoryAtExit(dying(t, memory: sample(availableMb: 300), trail: [trim('RUNNING_CRITICAL', outside)])),
+              'near_low');
+        });
+
+        test('COMPLETE inside the window: low; a milder level: not', () {
+          expect(ErrorReports.memoryAtExit(dying(t, trail: [trim('COMPLETE', const Duration(seconds: 30))])), 'low');
+          expect(ErrorReports.memoryAtExit(dying(t, trail: [trim('RUNNING_LOW', const Duration(seconds: 30))])), 'ok');
+        });
+
+        test('an old warning the samples since recovered from: ok', () {
+          expect(ErrorReports.memoryAtExit(dying(t, trail: [trim('RUNNING_CRITICAL', const Duration(minutes: 10))])), 'ok');
+        });
+
+        test('near low, ample, and no sample', () {
+          expect(ErrorReports.memoryAtExit(dying(t, memory: sample(availableMb: 300))), 'near_low');
+          expect(ErrorReports.memoryAtExit(dying(t, memory: sample())), 'ok');
+          expect(ErrorReports.memoryAtExit(dying(t, sample: false)), 'unknown');
+        });
+
+        test('on the event: a critical trim before the death gives tag low', () async {
+          final alive = DateTime.now().subtract(const Duration(seconds: 30));
+          await launchAfter(dying(alive, trail: [
+            TrailEntry(at: alive.subtract(const Duration(seconds: 50)), category: 'memory', data: {'level': 'RUNNING_CRITICAL'}),
+          ]));
+          final (tags, _) = await exitEvent();
+          expect(tags['memory_at_exit'], 'low');
+          expect(tags['busy_at_exit'], 'none');
+        });
+      });
+
+      test('the new fields pass the real scrubber unchanged and carry no names, addresses or paths', () async {
+        const names = ['Living Room NAS', 'Den Jellyfin', 'alex'];
+        final path = '${dir.path}/media/TV/Maple Street (1987)';
+        final alive = DateTime.now().subtract(const Duration(seconds: 25));
+        final p = dying(alive,
+            busy: [
+              BusyWork('libraryScan', alive.subtract(const Duration(seconds: 90))),
+              BusyWork('channelRebuild', alive.subtract(const Duration(seconds: 20))),
+            ],
+            trail: [
+              TrailEntry(at: alive.subtract(const Duration(seconds: 90)), category: 'work', message: 'Library scan started (2 servers)',
+                  data: {'kind': 'libraryScan', 'servers': 2}),
+              TrailEntry(at: alive.subtract(const Duration(seconds: 80)), category: 'server',
+                  message: 'Living Room NAS at smb://192.168.1.20/Media read $path; Den Jellyfin http://10.0.0.5:8096 for alex'),
+              TrailEntry(at: alive.subtract(const Duration(seconds: 20)), category: 'work', message: 'Channel rebuild started (43489 episodes, 12 movies, 40 channels)',
+                  data: {'kind': 'channelRebuild', 'episodes': 43489, 'movies': 12, 'channels': 40}),
+            ])
+          ..servers = {'jellyfin': 1, 'smb': 1, 'episodes': 43489, 'movies': 12};
+        await storage.writeJson(SessionRecord.file, p.toJson());
+        await storage.flush();
+        await ErrorReports.openApp(storage);
+        ErrorReports.setNames(names);
+        await ErrorReports.startReporting();
+        for (var i = 0; i < 5; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        final event = (await sent.events()).single;
+        final (tags, session) = await exitEvent();
+        expect(tags['busy_at_exit'], 'library scan, channel rebuild');
+        expect(tags['memory_at_exit'], 'ok');
+        expect(session['busy'], ['library scan for 90 s', 'channel rebuild for 20 s']);
+        expect(session['relaunch_after_s'], 25);
+        expect(session['boot_check'], 'unknown');
+        expect(session['last_alive'], alive.toUtc().toIso8601String());
+        final crumbs = [for (final b in event['breadcrumbs']! as List) (b as Map)['message']];
+        expect(crumbs, containsAll(['Library scan started (2 servers)', 'Channel rebuild started (43489 episodes, 12 movies, 40 channels)']));
+        final all = jsonEncode(event);
+        for (final leak in [...names, '192.168.1.20', '10.0.0.5', 'Maple Street', dir.path]) {
+          expect(all, isNot(contains(leak)), reason: '$leak in the event');
+        }
+      });
+    });
+
+    group('workexit hook (show-remap-exit-diagnosis D7)', () {
+      late int kills;
+      late List<List<Object?>> busyAtKill;
+
+      Future<void> armed(String? hook) async {
+        ErrorReports.debugForced = hook;
+        kills = 0;
+        busyAtKill = [];
+        ErrorReports.debugKill = () {
+          kills++;
+          busyAtKill.add((jsonDecode(File(storage.pathOf(SessionRecord.file)).readAsStringSync()) as Map)['busy'] as List);
+        };
+      }
+
+      test('fires once, right after the first channel rebuild mark is saved, in front', () async {
+        await launchAfter(null);
+        await armed('workexit');
+        expect(ForcedCheck.parse('workexit'), ForcedCheck.workexit);
+        await (await ErrorReports.startWork(WorkKind.libraryScan)).end();
+        expect(kills, 0, reason: 'a scan alone');
+        final mark = await ErrorReports.startWork(WorkKind.channelRebuild);
+        expect(kills, 1);
+        expect([for (final b in busyAtKill.single) (b as Map)['kind']], ['channelRebuild'], reason: 'the record held the mark');
+        await mark.end();
+        await (await ErrorReports.startWork(WorkKind.channelRebuild)).end();
+        expect(kills, 1, reason: 'once');
+      });
+
+      test('never unarmed, or in the background', () async {
+        await launchAfter(null);
+        await armed(null);
+        await (await ErrorReports.startWork(WorkKind.channelRebuild)).end();
+        await armed('exit');
+        await (await ErrorReports.startWork(WorkKind.channelRebuild)).end();
+        expect(kills, 0);
+        await armed('workexit');
+        ErrorReports.session!.setForeground(false);
+        await (await ErrorReports.startWork(WorkKind.channelRebuild)).end();
+        expect(kills, 0, reason: 'in the background');
       });
     });
 

@@ -4,6 +4,8 @@ Runs [Nightingale TV](https://github.com/tcaplette/Nightingale-TV)'s channels on
 
 ## Install
 
+The server runs on 64-bit Intel/AMD (x86-64) and 64-bit ARM (arm64/aarch64) machines, which covers most current NAS boxes. To check yours, run `uname -m` on it: `x86_64` or `aarch64` means it's supported. 32-bit ARM (`armv7l`) isn't supported. Docker picks the right image by itself, so the steps are the same on both.
+
 1. Save [`docker-compose.yml`](docker-compose.yml) in a folder on the server, and set `PUID`, `PGID` (run `id` to see yours) and `TZ` in it.
 2. Start it:
    ```
@@ -87,9 +89,15 @@ docker compose pull && docker compose up -d
 ## Making a new image (maintainers)
 
 1. Set `NTV_VERSION` in the [`Dockerfile`](Dockerfile) to the new version (for example `1.2.0`), so a local `docker build` gets the same one.
-2. Publish the release with tag `v1.2.0` (pushing the tag, or creating the release on GitHub with a new tag). The "Linux release" workflow attaches `nightingale-tv-linux-x64-1.2.0.tar.gz` and its `.sha256` to it, then builds this folder's image from that file and publishes `ghcr.io/tcaplette/nightingale-tv-server:1.2.0` and `:latest`.
+2. Publish the release with tag `v1.2.0` (pushing the tag, or creating the release on GitHub with a new tag). The "Linux release" workflow builds the Linux app natively for both architectures and attaches `nightingale-tv-linux-x64-1.2.0.tar.gz` and `nightingale-tv-linux-arm64-1.2.0.tar.gz`, each with its `.sha256`. It then builds this folder's image for `linux/amd64` and `linux/arm64`, each on a machine of its own architecture, and smoke-tests each one there ([`smoke_test.sh`](smoke_test.sh): healthy with an empty `/config`, web admin on 8484, the right architecture, a clean `docker stop`). Only when both pass does it publish one multi-arch image as `ghcr.io/tcaplette/nightingale-tv-server:1.2.0` and `:latest`. If either build or smoke test fails, no tag is written and `:latest` stays on the previous release.
+
+**Pre-release tags** (`v<x.y.z>-rc<n>`, for example `v1.2.10-rc1`) build and publish the same way, but the GitHub release is marked pre-release (even if it was created by hand without the box ticked) and the image gets only `:1.2.10-rc1`, never `:latest`. Use one to check a release end to end before users get it.
+
+A local `docker build` uses the release file for the machine's own architecture; `docker buildx build --platform linux/arm64 .` builds the other (it only downloads the arm64 file, so it needs no emulation until the final stage). Other architectures stop with a message naming the supported ones.
 
 To build the image for a release that already exists: Actions → Linux release → Run workflow, with its tag (`v1.1.0`).
+
+**Rolling back:** Actions → Linux release → Run workflow, with "Use workflow from" set to the previous release's tag and that tag as the input. Its own workflow and Dockerfile then run and republish its `:<version>` and `:latest`. Don't run it from `main` for a release older than multi-arch support: the new workflow's arm64 build would check out that tag's x64-only build script and fail.
 
 The first time, make the package public: GitHub → your profile → Packages → nightingale-tv-server → Package settings → Change visibility → Public.
 

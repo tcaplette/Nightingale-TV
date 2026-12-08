@@ -618,6 +618,7 @@ class LiveTvManager extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    cache.close();
     downloader.close();
     super.dispose();
   }

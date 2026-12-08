@@ -9,24 +9,41 @@
 # file published next to it. A new version is a new NTV_VERSION. The release
 # holds the web admin in web/ next to the app (NTV_WEB_DIR changes where it's
 # served from); libsqlite3 holds the user accounts.
+#
+# The image builds for linux/amd64 and linux/arm64 (docker-arm64), each from
+# the release file for its own architecture (nightingale-tv-linux-x64-... or
+# nightingale-tv-linux-arm64-...). `docker build` picks the machine's own;
+# `docker buildx build --platform linux/arm64` builds the other.
 
 ARG NTV_VERSION=1.2.9
 ARG NTV_RELEASES=https://github.com/tcaplette/Nightingale-TV/releases/download
 
 # The release, checked and unpacked in a stage of its own: only the app's
-# folder goes on to the image, never the downloaded archive. Nightingale TV's
-# Google client is for the TV and desktop apps only; the server uses each
-# user's own client (docker-youtube), so its file is removed here, and the
-# build stops if any copy is left.
-FROM ubuntu:24.04 AS release
+# folder goes on to the image, never the downloaded archive or curl. The
+# stage runs on the build machine's own platform (it only downloads and
+# unpacks), and TARGETARCH picks the file. Nightingale TV's Google client is
+# for the TV and desktop apps only; the server uses each user's own client
+# (docker-youtube), so its file is removed here, and the build stops if any
+# copy is left.
+FROM --platform=$BUILDPLATFORM ubuntu:24.04 AS release
 ARG NTV_VERSION
 ARG NTV_RELEASES
-ADD ${NTV_RELEASES}/v${NTV_VERSION}/nightingale-tv-linux-x64-${NTV_VERSION}.tar.gz \
-    ${NTV_RELEASES}/v${NTV_VERSION}/nightingale-tv-linux-x64-${NTV_VERSION}.tar.gz.sha256 /tmp/release/
-RUN cd /tmp/release \
- && sha256sum -c nightingale-tv-linux-x64-${NTV_VERSION}.tar.gz.sha256 \
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      amd64) echo x64 > /tmp/ntv-arch ;; \
+      arm64) echo arm64 > /tmp/ntv-arch ;; \
+      *) echo "Nightingale TV's image supports linux/amd64 and linux/arm64 (not $TARGETARCH)" >&2; exit 1 ;; \
+    esac
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN FILE="nightingale-tv-linux-$(cat /tmp/ntv-arch)-${NTV_VERSION}.tar.gz" \
+ && mkdir -p /tmp/release && cd /tmp/release \
+ && curl --fail --location --retry 3 -sS -o "$FILE" "${NTV_RELEASES}/v${NTV_VERSION}/$FILE" \
+ && curl --fail --location --retry 3 -sS -o "$FILE.sha256" "${NTV_RELEASES}/v${NTV_VERSION}/$FILE.sha256" \
+ && sha256sum -c "$FILE.sha256" \
  && mkdir -p /opt/nightingale-tv \
- && tar -xzf nightingale-tv-linux-x64-${NTV_VERSION}.tar.gz -C /opt/nightingale-tv \
+ && tar -xzf "$FILE" -C /opt/nightingale-tv \
  && rm -rf /opt/nightingale-tv/data/flutter_assets/assets/youtube/client \
            /opt/nightingale-tv/web/assets/assets/youtube/client \
  && if find /opt/nightingale-tv -name 'nightingale-tv-youtube.json' | grep -q .; then \

@@ -3123,6 +3123,10 @@ class AppState extends ChangeNotifier {
     syncError = null;
     notifyListeners();
     if (!background || phase != AppPhase.ready) _setPhase(AppPhase.syncing);
+    // The whole run in the trail and the session record
+    // (show-remap-exit-diagnosis D3).
+    final scan = await ErrorReports.startWork(WorkKind.libraryScan, counts: {'servers': servers.all.length});
+    var scanFailed = true;
     try {
       LibraryIndex fresh;
       // When this profile could first know each episode (episode-premieres):
@@ -3225,6 +3229,7 @@ class AppState extends ChangeNotifier {
       _startAnalysis();
       _startLiveRefresh();
       _analyzer?.poke();
+      scanFailed = false;
     } on ServerException catch (e, stack) {
       reportServerResult('library', servers.multiple ? null : session?.kind, e);
       ErrorReports.capture(e, stack, area: 'library');
@@ -3242,6 +3247,7 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     } finally {
+      await scan.end(failed: scanFailed);
       _refreshing = false;
       notifyListeners();
     }
@@ -3515,7 +3521,15 @@ class AppState extends ChangeNotifier {
   /// current homes (D4) unless [fresh], and playlists follow their sources
   /// with what's on the air kept in place. Returns the channels retired.
   Future<List<Channel>> _mergeLibraryIntoChannels(LibraryIndex previous, Map<String, BreakPlan> plansBefore,
-      {bool fresh = false}) async {
+          {bool fresh = false}) =>
+      // In the trail and the session record (show-remap-exit-diagnosis D3).
+      ErrorReports.work(WorkKind.channelRebuild, () => _mergeLibrary(previous, plansBefore, fresh: fresh), counts: {
+        'episodes': library.episodes.length,
+        'movies': library.movies.length,
+        'channels': _channels.length,
+      });
+
+  Future<List<Channel>> _mergeLibrary(LibraryIndex previous, Map<String, BreakPlan> plansBefore, {required bool fresh}) async {
     final now = DateTime.now();
     // Saved show keys follow the shows the scan merged; a show's second
     // channel merges into its first (lineup-dedup D3, D6).
@@ -4707,22 +4721,25 @@ class AppState extends ChangeNotifier {
   /// [now] is the moment to keep in place (tests pass other times).
   Future<void> setGlobalPlan(BreakPlan plan, {DateTime? now}) async {
     if (plan == settings.commercialPlan) return;
-    final before = _plans();
-    settings.commercialPlan = plan;
-    _rebaseForPlans(before, now ?? DateTime.now());
-    _analyzer?.poke();
-    await _saveSettings();
-    await _saveChannels();
+    await ErrorReports.work(WorkKind.breakPlanChange, () async {
+      final before = _plans();
+      settings.commercialPlan = plan;
+      _rebaseForPlans(before, now ?? DateTime.now());
+      _analyzer?.poke();
+      await _saveSettings();
+      await _saveChannels();
+    }, counts: {'channels': _channels.length});
   }
 
   /// Gives [ch] its own plan; null follows the main one again.
-  Future<void> setChannelPlan(Channel ch, BreakPlan? plan, {DateTime? now}) async {
-    final before = {ch.id: planFor(ch)};
-    ch.commercialPlan = plan;
-    _rebaseForPlans(before, now ?? DateTime.now());
-    _analyzer?.poke();
-    await _saveChannels();
-  }
+  Future<void> setChannelPlan(Channel ch, BreakPlan? plan, {DateTime? now}) =>
+      ErrorReports.work(WorkKind.breakPlanChange, () async {
+        final before = {ch.id: planFor(ch)};
+        ch.commercialPlan = plan;
+        _rebaseForPlans(before, now ?? DateTime.now());
+        _analyzer?.poke();
+        await _saveChannels();
+      }, counts: {'channels': _channels.length});
 
   /// Rebases each channel whose plan (as aired) differs from [before].
   void _rebaseForPlans(Map<String, BreakPlan> before, DateTime now) {

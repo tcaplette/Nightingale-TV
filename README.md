@@ -168,14 +168,15 @@ On Android the app fills the screen and keeps it on while it's in front. On a ph
 
 ### On a computer
 
-The desktop version runs on 64-bit (x86-64) Linux. Each release has two downloads:
+The desktop version runs on 64-bit Linux. Each release has three downloads:
 
 | Download | For |
 | --- | --- |
 | `nightingale-tv_<version>.<build time>_amd64.deb` | Ubuntu 24.04 or newer, Debian 13 or newer, and distributions based on them (Linux Mint 22, Pop!_OS 24.04…) |
-| `nightingale-tv-linux-x64-<x.y.z>.tar.gz` | Other distributions (Arch, Fedora, openSUSE…) from 2024 or newer |
+| `nightingale-tv-linux-x64-<x.y.z>.tar.gz` | 64-bit Intel/AMD (x86-64): other distributions (Arch, Fedora, openSUSE…) from 2024 or newer |
+| `nightingale-tv-linux-arm64-<x.y.z>.tar.gz` | 64-bit ARM Linux (aarch64), from 2024 or newer |
 
-For 1.2.9 these are `nightingale-tv_1.2.9+5011.20261208021522_amd64.deb` and `nightingale-tv-linux-x64-1.2.9.tar.gz`.
+For 1.2.9 these are `nightingale-tv_1.2.9+5011.20261208021522_amd64.deb`, `nightingale-tv-linux-x64-1.2.9.tar.gz`; releases after 1.2.9 add `nightingale-tv-linux-arm64-<x.y.z>.tar.gz` (for example `nightingale-tv-linux-arm64-1.2.10.tar.gz`). The `.deb` is for x86-64 only.
 
 **The .deb:** in the folder it's in, run `sudo apt install ./nightingale-tv_*_amd64.deb` (the `./` matters: without it apt looks online). apt also installs the libraries Nightingale TV needs, ffmpeg included. Then open **Nightingale TV** from your app menu, or run `nightingale-tv`. To update, install the next release's `.deb` the same way; your profiles and settings stay. It needs Ubuntu 24.04 or newer because it uses libmpv version 2, and Ubuntu 22.04 only has version 1. On 22.04, build it yourself.
 
@@ -497,7 +498,7 @@ Everything is set up in its **web admin**, in a browser on a computer or phone a
 
 **On demand in the browser.** The web admin's **On Demand** page has Continue watching, Shows and Movies, with the same filters, show pages and movie pages as the TV. **Play** plays in the browser with no breaks: seek anywhere in the program, and the next episode follows by itself. With **Update watch status** on, your media server hears where you stopped. While the profile is exported, **Play on Live TV** queues it on the profile's [On Demand channel](#live-tv-export).
 
-To start, restore a backup from the Nightingale TV app, or start fresh and sign in to your Jellyfin, Emby or Plex server, or add an SMB share. The server can also convert SMB files for your TVs (see [SMB shares](#smb-shares)). Setup, settings and updating are in [docker/README.md](docker/README.md). The Linux `.tar.gz` on [Releases](https://github.com/tcaplette/Nightingale-TV/releases) (`nightingale-tv-linux-x64-<x.y.z>.tar.gz`, which includes the web admin) also runs as a server without Docker: start it with `./nightingale_tv --server`, or `xvfb-run -a ./nightingale_tv --server` on a machine with no screen.
+To start, restore a backup from the Nightingale TV app, or start fresh and sign in to your Jellyfin, Emby or Plex server, or add an SMB share. The server can also convert SMB files for your TVs (see [SMB shares](#smb-shares)). Setup, settings and updating are in [docker/README.md](docker/README.md). The server runs on 64-bit Intel/AMD (x86-64) and 64-bit ARM (arm64/aarch64) machines; 32-bit ARM isn't supported. The Linux `.tar.gz` files on [Releases](https://github.com/tcaplette/Nightingale-TV/releases) (`nightingale-tv-linux-x64-<x.y.z>.tar.gz` for x86-64 and `nightingale-tv-linux-arm64-<x.y.z>.tar.gz` for aarch64, each including the web admin) also run as a server without Docker: start it with `./nightingale_tv --server`, or `xvfb-run -a ./nightingale_tv --server` on a machine with no screen.
 
 ## Building from source
 
@@ -563,7 +564,7 @@ tool/install.sh             # build the package and install or update it with ap
 tool/build_deb.sh           # only build the package in dist/
 ```
 
-`tool/build_deb.sh` and `tool/build_linux_release.sh` (the tarball the server image downloads) save the compiled Dart code's debug information as `dist/symbols/libapp-linux-x64.debug`, check the build ID of the shipped `libapp.so` against it, and check that the `.deb` or tarball holds no debug file. The Linux release workflow keeps the file as a workflow artifact, not on the release.
+`tool/build_deb.sh` and `tool/build_linux_release.sh` (the tarball the server image downloads) save the compiled Dart code's debug information as `dist/symbols/libapp-linux-<arch>.debug` (`x64`, or `arm64` when `tool/build_linux_release.sh` runs on an aarch64 machine; the `.deb` is x64 only), check the build ID of the shipped `libapp.so` against it, and check that the `.deb` or tarball holds no debug file. The Linux release workflow keeps the file as a workflow artifact, not on the release.
 
 ## Privacy
 
@@ -610,9 +611,9 @@ An account exists only if you sign in, from the first-start offer or Menu → Pr
 
 Official builds (Google Play, the APKs and `.deb` on Releases, and the server image) send a short **error report** to the developer when something goes wrong: an error nothing in the app caught, a channel that fails to open, a sign-in, library or backup that fails for an unexpected reason, or on Android 8 and later a crash (including a native crash in the video engine, a codec or a driver) or a freeze. Reports go to the project's own error tracker (a self-hosted GlitchTip), not to a third party.
 
-**A report holds** the error and where in the app's code it happened, the app version, whether it's an Android TV, a phone or a computer, the device model and Android or Linux version, the video renderer, the last few screens opened, channel numbers tuned and server results (such as "sign-in: refused"), and how many servers of each kind the profile has and how many episodes, movies, songs and music videos its library holds. Those are counts only, never a server's name, address or user.
+**A report holds** the error and where in the app's code it happened, the app version, whether it's an Android TV, a phone or a computer, the device model and Android or Linux version, the video renderer, the last few screens opened, channel numbers tuned and server results (such as "sign-in: refused"), when a library scan, a channel rebuild or the reschedule after a break-plan change started and ended (with its duration and counts only), and how many servers of each kind the profile has and how many episodes, movies, songs and music videos its library holds. Those are counts only, never a server's name, address or user.
 
-**Reports sent by themselves:** the app keeps a small record on the device of the current run: whether it's on screen, how far start-up got, the trail above, foreground and background changes, and memory figures (the device's free memory, Android's memory warnings and the app's own use, sampled every 30 seconds while it's on screen). If the app closed unexpectedly while on screen (Android ending it for lack of memory, a crash, a power cut), the next launch sends an **Unexpected exit** report with that trail; on Android 11 and later it adds Android's own reason. Closing the app yourself, a force-stop or a swipe from recents sends nothing. A launch that hasn't reached a usable screen after 60 seconds, or that waits on a library download for more than 3 minutes, sends a **Slow start** report with its start-up steps and whether it could use the saved library; if it never got that far, the next launch sends it. The record is a file in the app's data folder, outside profiles and backups, and it's scrubbed like a report.
+**Reports sent by themselves:** the app keeps a small record on the device of the current run: whether it's on screen, how far start-up got, the trail above, the heavy work under way, foreground and background changes, and memory figures (the device's free memory, Android's memory warnings and the app's own use, sampled every 30 seconds while it's on screen). If the app closed unexpectedly while on screen (Android ending it for lack of memory, or a crash), the next launch sends an **Unexpected exit** report with that trail; on Android 11 and later it adds Android's own reason. The report also says when the app was last alive, how soon it was opened again, which heavy work was running (a library scan, a channel rebuild or a break-plan change) and how memory stood, with the tags `memory_at_exit` (`low`, `near_low`, `ok` or `unknown`) and `busy_at_exit` (the work running, or `none`). A device restart or power-off sends nothing, unless Android 11 or later recorded a failure for the app (a crash, a freeze, a low-memory kill or excessive resource use) before it. Closing the app yourself, a force-stop or a swipe from recents sends nothing. A launch that hasn't reached a usable screen after 60 seconds, or that waits on a library download for more than 3 minutes, sends a **Slow start** report with its start-up steps and whether it could use the saved library; if it never got that far, the next launch sends it. The record is a file in the app's data folder, outside profiles and backups, and it's scrubbed like a report.
 
 **Taken out before it's sent:** server addresses (replaced with `<server>`), SMB share addresses (`<share>`), tokens, API keys, passwords and sign-in headers (`<redacted>`), server names, share and folder names, user names, profile names and the device's name (`<name>`), the names of media files on shares (`<file>`), and file paths in your home or app folder (shortened to `~/…`). Programme titles, what you watch, your IP address and any user ID are never sent. Expected problems, such as a wrong password or a server that's switched off, aren't sent at all, and the same error is sent at most once every 10 minutes and 30 times per run.
 

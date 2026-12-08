@@ -84,6 +84,12 @@ class LiveCache {
   /// races a write still landing in the folder.
   final _pending = <String, Future<void>>{};
 
+  bool _closed = false;
+
+  /// The profile closed (or was deleted): writes still to land are
+  /// dropped, so a refresh finishing late never recreates the folder.
+  void close() => _closed = true;
+
   Future<void> _queue(String sourceId, Future<void> Function() op) {
     final next = (_pending[sourceId] ?? Future<void>.value()).catchError((Object _) {}).then((_) => op());
     _pending[sourceId] = next;
@@ -158,6 +164,7 @@ class LiveCache {
       _queue(sourceId, () => _writeNow(sourceId, name, data));
 
   Future<void> _writeNow(String sourceId, String name, Object data) async {
+    if (_closed) return;
     final d = _sourceDir(sourceId);
     await d.create(recursive: true);
     final file = _file(sourceId, name);

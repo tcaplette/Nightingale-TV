@@ -92,7 +92,8 @@ class MemoryWatch {
           total: n('totalMem'),
           threshold: n('threshold'),
           lowMemory: info['lowMemory'] as bool?,
-          rss: rss);
+          rss: rss,
+          uptime: n('uptime'));
     }
     if (Platform.isLinux) {
       try {
