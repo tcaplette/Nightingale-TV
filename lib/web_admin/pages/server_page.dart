@@ -630,7 +630,7 @@ class _SignInFlowState extends State<_SignInFlow> {
                     contentPadding: EdgeInsets.zero,
                     value: c['name'] as String,
                     secondary: Container(
-                        width: 24, height: 24, decoration: BoxDecoration(color: hexColor(c['hex']), shape: BoxShape.circle)),
+                        width: 24, height: 24, decoration: BoxDecoration(color: hexColor(c['hex']) ?? Theme.of(context).colorScheme.secondaryContainer, shape: BoxShape.circle)),
                     title: Text(c['usedBy'] == null ? '${c['label']}' : tr.guideColorUsedBy('${c['label']}', '${c['usedBy']}')),
                   ),
               ]),

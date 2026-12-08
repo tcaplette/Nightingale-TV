@@ -36,6 +36,10 @@ const _sameAsEnglish = <String>{
   'Serif',
   'Style',
   '{percent}%',
+  // The menu's categories and version line (menu-reorganization): System in
+  // German, Version in both.
+  'System',
+  'Version {version}',
   'Accent ({label})',
   'Action',
   'Action TV',

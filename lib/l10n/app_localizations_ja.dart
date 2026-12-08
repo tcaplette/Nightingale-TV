@@ -726,7 +726,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get thatCodeDoesnt => 'コードが一致しません。TV に表示されたコードを確認してください。';
 
   @override
-  String get openMenuPhone => 'ペアリングするには、TV で［メニュー］→［スマホリモコン］を開いてください';
+  String get openMenuPhone =>
+      'ペアリングするには、TV で［メニュー］→［ほかのデバイス］→［スマホリモコン］を開いてください';
 
   @override
   String yourAccountCantWatch(Object serverName) {
@@ -2664,9 +2665,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get signOut2 => 'サインアウトしますか？';
 
   @override
-  String get fullScreenOn => '全画面のオン／オフ（F11）';
-
-  @override
   String get nothingWasReset => '何もリセットされていません';
 
   @override
@@ -2690,6 +2688,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get servers => 'サーバー';
+
+  @override
+  String get manageServers => 'サーバーを管理';
 
   @override
   String get phoneRemote => 'スマホリモコン';
@@ -4218,7 +4219,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String channelOverrides(int count) {
-    return '$count チャンネルが独自の設定を使っています（チャンネルとアイコン）。';
+    return '$count チャンネルが独自の設定を使っています（チャンネルを編集）。';
   }
 
   @override
@@ -4830,7 +4831,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get remotePairHelp =>
-      'TV に表示されたコード（メニュー → スマホリモコン）を読み取るか、そこに表示された 6 桁のコードを入力してください。';
+      'TV に表示されたコード（メニュー → ほかのデバイス → スマホリモコン）を読み取るか、そこに表示された 6 桁のコードを入力してください。';
 
   @override
   String get remotePairingCode => 'ペアリングコード';
@@ -5438,7 +5439,7 @@ class AppLocalizationsJa extends AppLocalizations {
       locale: localeName,
       other: '$count 個のチャンネル',
     );
-    return '$name が $_temp0を共有しました。［メニュー］→［共有］を開いて追加してください。';
+    return '$name が $_temp0を共有しました。［メニュー］→［プロフィールとアカウント］→［共有］を開いて追加してください。';
   }
 
   @override
@@ -5448,7 +5449,7 @@ class AppLocalizationsJa extends AppLocalizations {
       locale: localeName,
       other: '$count 個のチャンネル',
     );
-    return '$_temp0が共有されました。［メニュー］→［共有］を開いて追加してください。';
+    return '$_temp0が共有されました。［メニュー］→［プロフィールとアカウント］→［共有］を開いて追加してください。';
   }
 
   @override
@@ -6343,7 +6344,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String youTubeSharedLimit(int limit) {
-    return 'Nightingale TV のクライアントで追加できる YouTube チャンネルは $limit 個までです。さらに追加するには、サーバー → YouTube → Google クライアントで自分のクライアントを使ってください。';
+    return 'Nightingale TV のクライアントで追加できる YouTube チャンネルは $limit 個までです。さらに追加するには、サーバーを管理 → YouTube → Google クライアントで自分のクライアントを使ってください。';
   }
 
   @override
@@ -7111,4 +7112,108 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get scrollForward => '次へスクロール';
+
+  @override
+  String get menuPictureSound => '映像と音声';
+
+  @override
+  String get menuProfilesAccount => 'プロフィールとアカウント';
+
+  @override
+  String get menuOtherDevices => 'ほかのデバイス';
+
+  @override
+  String get menuSystem => 'システム';
+
+  @override
+  String get menuOnAir => '放送';
+
+  @override
+  String get menuWhatPlays => '放送する内容';
+
+  @override
+  String get menuOnScreen => '画面表示';
+
+  @override
+  String get menuEditChannels => 'チャンネルを編集';
+
+  @override
+  String get menuNumberOfChannels => 'チャンネル数';
+
+  @override
+  String get menuGuideRange => '番組表の範囲';
+
+  @override
+  String get menuOrder => '再生順';
+
+  @override
+  String get menuUseDefaultCard => '標準のカードを使う';
+
+  @override
+  String get menuYourImage => '選んだ画像';
+
+  @override
+  String get menuReshuffleNow => '今すぐシャッフルし直す';
+
+  @override
+  String get menuContent => '内容';
+
+  @override
+  String get menuMainSettingOnly => '全体の設定';
+
+  @override
+  String get menuSetForChannel => 'このチャンネル専用';
+
+  @override
+  String menuChannelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count チャンネル',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String menuSleepLeft(Object minutes) {
+    return '残り $minutes 分';
+  }
+
+  @override
+  String get menuNumberTitle => 'チャンネル番号';
+
+  @override
+  String get menuNumberSwap => 'ほかのチャンネルがこの番号を使っている場合は、2 つの番号を入れ替えます。';
+
+  @override
+  String get menuNumberTooLow => '番号は 1 以上にしてください。';
+
+  @override
+  String menuVersion(Object version) {
+    return 'バージョン $version';
+  }
+
+  @override
+  String get menuAboutChannels => 'チャンネル構成、番組表、各チャンネルで放送する内容。';
+
+  @override
+  String get menuAboutPictureSound => '番組の再生と見た目：画質、字幕、音声、レトロな見た目。';
+
+  @override
+  String get menuAboutServers => '番組の取得元：メディアサーバー、ライブ TV のソース、ライブラリ。';
+
+  @override
+  String get menuAboutProfilesAccount => '視聴中のプロフィール、世帯のアカウント、共有、履歴。';
+
+  @override
+  String get menuAboutOtherDevices => 'スマホをリモコンとして使い、チャンネルをほかの TV に送ります。';
+
+  @override
+  String get menuAboutSystem => '言語、バックアップ、エラーレポート、ライセンス。';
+
+  @override
+  String get menuAddYouTube => 'YouTube を追加';
+
+  @override
+  String get colorDefault => 'デフォルト';
 }

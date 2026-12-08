@@ -38,13 +38,8 @@ void main() {
     final app = h.app, tuner = h.tuner;
     final wait = h.wait, snap = h.snap, press = h.press, tap = h.tap, tapOn = h.tapOn;
 
-    // Menu → Programming blocks (fifth item, after Live TV sources).
-    await press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.enter, after: const Duration(seconds: 1));
+    // Menu → Channels → Programming blocks.
+    await h.openMenuItem('Programming blocks');
     expect(find.text('New programming block'), findsOneWidget);
     await snap('b1-blocks-empty');
 
@@ -105,6 +100,8 @@ void main() {
     expect(program.blockTitle, 'After School Toons');
 
     // Back to TV, then the guide.
+    // Programming blocks, the Channels page, the menu.
+    await press(LogicalKeyboardKey.escape);
     await press(LogicalKeyboardKey.escape);
     await press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
     await tester.runAsync(() => tuner.tune(app.channels.first));
@@ -141,13 +138,8 @@ void main() {
     final app = h.app, tuner = h.tuner;
     final wait = h.wait, snap = h.snap, press = h.press, tap = h.tap, tapOn = h.tapOn;
 
-    // Menu → Programming blocks → New programming block.
-    await press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.enter, after: const Duration(seconds: 1));
+    // Menu → Channels → Programming blocks → New programming block.
+    await h.openMenuItem('Programming blocks');
     await press(LogicalKeyboardKey.enter, after: const Duration(seconds: 1));
     await tester.enterText(find.byType(TextField), 'Saturday Morning Cartoons');
     await wait(const Duration(milliseconds: 300));
@@ -195,6 +187,8 @@ void main() {
     final programs = app.scheduleFor(app.channels.first)!.programsBetween(now, now.add(const Duration(hours: 1)));
     expect(programs.first.blockTitle, 'After School Toons');
 
+    // Programming blocks, the Channels page, the menu.
+    await press(LogicalKeyboardKey.escape);
     await press(LogicalKeyboardKey.escape);
     await press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
     await tester.runAsync(() => tuner.tune(app.channels.first));
@@ -212,12 +206,7 @@ void main() {
     final h = await UiHarness.start(tester, fakeLibrary(shows: {'DuckTales': 30, 'Animaniacs': 25, 'Rugrats': 26}));
     final wait = h.wait, press = h.press, tap = h.tap;
 
-    await press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.arrowDown);
-    await press(LogicalKeyboardKey.enter, after: const Duration(seconds: 1));
+    await h.openMenuItem('Programming blocks');
     await press(LogicalKeyboardKey.enter, after: const Duration(seconds: 1));
     await tester.enterText(find.byType(TextField), 'Cartoons');
     await wait(const Duration(milliseconds: 300));

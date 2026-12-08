@@ -194,6 +194,9 @@ class MediaEntry {
   /// A copy with a different [availableAt].
   MediaEntry withAvailableAt(DateTime? at) => _copy(availableAt: at, clearAvailableAt: at == null);
 
+  /// A copy with a different [added].
+  MediaEntry withAdded(DateTime at) => _copy(added: at);
+
   /// This entry as merged from several servers' copies: [primary] is the
   /// copy whose id it keeps.
   MediaEntry merged({

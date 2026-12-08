@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nightingale_tv/commercials/analysis/detections.dart';
 import 'package:nightingale_tv/commercials/break_plan.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/break_plan_editor_screen.dart';
 import 'package:nightingale_tv/ui/commercials_screen.dart';
 import 'package:nightingale_tv/ui/folder_picker_screen.dart';
@@ -50,8 +51,10 @@ void main() {
 
   testWidgets('a mid-roll on the banner; Automatic while watching keeps the show on', (tester) async {
     // The first channel has its own Automatic plan and is 8 minutes into a
-    // slot: in its first mid-roll (7:35–10:35).
+    // slot: in its first mid-roll (7:35–10:35). A second channel, a copy
+    // without a plan of its own, follows the main setting.
     final h = await _start(tester, editChannels: (channels) {
+      channels.add({...channels.first, 'id': 'user:second', 'number': 2, 'name': 'Second'});
       channels.first['commercialPlan'] = BreakPlan.automatic.toJson();
       channels.first['anchor'] = DateTime.now().subtract(const Duration(minutes: 8)).toUtc().toIso8601String();
     });
@@ -86,10 +89,12 @@ void main() {
     // The segment playing plays on; the same program stays on air.
     expect(identical(h.tuner.segment, segment), isTrue);
     expect(h.tuner.program!.item!.id, program);
-    expect(find.text('43 clips from 1 pool.'), findsOneWidget);
+    expect(find.text('43 clips from 1 commercial pool.'), findsOneWidget);
     await h.snap('c3-commercials-automatic');
 
-    // The guide: half-hour cells from the next slot on.
+    // The guide: half-hour cells from the next slot on (Back through the
+    // Channels page and the menu to the TV).
+    await h.press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
     await h.press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
     await h.press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
     await h.press(LogicalKeyboardKey.keyG, after: const Duration(seconds: 1));
@@ -221,7 +226,7 @@ void main() {
     await pick('2 min');
     await pool('Commercials');
     await down();
-    await pick('To :30');
+    await pick('To the half hour');
     await pool('Commercials');
     await h.snap('c9-break-settings');
     expect(find.text('FALLBACK'), findsNothing, reason: 'no fallback setting');
@@ -239,9 +244,19 @@ void main() {
     }
 
     // A channel's own Custom plan, leaving the main one alone.
+    // Back on the Channels page: Edit channels, the channel's Commercials.
     await h.press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
-    await h.tap('Channels & icons');
+    await h.tap('Edit channels');
     final ch = app.allChannels.first;
+    // The setting sits below the fold in the channel's settings pane.
+    Future<void> commercialsRow() async {
+      final row = find.byKey(const ValueKey('editor-commercials'));
+      await tester.scrollUntilVisible(row, 200,
+          scrollable: find.ancestor(of: find.byType(SettingsSection).first, matching: find.byType(Scrollable)).first);
+      await h.tapOn(row);
+    }
+
+    await commercialsRow();
     await h.tap('Custom…');
     expect(find.text('BREAKS ON ${ch.name.toUpperCase()}'), findsOneWidget);
     await down();
@@ -251,6 +266,7 @@ void main() {
     expect(ch.commercialPlan!.roles.midInterval, const Duration(minutes: 6));
     expect(app.settings.commercialPlan.roles, roles, reason: 'the main plan is unchanged');
     await h.snap('c10-channel-custom');
+    await commercialsRow();
     await h.tap('Main setting (Custom)');
     expect(ch.commercialPlan, isNull);
     await h.dispose();

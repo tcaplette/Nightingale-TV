@@ -118,7 +118,8 @@ class Tuner extends ChangeNotifier {
     // The audio picker and the Audio button follow the tracks the player lists.
     media.audioTracks.addListener(_onAudioTracks);
     app.addListener(_onSettingsChanged);
-    _captionsSeen = (captions, app.captionLanguage);
+    // A profile still starting has no settings to read yet.
+    if (app.hasSettings) _captionsSeen = (captions, app.captionLanguage);
     _startProxy();
   }
 
@@ -164,17 +165,19 @@ class Tuner extends ChangeNotifier {
 
   /// Captions on or off and the preferred language in effect, as last put
   /// on what plays.
-  late (bool, String?) _captionsSeen;
+  /// Null until the profile's settings are loaded.
+  (bool, String?)? _captionsSeen;
 
   /// The captions in effect changed outside the picker and the keys: the
   /// system's Captions switch or language on returning to the app (for a
   /// profile that never chose, caption-style D4), or another TV in the
   /// household. What plays follows.
   void _followCaptions() {
+    if (!app.hasSettings) return;
     final now = (captions, app.captionLanguage);
     final seen = _captionsSeen;
     _captionsSeen = now;
-    if (_savingCaptions || seen == now || channel == null) return;
+    if (seen == null || _savingCaptions || seen == now || channel == null) return;
     _picked = null;
     unawaited(_applyCaptions().then((_) => notifyListeners()));
   }

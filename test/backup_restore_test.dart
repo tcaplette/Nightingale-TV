@@ -474,6 +474,28 @@ void main() {
       expect(h.app!.settings.guideRangeHours, 5);
     });
 
+    test('a Default guide colour (servers-menu-default-colour) survives a restart and comes back from a backup',
+        () async {
+      await writeHousehold(dir, momAndKids(), fakeLibrary(), logos: 0);
+      var h = await open(dir);
+      await h.select(mom);
+      await h.app!.setServerColor('main', 'default');
+      await h.root.flush();
+      h.leave();
+      h.backups!.dispose();
+      households.remove(h);
+      h = await open(dir);
+      await h.select(mom);
+      expect(h.app!.settings.serverColors['main'], 'default', reason: 'after a restart');
+      expect(h.app!.serverColors['main']!.isDefault, isTrue);
+      final bytes = (await h.backups!.build(BackupReason.manual)).bytes;
+
+      await h.app!.setServerColor('main', 'wine');
+      await BackupRestorer(h).restore(bytes);
+      await h.select(h.profiles.first);
+      expect(h.app!.settings.serverColors['main'], 'default', reason: 'from the backup');
+    });
+
     test('on the same device: everyone stays signed in, the backup\'s channels are back', () async {
       await writeHousehold(dir, momAndKids(), fakeLibrary(), logos: 1);
       final h = await open(dir);

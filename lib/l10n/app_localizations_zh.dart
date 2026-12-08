@@ -723,7 +723,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get thatCodeDoesnt => '代码不匹配。请核对电视上显示的代码。';
 
   @override
-  String get openMenuPhone => '请在电视上打开“菜单”→“手机遥控器”进行配对';
+  String get openMenuPhone => '请在电视上打开“菜单”→“其他设备”→“手机遥控器”进行配对';
 
   @override
   String yourAccountCantWatch(Object serverName) {
@@ -2648,9 +2648,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signOut2 => '要退出登录吗？';
 
   @override
-  String get fullScreenOn => '全屏开/关（F11）';
-
-  @override
   String get nothingWasReset => '没有重置任何内容';
 
   @override
@@ -2674,6 +2671,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get servers => '服务器';
+
+  @override
+  String get manageServers => '管理服务器';
 
   @override
   String get phoneRemote => '手机遥控器';
@@ -4183,7 +4183,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String channelOverrides(int count) {
-    return '$count 个频道有自己的设置（频道和图标）。';
+    return '$count 个频道有自己的设置（编辑频道）。';
   }
 
   @override
@@ -4791,7 +4791,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remotePairTitle => '与电视配对';
 
   @override
-  String get remotePairHelp => '扫描电视上的二维码（菜单 → 手机遥控器），或输入那里显示的 6 位代码。';
+  String get remotePairHelp => '扫描电视上的二维码（菜单 → 其他设备 → 手机遥控器），或输入那里显示的 6 位代码。';
 
   @override
   String get remotePairingCode => '配对代码';
@@ -5392,7 +5392,7 @@ class AppLocalizationsZh extends AppLocalizations {
       locale: localeName,
       other: '$count 个频道',
     );
-    return '$name 与你分享了 $_temp0。打开“菜单”→“分享”即可添加。';
+    return '$name 与你分享了 $_temp0。打开“菜单”→“个人资料和账户”→“分享”即可添加。';
   }
 
   @override
@@ -5402,7 +5402,7 @@ class AppLocalizationsZh extends AppLocalizations {
       locale: localeName,
       other: '$count 个频道',
     );
-    return '有 $_temp0分享给了你。打开“菜单”→“分享”即可添加。';
+    return '有 $_temp0分享给了你。打开“菜单”→“个人资料和账户”→“分享”即可添加。';
   }
 
   @override
@@ -6292,7 +6292,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String youTubeSharedLimit(int limit) {
-    return 'Nightingale TV 的客户端最多允许 $limit 个 YouTube 频道。如需更多，请在 服务器 → YouTube → Google 客户端 中使用你自己的客户端。';
+    return 'Nightingale TV 的客户端最多允许 $limit 个 YouTube 频道。如需更多，请在 管理服务器 → YouTube → Google 客户端 中使用你自己的客户端。';
   }
 
   @override
@@ -7048,6 +7048,110 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get scrollForward => '下一页';
+
+  @override
+  String get menuPictureSound => '画面和声音';
+
+  @override
+  String get menuProfilesAccount => '个人资料和账户';
+
+  @override
+  String get menuOtherDevices => '其他设备';
+
+  @override
+  String get menuSystem => '系统';
+
+  @override
+  String get menuOnAir => '播出';
+
+  @override
+  String get menuWhatPlays => '播放内容';
+
+  @override
+  String get menuOnScreen => '屏幕显示';
+
+  @override
+  String get menuEditChannels => '编辑频道';
+
+  @override
+  String get menuNumberOfChannels => '频道数';
+
+  @override
+  String get menuGuideRange => '节目指南范围';
+
+  @override
+  String get menuOrder => '播放顺序';
+
+  @override
+  String get menuUseDefaultCard => '使用默认卡片';
+
+  @override
+  String get menuYourImage => '你的图片';
+
+  @override
+  String get menuReshuffleNow => '立即重新随机排列';
+
+  @override
+  String get menuContent => '内容';
+
+  @override
+  String get menuMainSettingOnly => '主设置';
+
+  @override
+  String get menuSetForChannel => '本频道单独设置';
+
+  @override
+  String menuChannelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个频道',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String menuSleepLeft(Object minutes) {
+    return '还剩 $minutes 分钟';
+  }
+
+  @override
+  String get menuNumberTitle => '频道号';
+
+  @override
+  String get menuNumberSwap => '如果另一个频道已使用这个号码，两者会互换。';
+
+  @override
+  String get menuNumberTooLow => '号码必须为 1 或以上。';
+
+  @override
+  String menuVersion(Object version) {
+    return '版本 $version';
+  }
+
+  @override
+  String get menuAboutChannels => '你的频道列表、节目指南，以及频道上播出的内容。';
+
+  @override
+  String get menuAboutPictureSound => '节目的播放和外观：画质、字幕、声音和复古外观。';
+
+  @override
+  String get menuAboutServers => '节目的来源：你的媒体服务器、直播电视来源和媒体库。';
+
+  @override
+  String get menuAboutProfilesAccount => '正在观看的人、家庭账户、分享和历史记录。';
+
+  @override
+  String get menuAboutOtherDevices => '把手机用作遥控器，并把你的频道发送到其他电视。';
+
+  @override
+  String get menuAboutSystem => '语言、备份、错误报告和许可证。';
+
+  @override
+  String get menuAddYouTube => '添加 YouTube';
+
+  @override
+  String get colorDefault => '默认';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -7768,7 +7872,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get thatCodeDoesnt => '代碼不符。請核對電視上顯示的代碼。';
 
   @override
-  String get openMenuPhone => '請在電視上開啟「選單」→「手機遙控器」進行配對';
+  String get openMenuPhone => '請在電視上開啟「選單」→「其他裝置」→「手機遙控器」進行配對';
 
   @override
   String yourAccountCantWatch(Object serverName) {
@@ -9692,9 +9796,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get signOut2 => '要登出嗎？';
 
   @override
-  String get fullScreenOn => '全螢幕開/關（F11）';
-
-  @override
   String get nothingWasReset => '沒有重設任何內容';
 
   @override
@@ -9718,6 +9819,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get servers => '伺服器';
+
+  @override
+  String get manageServers => '管理伺服器';
 
   @override
   String get phoneRemote => '手機遙控器';
@@ -11228,7 +11332,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String channelOverrides(int count) {
-    return '$count 個頻道有自己的設定（頻道和圖示）。';
+    return '$count 個頻道有自己的設定（編輯頻道）。';
   }
 
   @override
@@ -11836,7 +11940,8 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get remotePairTitle => '與電視配對';
 
   @override
-  String get remotePairHelp => '掃描電視上的 QR 碼（選單 → 手機遙控器），或輸入那裡顯示的 6 位數代碼。';
+  String get remotePairHelp =>
+      '掃描電視上的 QR 碼（選單 → 其他裝置 → 手機遙控器），或輸入那裡顯示的 6 位數代碼。';
 
   @override
   String get remotePairingCode => '配對代碼';
@@ -12436,7 +12541,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       locale: localeName,
       other: '$count 個頻道',
     );
-    return '$name 與你分享了 $_temp0。開啟「選單」→「分享」即可新增。';
+    return '$name 與你分享了 $_temp0。開啟「選單」→「設定檔和帳戶」→「分享」即可新增。';
   }
 
   @override
@@ -12446,7 +12551,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       locale: localeName,
       other: '$count 個頻道',
     );
-    return '有 $_temp0分享給你。開啟「選單」→「分享」即可新增。';
+    return '有 $_temp0分享給你。開啟「選單」→「設定檔和帳戶」→「分享」即可新增。';
   }
 
   @override
@@ -13336,7 +13441,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String youTubeSharedLimit(int limit) {
-    return 'Nightingale TV 的用戶端最多允許 $limit 個 YouTube 頻道。如需更多，請在 伺服器 → YouTube → Google 用戶端 中使用你自己的用戶端。';
+    return 'Nightingale TV 的用戶端最多允許 $limit 個 YouTube 頻道。如需更多，請在 管理伺服器 → YouTube → Google 用戶端 中使用你自己的用戶端。';
   }
 
   @override
@@ -14092,6 +14197,110 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get scrollForward => '下一頁';
+
+  @override
+  String get menuPictureSound => '畫面和聲音';
+
+  @override
+  String get menuProfilesAccount => '設定檔和帳戶';
+
+  @override
+  String get menuOtherDevices => '其他裝置';
+
+  @override
+  String get menuSystem => '系統';
+
+  @override
+  String get menuOnAir => '播出';
+
+  @override
+  String get menuWhatPlays => '播放內容';
+
+  @override
+  String get menuOnScreen => '螢幕顯示';
+
+  @override
+  String get menuEditChannels => '編輯頻道';
+
+  @override
+  String get menuNumberOfChannels => '頻道數';
+
+  @override
+  String get menuGuideRange => '節目表範圍';
+
+  @override
+  String get menuOrder => '播放順序';
+
+  @override
+  String get menuUseDefaultCard => '使用預設卡片';
+
+  @override
+  String get menuYourImage => '你的圖片';
+
+  @override
+  String get menuReshuffleNow => '立即重新隨機排列';
+
+  @override
+  String get menuContent => '內容';
+
+  @override
+  String get menuMainSettingOnly => '主要設定';
+
+  @override
+  String get menuSetForChannel => '本頻道單獨設定';
+
+  @override
+  String menuChannelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個頻道',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String menuSleepLeft(Object minutes) {
+    return '還剩 $minutes 分鐘';
+  }
+
+  @override
+  String get menuNumberTitle => '頻道號碼';
+
+  @override
+  String get menuNumberSwap => '如果另一個頻道已使用這個號碼，兩者會互換。';
+
+  @override
+  String get menuNumberTooLow => '號碼必須為 1 或以上。';
+
+  @override
+  String menuVersion(Object version) {
+    return '版本 $version';
+  }
+
+  @override
+  String get menuAboutChannels => '你的頻道列表、節目表，以及頻道上播出的內容。';
+
+  @override
+  String get menuAboutPictureSound => '節目的播放和外觀：畫質、字幕、聲音和復古外觀。';
+
+  @override
+  String get menuAboutServers => '節目的來源：你的媒體伺服器、直播電視來源和媒體庫。';
+
+  @override
+  String get menuAboutProfilesAccount => '正在觀看的人、家庭帳戶、分享和記錄。';
+
+  @override
+  String get menuAboutOtherDevices => '把手機當作遙控器，並把你的頻道傳送到其他電視。';
+
+  @override
+  String get menuAboutSystem => '語言、備份、錯誤報告和授權。';
+
+  @override
+  String get menuAddYouTube => '新增 YouTube';
+
+  @override
+  String get colorDefault => '預設';
 }
 
 /// The translations for Chinese, as used in Hong Kong, using the Han script (`zh_Hant_HK`).
@@ -14812,7 +15021,7 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   String get thatCodeDoesnt => '代碼不符。請核對電視上顯示的代碼。';
 
   @override
-  String get openMenuPhone => '請在電視上開啟「選單」→「手機遙控器」進行配對';
+  String get openMenuPhone => '請在電視上開啟「選單」→「其他裝置」→「手機遙控器」進行配對';
 
   @override
   String yourAccountCantWatch(Object serverName) {
@@ -16737,9 +16946,6 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   String get signOut2 => '要登出嗎？';
 
   @override
-  String get fullScreenOn => '全屏幕開/關（F11）';
-
-  @override
   String get nothingWasReset => '沒有重設任何內容';
 
   @override
@@ -16763,6 +16969,9 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
 
   @override
   String get servers => '伺服器';
+
+  @override
+  String get manageServers => '管理伺服器';
 
   @override
   String get phoneRemote => '手機遙控器';
@@ -18274,7 +18483,7 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
 
   @override
   String channelOverrides(int count) {
-    return '$count 個頻道有自己的設定（頻道和圖示）。';
+    return '$count 個頻道有自己的設定（編輯頻道）。';
   }
 
   @override
@@ -18882,7 +19091,8 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
   String get remotePairTitle => '與電視配對';
 
   @override
-  String get remotePairHelp => '掃描電視上的 QR 碼（選單 → 手機遙控器），或輸入那裡顯示的 6 位數代碼。';
+  String get remotePairHelp =>
+      '掃描電視上的 QR 碼（選單 → 其他裝置 → 手機遙控器），或輸入那裡顯示的 6 位數代碼。';
 
   @override
   String get remotePairingCode => '配對代碼';
@@ -19482,7 +19692,7 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
       locale: localeName,
       other: '$count 個頻道',
     );
-    return '$name 與你分享了 $_temp0。開啟「選單」→「分享」即可新增。';
+    return '$name 與你分享了 $_temp0。開啟「選單」→「個人檔案和帳戶」→「分享」即可新增。';
   }
 
   @override
@@ -19492,7 +19702,7 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
       locale: localeName,
       other: '$count 個頻道',
     );
-    return '有 $_temp0分享給你。開啟「選單」→「分享」即可新增。';
+    return '有 $_temp0分享給你。開啟「選單」→「個人檔案和帳戶」→「分享」即可新增。';
   }
 
   @override
@@ -20382,7 +20592,7 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
 
   @override
   String youTubeSharedLimit(int limit) {
-    return 'Nightingale TV 的用戶端最多允許 $limit 個 YouTube 頻道。如需更多，請在 伺服器 → YouTube → Google 用戶端 中使用你自己的用戶端。';
+    return 'Nightingale TV 的用戶端最多允許 $limit 個 YouTube 頻道。如需更多，請在 管理伺服器 → YouTube → Google 用戶端 中使用你自己的用戶端。';
   }
 
   @override
@@ -21138,4 +21348,108 @@ class AppLocalizationsZhHantHk extends AppLocalizationsZh {
 
   @override
   String get scrollForward => '下一頁';
+
+  @override
+  String get menuPictureSound => '畫面和聲音';
+
+  @override
+  String get menuProfilesAccount => '個人檔案和帳戶';
+
+  @override
+  String get menuOtherDevices => '其他裝置';
+
+  @override
+  String get menuSystem => '系統';
+
+  @override
+  String get menuOnAir => '播出';
+
+  @override
+  String get menuWhatPlays => '播放內容';
+
+  @override
+  String get menuOnScreen => '屏幕顯示';
+
+  @override
+  String get menuEditChannels => '編輯頻道';
+
+  @override
+  String get menuNumberOfChannels => '頻道數';
+
+  @override
+  String get menuGuideRange => '節目表範圍';
+
+  @override
+  String get menuOrder => '播放順序';
+
+  @override
+  String get menuUseDefaultCard => '使用預設卡片';
+
+  @override
+  String get menuYourImage => '你的圖片';
+
+  @override
+  String get menuReshuffleNow => '立即重新隨機排列';
+
+  @override
+  String get menuContent => '內容';
+
+  @override
+  String get menuMainSettingOnly => '主要設定';
+
+  @override
+  String get menuSetForChannel => '本頻道單獨設定';
+
+  @override
+  String menuChannelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個頻道',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String menuSleepLeft(Object minutes) {
+    return '還剩 $minutes 分鐘';
+  }
+
+  @override
+  String get menuNumberTitle => '頻道號碼';
+
+  @override
+  String get menuNumberSwap => '如果另一個頻道已使用這個號碼，兩者會互換。';
+
+  @override
+  String get menuNumberTooLow => '號碼必須為 1 或以上。';
+
+  @override
+  String menuVersion(Object version) {
+    return '版本 $version';
+  }
+
+  @override
+  String get menuAboutChannels => '你的頻道列表、節目表，以及頻道上播出的內容。';
+
+  @override
+  String get menuAboutPictureSound => '節目的播放和外觀：畫質、字幕、聲音和復古外觀。';
+
+  @override
+  String get menuAboutServers => '節目的來源：你的媒體伺服器、直播電視來源和媒體庫。';
+
+  @override
+  String get menuAboutProfilesAccount => '正在觀看的人、家庭帳戶、分享和記錄。';
+
+  @override
+  String get menuAboutOtherDevices => '把手機當作遙控器，並把你的頻道傳送到其他電視。';
+
+  @override
+  String get menuAboutSystem => '語言、備份、錯誤報告和授權。';
+
+  @override
+  String get menuAddYouTube => '新增 YouTube';
+
+  @override
+  String get colorDefault => '預設';
 }

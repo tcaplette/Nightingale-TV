@@ -11,13 +11,14 @@ import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/server/server_set.dart';
 import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/servers_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'backup_fixtures.dart';
 import 'fake_playback.dart';
 import 'fixtures.dart';
 
-/// Menu → Servers on the TV (multi-server 7.1): rows, Move up/down, quality
+/// Menu → Servers → Manage servers on the TV (multi-server 7.1): rows, Move up/down, quality
 /// limit and Remove, by D-pad and by touch.
 void main() {
   late Directory dir;
@@ -85,7 +86,7 @@ void main() {
     await settle(tester);
   }
 
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  String? focused() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   testWidgets('every server is listed with its kind, state and user; the main one has no Remove', (tester) async {
     await start(tester);
@@ -95,19 +96,35 @@ void main() {
     expect(find.textContaining('Signed in as dad'), findsOneWidget);
     expect(find.text('Signing out of this profile changes its main server.'), findsOneWidget);
     expect(find.widgetWithText(TvButton, 'Remove'), findsOneWidget);
-    expect(focused(), 'Add a server');
   });
 
-  testWidgets('the line naming what can be added sits directly above Add a server (server-kinds-wording)', (tester) async {
+  testWidgets('no Add a server and no kinds line; the first control shown has the focus (servers-menu-default-colour)',
+      (tester) async {
     await start(tester);
-    const help = "You can add Jellyfin, Emby, Plex, YouTube and SMB shares (a NAS, or a computer's shared folder).";
-    expect(find.text(help), findsOneWidget);
-    final helpBox = tester.getRect(find.text(help));
-    final addBox = tester.getRect(find.widgetWithText(TvButton, 'Add a server'));
-    final lineupBox = tester.getRect(find.textContaining('Programs from every'));
-    expect(helpBox.top, greaterThan(lineupBox.bottom), reason: 'after the lineup line');
-    expect(addBox.top, greaterThan(helpBox.bottom), reason: 'above Add a server');
-    expect(addBox.top - helpBox.bottom, lessThan(40), reason: 'directly above it');
+    expect(find.widgetWithText(TvButton, 'Add a server'), findsNothing);
+    expect(find.byKey(const ValueKey('server-kinds-help')), findsNothing);
+    expect(find.textContaining('You can add Jellyfin'), findsNothing);
+    // Two sources and no share: the colours toggle comes first.
+    expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvToggle>()?.label,
+        'Server colours in the guide');
+  });
+
+  testWidgets("one source (no colours toggle): the first server's first button has the focus", (tester) async {
+    await start(tester);
+    final plex = h.app!.servers.all.firstWhere((s) => s.kind == ServerKind.plex).key;
+    await tester.runAsync(() => h.app!.removeServer(plex));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(HouseholdScope(
+      household: h,
+      child: AppScope(
+        app: h.app!,
+        tuner: tuner,
+        child: MaterialApp(theme: GuideTheme.cableGuide.toThemeData(), home: const ServersScreen()),
+      ),
+    ));
+    await settle(tester);
+    expect(find.byType(TvToggle), findsNothing);
+    expect(focused(), 'Quality limit');
   });
 
   testWidgets('Move up with the D-pad puts Plex first, kept after a restart', (tester) async {

@@ -16,6 +16,7 @@ import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/captions_picker.dart';
 import 'package:nightingale_tv/ui/playback_screen.dart';
 import 'package:nightingale_tv/ui/widgets/screen_layout.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'fake_playback.dart';
@@ -99,7 +100,7 @@ void main() {
 
   String? focused() {
     final context = FocusManager.instance.primaryFocus?.context;
-    return context?.findAncestorWidgetOfExactType<TvToggle>()?.label ?? context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+    return context?.findAncestorWidgetOfExactType<TvToggle>()?.label ?? (context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
   }
 
   Text sample(WidgetTester tester) => tester.widget<Text>(find.text(captionSampleText));

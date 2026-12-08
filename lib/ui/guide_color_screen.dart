@@ -43,7 +43,8 @@ class GuideColorScreen extends StatelessWidget {
   }
 }
 
-/// The fixed set of guide colours, one row each: a swatch and a radio
+/// Default (the theme's own colour, never "used by"), then the fixed set
+/// of guide colours, one row each: a swatch and a radio
 /// toggle, the colour [sourceKey] has now selected and focused, and a
 /// colour another source uses named with it. Used by Guide colour and by
 /// Add a server's colour step.
@@ -61,17 +62,18 @@ class GuideColorList extends StatelessWidget {
     final mine = colors[sourceKey];
     final usedBy = {
       for (final e in colors.entries)
-        if (e.key != sourceKey) e.value.name: app.sourceName(e.key) ?? '',
+        if (e.key != sourceKey && !e.value.isDefault) e.value.name: app.sourceName(e.key) ?? '',
     };
+    final g = context.guide;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final c in ServerColor.palette)
+        for (final c in [ServerColor.defaultColor, ...ServerColor.palette])
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Row(
               children: [
-                ColorSwatchDot(color: c.cell, size: 40),
+                ColorSwatchDot(color: c.cellIn(g), size: 40),
                 const SizedBox(width: 18),
                 Expanded(
                   child: TvToggle(
@@ -94,14 +96,18 @@ class GuideColorList extends StatelessWidget {
 /// The Server colours in the guide toggle and its help, for Servers; only
 /// with two or more sources.
 class GuideColorsToggle extends StatelessWidget {
-  const GuideColorsToggle({super.key, required this.app});
+  const GuideColorsToggle({super.key, required this.app, this.autofocus = false});
 
   final AppState app;
+  final bool autofocus;
+
+  /// Whether it shows: only with two sources or more to tell apart.
+  static bool shown(AppState app) => app.colorSources.length > 1;
 
   @override
   Widget build(BuildContext context) {
     final g = context.guide;
-    if (app.colorSources.length < 2) return const SizedBox.shrink();
+    if (!shown(app)) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -109,6 +115,7 @@ class GuideColorsToggle extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           child: TvToggle(
             label: tr.serverColorsSetting,
+            autofocus: autofocus,
             on: app.settings.guideServerColors,
             onPressed: () => app.setGuideServerColors(!app.settings.guideServerColors),
           ),

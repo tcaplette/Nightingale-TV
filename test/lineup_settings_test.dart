@@ -16,7 +16,9 @@ import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/profiles/household.dart';
 import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/lineup_settings.dart';
+import 'package:nightingale_tv/ui/menu_entries.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'backup_fixtures.dart';
@@ -185,15 +187,34 @@ void main() {
     }
 
     Future<void> show(WidgetTester tester, Widget screen) async {
-      await tester.pumpWidget(MaterialApp(
-        theme: GuideTheme.cableGuide.toThemeData(),
-        home: HouseholdScope(household: h, child: AppScope(app: h.app!, tuner: tuner, child: screen)),
+      // The scopes above the app, as main() has them, so the menu's pages
+      // are under them too.
+      await tester.pumpWidget(HouseholdScope(
+        household: h,
+        child: AppScope(
+          app: h.app!,
+          tuner: tuner,
+          child: MaterialApp(theme: GuideTheme.cableGuide.toThemeData(), home: screen),
+        ),
       ));
       await settle(tester);
     }
 
+    /// The menu, then its [category] page (menu-reorganization D2, D7).
+    Future<void> openCategory(WidgetTester tester, String category) async {
+      await show(tester, const MenuScreen());
+      await tester.tap(find.widgetWithText(SettingsRow, category));
+      await settle(tester);
+    }
+
+    /// Number of channels' value.
+    String? limit(WidgetTester tester) => tester.widget<SettingsRow>(find.byKey(ChannelLimitButton.buttonKey)).value;
+
+    /// Music channels' switch.
+    bool music(WidgetTester tester) => tester.widget<SettingsSwitchRow>(find.byKey(MusicChannelsButton.buttonKey)).on;
+
     String? focused() =>
-        FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+        (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
     Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
       await tester.sendKeyEvent(key);
@@ -244,24 +265,27 @@ void main() {
     testWidgets('Channels: left and right step the number, applied once the steps stop; past the top is Automatic',
         (tester) async {
       await setUpHousehold(tester);
-      await show(tester, const MenuScreen());
+      await openCategory(tester, 'Channels');
       final app = h.app!;
-      expect(find.widgetWithText(TvButton, 'Channels: Automatic (up to 7)'), findsOneWidget);
+      expect(limit(tester), 'Automatic (up to 7)');
+      expect(tester.widget<SettingsRow>(find.byKey(ChannelLimitButton.buttonKey)).label, 'Number of channels');
       buttonNode(tester, ChannelLimitButton.buttonKey).requestFocus();
       await settle(tester, 3);
       await press(tester, LogicalKeyboardKey.arrowLeft);
       await press(tester, LogicalKeyboardKey.arrowLeft);
-      expect(focused(), 'Channels: 5');
+      expect(focused(), 'Number of channels');
+      expect(limit(tester), '5');
       expect(app.generatedChannelCount, 7, reason: 'not yet');
       await tester.pump(ChannelLimitButton.settle + const Duration(milliseconds: 100));
       await settle(tester);
       expect(app.settings.generatedChannelLimit, 5);
       expect(app.generatedChannelCount, 5);
-      expect(focused(), 'Channels: 5');
+      expect(focused(), 'Number of channels');
+      expect(limit(tester), '5');
       await press(tester, LogicalKeyboardKey.arrowRight);
       await press(tester, LogicalKeyboardKey.arrowRight);
       await press(tester, LogicalKeyboardKey.arrowRight);
-      expect(focused(), 'Channels: Automatic (up to 7)');
+      expect(limit(tester), 'Automatic (up to 7)');
       await tester.pump(ChannelLimitButton.settle + const Duration(milliseconds: 100));
       await settle(tester);
       expect(app.settings.generatedChannelLimit, isNull);
@@ -271,7 +295,7 @@ void main() {
     for (final how in ['D-pad', 'pointer', 'touch']) {
       testWidgets('Channels: $how opens the picker, which stops at what the library fills and says why', (tester) async {
         await setUpHousehold(tester);
-        await show(tester, const MenuScreen());
+        await openCategory(tester, 'Channels');
         switch (how) {
           case 'D-pad':
             buttonNode(tester, ChannelLimitButton.buttonKey).requestFocus();
@@ -303,15 +327,15 @@ void main() {
         expect(find.text('How many channels?'), findsNothing);
         expect(h.app!.settings.generatedChannelLimit, 6);
         expect(h.app!.generatedChannelCount, 6);
-        expect(find.widgetWithText(TvButton, 'Channels: 6'), findsOneWidget);
+        expect(limit(tester), '6');
       });
     }
 
     for (final how in ['D-pad', 'pointer', 'touch']) {
       testWidgets('Music channels: $how turns them off, retiring the generated music channels', (tester) async {
         await setUpHousehold(tester);
-        await show(tester, const MenuScreen());
-        expect(find.widgetWithText(TvButton, 'Music channels: On'), findsOneWidget);
+        await openCategory(tester, 'Channels');
+        expect(music(tester), isTrue);
         switch (how) {
           case 'D-pad':
             buttonNode(tester, MusicChannelsButton.buttonKey).requestFocus();
@@ -323,7 +347,7 @@ void main() {
             await tester.tap(find.byKey(MusicChannelsButton.buttonKey));
         }
         await settle(tester);
-        expect(find.widgetWithText(TvButton, 'Music channels: Off'), findsOneWidget);
+        expect(music(tester), isFalse, reason: 'the switch shows off');
         expect(h.app!.allChannels.where(isGeneratedMusic), isEmpty);
         expect(h.app!.settings.musicChannels, isFalse);
       });
@@ -333,7 +357,10 @@ void main() {
       await setUpHousehold(tester);
       final app = h.app!;
       await tester.runAsync(() => app.recordWatched(app.library.movies.first, DateTime.now()));
-      await show(tester, const MenuScreen());
+      await openCategory(tester, 'Profiles & account');
+      // Last on the page, in red.
+      expect(tester.widgetList<SettingsRow>(find.byType(SettingsRow)).last.label, 'Clear watch history');
+      expect(tester.widget<SettingsRow>(find.byKey(clearWatchHistoryKey)).danger, isTrue);
       await tester.tap(find.byKey(clearWatchHistoryKey));
       await settle(tester);
       expect(find.text('Clear watch history?'), findsOneWidget);
@@ -351,9 +378,16 @@ void main() {
       expect(app.settings.watchHistoryClearedAt, isNotNull);
     });
 
-    testWidgets("on a kid profile, Channels asks for a grown-up's PIN", (tester) async {
+    testWidgets("on a kid profile, Channels asks for a grown-up's PIN before any change", (tester) async {
       await setUpHousehold(tester, watching: 'Kids');
       await show(tester, const MenuScreen());
+      await tester.tap(find.widgetWithText(SettingsRow, 'Channels'));
+      await settle(tester);
+      expect(find.text('Parental controls'), findsOneWidget);
+      expect(find.byType(MenuCategoryPage), findsNothing);
+      // The row on its own (the page opened without the menu) asks too.
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, MenuCategoryPage(id: MenuCategoryId.channels, lock: MenuLock(kid: true)));
       await tester.tap(find.byKey(ChannelLimitButton.buttonKey));
       await settle(tester);
       expect(find.text('Parental controls'), findsOneWidget);

@@ -13,6 +13,7 @@ import 'package:nightingale_tv/reporting/session_record.dart';
 import 'package:nightingale_tv/reporting/video_report.dart';
 import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/error_reports_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
@@ -99,7 +100,7 @@ void main() {
   String? focused() {
     final node = FocusManager.instance.primaryFocus;
     if (node?.debugLabel == 'back button') return 'back';
-    return node?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+    return (node?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? node?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
   }
 
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {

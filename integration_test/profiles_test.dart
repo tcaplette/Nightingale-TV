@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/app_state.dart';
 import 'package:nightingale_tv/channels/channel_generator.dart';
 import 'package:nightingale_tv/library/library_index.dart';
@@ -91,6 +92,8 @@ void main() {
     });
 
     // Switch profile → Who's watching?
+    // Back through Profiles and the Profiles & account page to the menu.
+    await h.press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
     await h.press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
     await h.tap('Switch profile');
     await h.wait(const Duration(seconds: 1));
@@ -118,10 +121,12 @@ void main() {
     await h.press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
     expect(find.byIcon(Icons.lock), findsWidgets);
     await h.snap('p7-kid-menu-locked');
-    await h.tap('Channels & icons');
+    await h.tap('Channels');
     await typePin('1234');
     await h.wait(const Duration(seconds: 1));
-    expect(find.text('CHANNELS & ICONS'), findsOneWidget);
+    expect(find.byType(MenuCategoryPage), findsOneWidget, reason: 'the PIN opens the Channels page');
+    await h.tap('Edit channels');
+    expect(find.text('EDIT CHANNELS'), findsOneWidget, reason: 'and nothing asks for it again');
     await h.snap('p8-unlocked-by-parent');
 
     await h.dispose();

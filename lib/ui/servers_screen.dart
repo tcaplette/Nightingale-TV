@@ -20,9 +20,9 @@ import '../l10n/tr.dart';
 import 'widgets/server_text.dart';
 import 'widgets/directional_icons.dart';
 
-/// Menu → Servers (multi-server): the profile's servers, in Play from
-/// order, with their state; add one, sign in again, remove, reorder and
-/// set a quality limit. Every control is a button, so D-pad, air mouse and
+/// Menu → Servers → Manage servers (multi-server): the profile's servers, in Play
+/// from order, with their state; sign in again, remove, reorder and set a
+/// quality limit. Adding one is on the menu's Servers page. Every control is a button, so D-pad, air mouse and
 /// touch all work the same.
 class ServersScreen extends StatelessWidget {
   const ServersScreen({super.key});
@@ -35,8 +35,12 @@ class ServersScreen extends StatelessWidget {
     final ordered = app.servers.ordered;
     final playFrom = [for (final s in ordered) if (s.kind != ServerKind.youtube) s];
     final counts = app.serverCounts();
+    // The first control shown takes the focus (servers-menu-default-colour):
+    // Convert, else the colours toggle, else the first server's first button.
+    final convert = app.servers.all.any((s) => s.kind == ServerKind.smb);
+    final toggle = GuideColorsToggle.shown(app);
     return TvPage(
-      title: tr.servers,
+      title: tr.manageServers,
       hints: tr.moveOkSelectEsc,
       onBack: () => Navigator.of(context).pop(),
       child: FocusTraversalGroup(
@@ -47,40 +51,25 @@ class ServersScreen extends StatelessWidget {
               tr.programsFromEvery,
               style: g.body(24, color: g.textDim),
             ),
-            const SizedBox(height: 12),
-            Text(
-              tr.serverKindsHelp,
-              key: const ValueKey('server-kinds-help'),
-              style: g.body(24, color: g.textDim),
-            ),
             const SizedBox(height: 20),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TvButton(
-                label: tr.addAServer,
-                icon: Icons.add,
-                autofocus: true,
-                onPressed: () => Navigator.of(context)
-                    .push(MaterialPageRoute<void>(builder: (_) => const LoginScreen(adding: true))),
-              ),
-            ),
-            const SizedBox(height: 16),
             // Converting share files on another Nightingale TV (smb-conversion).
-            if (app.servers.all.any((s) => s.kind == ServerKind.smb))
+            if (convert)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TvButton(
                   label: tr.convertHelpers,
                   icon: Icons.devices,
+                  autofocus: true,
                   onPressed: () => Navigator.of(context)
                       .push(MaterialPageRoute<void>(builder: (_) => const ConvertHelpersScreen())),
                 ),
               ),
             const SizedBox(height: 28),
-            GuideColorsToggle(app: app),
-            for (final s in ordered)
+            GuideColorsToggle(app: app, autofocus: !convert),
+            for (final (i, s) in ordered.indexed)
               _ServerRow(
                 server: s,
+                autofocus: i == 0 && !convert && !toggle,
                 // Play from order is the media servers'; YouTube has no place
                 // in it (youtube-subscriptions D1).
                 position: playFrom.indexOf(s),
@@ -99,6 +88,7 @@ class ServersScreen extends StatelessWidget {
 class _ServerRow extends StatelessWidget {
   const _ServerRow(
       {required this.server,
+      this.autofocus = false,
       required this.position,
       required this.count,
       required this.episodes,
@@ -106,6 +96,9 @@ class _ServerRow extends StatelessWidget {
       required this.songs});
 
   final ProfileServer server;
+
+  /// Its first usable button takes the focus.
+  final bool autofocus;
   final int position, count, episodes, movies, songs;
 
   @override
@@ -175,6 +168,13 @@ class _ServerRow extends StatelessWidget {
         ),
       if (!server.isMain) TvButton(label: tr.remove, icon: Icons.delete, danger: true, onPressed: () => _remove(context)),
     ];
+    if (autofocus) {
+      final i = buttons.indexWhere((b) => b.onPressed != null);
+      if (i >= 0) {
+        final b = buttons[i];
+        buttons[i] = TvButton(label: b.label, icon: b.icon, danger: b.danger, autofocus: true, onPressed: b.onPressed);
+      }
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 28),
       child: Container(

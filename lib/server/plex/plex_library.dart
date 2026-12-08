@@ -68,9 +68,11 @@ LibraryIndex libraryIndexFromPlex({
     final runtime = _runtime(m);
     if (runtime == null || inPool(m)) continue;
     final name = m['title'] as String? ?? 'Movie';
-    if (!seenMovies.add('${name.toLowerCase()}|${m['year']}')) continue;
+    final year = _int(m['year']) ?? _yearInFileName(m);
+    if (!seenMovies.add('${name.toLowerCase()}|$year')) continue;
     movieEntries.add(_entry(m, MediaKind.movie, runtime,
         title: name,
+        year: year,
         genres: _tags(m['Genre']),
         officialRating: m['contentRating'] as String?,
         playCount: _int(m['viewCount']) ?? 0,
@@ -225,3 +227,14 @@ List<String> _tags(Object? value) => [
       for (final t in (value as List? ?? const []).cast<Map<String, Object?>>())
         if (t['tag'] case final String tag) tag,
     ];
+
+final _fileYear = RegExp(r'\((\d{4})\)[^/\\]*$');
+
+/// The year in a movie's file name, "Heat (1995).mkv", for a Plex library
+/// without a metadata agent, which gives no year (its agents read it from
+/// there).
+int? _yearInFileName(Map<String, Object?> movie) {
+  final file = _first(_first(movie['Media'])?['Part'])?['file'];
+  if (file is! String) return null;
+  return int.tryParse(_fileYear.firstMatch(file)?.group(1) ?? '');
+}

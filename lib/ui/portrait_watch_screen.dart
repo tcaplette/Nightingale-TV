@@ -785,7 +785,7 @@ class _ChannelRow extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 3),
             padding: EdgeInsetsDirectional.fromSTEB(gutter - (tuned ? 8 : 0), 14, gutter, 14),
             decoration: BoxDecoration(
-              color: focused ? g.focus : (tuned ? g.cellBorder : tint?.cell ?? g.channelColumn),
+              color: focused ? g.focus : (tuned ? g.cellBorder : tint?.bandIn(g) ?? g.channelColumn),
               border: tuned ? BorderDirectional(start: BorderSide(color: g.accent, width: 8)) : null,
             ),
             child: Row(
@@ -929,7 +929,7 @@ class ChannelScheduleSheet extends StatelessWidget {
                               foregroundDecoration: focused ? BoxDecoration(border: Border.all(color: g.focus, width: 3)) : null,
                               // Each program in its server's colour (guide-server-colors).
                               padding: EdgeInsets.symmetric(vertical: 6, horizontal: app.guideColorsOn ? 8 : 0),
-                              color: app.colorOf(channel, p)?.cell,
+                              color: app.colorOf(channel, p)?.cellIn(g),
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

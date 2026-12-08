@@ -204,6 +204,24 @@ void main() {
       return at;
     }
 
+    /// Moves [c]'s schedule so the time [locate] finds (searching from now)
+    /// is [lead] from now. Moving the anchor can move which program fills a
+    /// slot, and so where a slot's tail or cut falls: it moves again until
+    /// [locate] finds that time.
+    Future<DateTime> bringFirstClose(Channel c, DateTime Function() locate,
+        {Duration lead = const Duration(seconds: 45)}) async {
+      final at = DateTime.now().add(lead);
+      for (var i = 0; i < 8; i++) {
+        final event = locate();
+        if (event == at) break;
+        c.anchor = c.anchor.add(at.difference(event));
+        c.slotCarry = null;
+        await tester.runAsync(() => app.updateChannel(c));
+      }
+      expect(locate(), at, reason: 'the event moved to $lead from now');
+      return at;
+    }
+
     /// The first segment from now that [test] picks.
     ScheduledProgram find_(Channel c, bool Function(ScheduledProgram s) test) {
       final s = app.scheduleFor(c)!;
@@ -269,8 +287,8 @@ void main() {
     await tester.runAsync(() => app.setChannelSource(ch, ChannelSource(roots: [root], seriesKeys: [other.key], includeMovies: true, includeEpisodes: true)));
     ch.playlist = [movie.id, ...ch.playlist.where((id) => id != movie.id)];
     await tester.runAsync(() => app.setSlotRule(ch, const SlotRule(length: Duration(minutes: 60), tail: TailMode.offline)));
+    next = await bringFirstClose(ch, () => find_(ch, (s) => s.offline).end);
     tail = find_(ch, (s) => s.offline);
-    next = await bringClose(ch, tail.end);
     await tester.runAsync(() => tuner.tune(ch));
     await wait(const Duration(seconds: 10));
     _say('offline: ${tuner.status.name} offline=${tuner.segment?.offline}; next in ${next.difference(DateTime.now()).inSeconds} s');
@@ -286,8 +304,10 @@ void main() {
 
     // ---- Truncate: the cut --------------------------------------------------------
     await tester.runAsync(() => app.setSlotRule(ch, const SlotRule(length: Duration(minutes: 15), tail: TailMode.truncate)));
-    slot = app.scheduleFor(ch)!.programsBetween(DateTime.now(), DateTime.now().add(const Duration(days: 2))).firstWhere((p) => p.endsEarly);
-    next = await bringClose(ch, slot.end);
+    ScheduledProgram firstCut() =>
+        app.scheduleFor(ch)!.programsBetween(DateTime.now(), DateTime.now().add(const Duration(days: 2))).firstWhere((p) => p.endsEarly);
+    next = await bringFirstClose(ch, () => firstCut().end);
+    slot = firstCut();
     await tester.runAsync(() => tuner.tune(ch));
     await wait(const Duration(seconds: 12));
     expect(tuner.program?.endsEarly, isTrue);
@@ -352,21 +372,30 @@ void main() {
       }
 
       await app.setSlotRule(ch, const SlotRule(length: Duration(minutes: 60), tail: TailMode.offline));
-      tail = find_(ch, (s) => s.offline);
       next = DateTime.now().add(const Duration(seconds: 40));
-      ch.anchor = ch.anchor.add(next.difference(tail.end));
-      ch.slotCarry = null;
-      await app.updateChannel(ch);
+      // As bringFirstClose (this runs inside runAsync already).
+      for (var i = 0; i < 8; i++) {
+        tail = find_(ch, (s) => s.offline);
+        if (tail.end == next) break;
+        ch.anchor = ch.anchor.add(next.difference(tail.end));
+        ch.slotCarry = null;
+        await app.updateChannel(ch);
+      }
+      expect(tail.end, next, reason: 'the offline tail moved to 40 s from now');
       final offlineOff = await pull('offline', next);
       _say('offline card to program in the stream: $offlineOff off the TV');
       expect(offlineOff.abs(), lessThan(const Duration(seconds: 4)));
 
       await app.setSlotRule(ch, const SlotRule(length: Duration(minutes: 15), tail: TailMode.truncate));
-      slot = app.scheduleFor(ch)!.programsBetween(DateTime.now(), DateTime.now().add(const Duration(days: 2))).firstWhere((p) => p.endsEarly);
       next = DateTime.now().add(const Duration(seconds: 40));
-      ch.anchor = ch.anchor.add(next.difference(slot.end));
-      ch.slotCarry = null;
-      await app.updateChannel(ch);
+      for (var i = 0; i < 8; i++) {
+        slot = app.scheduleFor(ch)!.programsBetween(DateTime.now(), DateTime.now().add(const Duration(days: 2))).firstWhere((p) => p.endsEarly);
+        if (slot.end == next) break;
+        ch.anchor = ch.anchor.add(next.difference(slot.end));
+        ch.slotCarry = null;
+        await app.updateChannel(ch);
+      }
+      expect(slot.end, next, reason: 'the cut moved to 40 s from now');
       final cutOff = await pull('truncate', next);
       _say('truncate cut in the stream: $cutOff off the TV');
       expect(cutOff.abs(), lessThan(const Duration(seconds: 4)));

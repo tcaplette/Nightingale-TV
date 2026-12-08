@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/app_scope.dart';
 import 'package:nightingale_tv/app_state.dart';
+import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/live/live_data.dart';
 import 'package:nightingale_tv/live/live_source.dart';
 import 'package:nightingale_tv/live/live_tv_manager.dart';
@@ -18,7 +19,9 @@ import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/channel_editor_screen.dart';
 import 'package:nightingale_tv/ui/live_sources_screen.dart';
+import 'package:nightingale_tv/ui/menu_entries.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import '../backup_fixtures.dart';
@@ -109,7 +112,7 @@ void main() {
 
   String? focusedLabel() {
     final context = FocusManager.instance.primaryFocus?.context;
-    return context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+    return (context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
   }
 
   testWidgets("the sources list: kind, counts, masked address; the D-pad goes Add source, then each source's buttons",
@@ -314,21 +317,23 @@ void main() {
     expect(app.allChannels.where((c) => c.isLive), hasLength(2501));
   });
 
-  testWidgets('Channels & icons offers a live channel only what applies to it', (tester) async {
+  testWidgets('Edit channels offers a live channel only what applies to it', (tester) async {
     setWindow(tester, const Size(1920, 1400));
     await setUpApp(tester);
     await show(tester, const ChannelEditorScreen());
     final live = app.allChannels.firstWhere((c) => c.isLive);
     await tester.tap(find.textContaining(live.name).first);
     await tester.pumpAndSettle();
-    expect(find.text('COMMERCIALS'), findsNothing);
-    expect(find.text('New episode premieres'), findsNothing);
-    expect(find.text('In order (shows take turns)'), findsNothing);
-    expect(find.text('CHANNEL LOGO'), findsWidgets);
-    expect(find.widgetWithText(TvButton, 'Change icon'), findsOneWidget);
-    expect(find.widgetWithText(TvButton, "Source's logo"), findsOneWidget);
-    expect(find.widgetWithText(TvButton, 'Favorite'), findsOneWidget);
-    expect(find.widgetWithText(TvButton, 'Hide from guide'), findsOneWidget);
+    expect(find.byType(TvTextField), findsOneWidget, reason: 'the name box');
+    expect([for (final r in tester.widgetList<SettingsRow>(find.byType(SettingsRow))) r.label], [
+      tr.number3,
+      tr.icon,
+      tr.sourcesLogo,
+      tr.favorite,
+      tr.showInGuide,
+      tr.channelLogo2,
+      tr.retroLook,
+    ]);
     expect(find.textContaining('Live · My IPTV'), findsOneWidget);
   });
 
@@ -358,11 +363,23 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // Menu → Servers: Live TV sources after Manage servers on a grown-up profile,
+    // absent on a kid's.
+    List<String> sources() => [
+          for (final e in menuCategories(tester.element(find.byType(MenuScreen)))
+              .firstWhere((c) => c.id == MenuCategoryId.servers)
+              .entries)
+            e.label,
+        ];
     await menu();
-    expect(find.widgetWithText(TvButton, 'Live TV sources'), findsOneWidget);
+    expect(sources(), ['Add a server', 'Add YouTube', 'Manage servers', 'Live TV sources', 'Refresh library']);
+    await tester.tap(find.widgetWithText(SettingsRow, 'Servers').first);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SettingsRow, 'Live TV sources'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => household.select(household.profiles.last));
     await menu();
-    expect(find.widgetWithText(TvButton, 'Live TV sources'), findsNothing);
+    expect(sources(), ['Add a server', 'Add YouTube', 'Manage servers', 'Refresh library']);
     await tester.pumpWidget(const SizedBox());
     t.dispose();
     await tester.runAsync(() async {

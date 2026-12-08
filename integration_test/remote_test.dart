@@ -27,7 +27,8 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('the phone remote drives the TV', (tester) async {
-    const shows = {'Cheers': 40, 'Taxi': 30, 'Wings': 30, 'Frasier': 30};
+    // Two genre channels: each needs two shows and a day of TV of its own.
+    const shows = {'Cheers': 70, 'Taxi': 70, 'Wings': 70, 'Frasier': 70};
     const genres = {
       'Cheers': ['Comedy'],
       'Taxi': ['Comedy'],
@@ -47,12 +48,14 @@ void main() {
     );
     final remote = h.household.remote!;
     final http = HttpClient();
+    String? key;
 
     Future<Object?> post(String path, Map<String, Object?> body) async {
       final result = await tester.runAsync(() async {
         final request = await http.postUrl(Uri.parse('http://127.0.0.1:${remote.port}$path'));
         request.headers.contentType = ContentType.json;
         request.headers.set(RemoteControl.actionHeader, '1');
+        if (key case final k?) request.headers.set(RemoteControl.keyHeader, k);
         request.write(jsonEncode(body));
         final response = await request.close();
         return jsonDecode(await utf8.decodeStream(response));
@@ -61,7 +64,12 @@ void main() {
       return result;
     }
 
-    Future<void> button(String key) => post('/api/key', {'key': key});
+    Future<void> button(String name) => post('/api/key', {'key': name});
+
+    // Every request but the page needs a paired phone's key (remote-setup).
+    remote.openPairing();
+    key = ((await post('/api/pair', {'code': remote.pairingCode, 'name': 'Test phone'}))! as Map)['key'] as String;
+    remote.closePairing();
 
     expect(remote.tuner, isNotNull, reason: 'the watching profile\'s tuner is attached');
 
@@ -99,6 +107,8 @@ void main() {
     }
 
     await button('menu');
+    await remoteTo('Channels', 'down');
+    await button('ok');
     await remoteTo('Commercials', 'down');
     await button('ok');
     expect(find.byType(CommercialsScreen), findsOneWidget);
@@ -121,7 +131,7 @@ void main() {
     await button('ok');
     expect(find.byType(CommercialsScreen), findsOneWidget);
     expect(h.app.settings.commercialPlan.roles.preRoll, Duration.zero, reason: 'left without saving');
-    await remoteTo('Commercials  ·  1 folder  ·  22 clips', 'down');
+    await remoteTo('Commercials  ·  Commercials  ·  1 folder  ·  22 clips', 'down');
     await button('ok');
     expect(find.byType(PoolEditorScreen), findsOneWidget);
     await remoteTo('Add folders…', 'down');
@@ -135,6 +145,8 @@ void main() {
     await button('back');
     await button('back');
     expect(find.byType(PoolEditorScreen), findsOneWidget, reason: 'back out of the picker, unchanged');
+    // The pool, Commercials, the Channels page and the menu.
+    await button('back');
     await button('back');
     await button('back');
     await button('back');

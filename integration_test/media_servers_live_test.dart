@@ -269,7 +269,10 @@ void main() {
         '${lib.songs.length} songs, ${lib.musicVideos.length} music videos; ${app.channels.length} channels');
     expect(lib.episodes, hasLength(24));
     expect(lib.series.map((s) => s.name).toSet(), {'Maple Street', 'Signal Hill', 'Night Desk'});
-    expect(lib.movies, hasLength(6), reason: '2 movies and 4 subtitle test movies');
+    // make_media.sh's movies: 2 films, 5 subtitle tests, 2 HDR clips and
+    // 2 audio-track clips.
+    expect(lib.movies, hasLength(11), reason: '${[for (final m in lib.movies) m.title]}');
+    final movieCount = lib.movies.length;
     expect(lib.songs, hasLength(30));
     expect(lib.musicVideos, hasLength(6));
     expect(lib.episodes.where((e) => e.chapters.length >= 3), hasLength(24), reason: 'every episode has its acts');
@@ -366,7 +369,7 @@ void main() {
       await wait(const Duration(milliseconds: 500));
     }
     expect(app.library.commercials, hasLength(41), reason: '40 clips and a reel');
-    expect(app.library.movies, hasLength(6), reason: 'the pool\'s videos are no longer programs');
+    expect(app.library.movies, hasLength(movieCount), reason: 'the pool\'s videos are no longer programs');
     if (kind == 'plex') {
       final trailers = tree.firstWhere((n) => n.type == 'BoxSet' && n.name == 'Trailers');
       final second = await io(app.createPool);

@@ -11,6 +11,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'fresh_episode.dart';
 import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/app_state.dart';
@@ -64,6 +65,9 @@ void main() {
         await household.select(me);
         app = household.app!;
         expect(app.channels.where((c) => !c.isMusic).every(app.breaksFor), isTrue);
+        // A new episode, whatever the ages of the server's files.
+        final fresh = markEpisodeJustAdded(app);
+        _say('New episode: ${fresh.seriesName} ${fresh.title}');
         final premiereAt = DateTime.now().add(const Duration(minutes: 3));
         await app.setPremiereSettings(PremiereSettings(startMinute: premiereAt.hour * 60 + premiereAt.minute));
 
@@ -110,14 +114,25 @@ void main() {
         // A channel whose program comes back from a break 45 s from now (its
         // schedule moved there, rather than waiting for a break).
         final channel = app.channels.first;
-        var schedule = app.scheduleFor(channel)!;
-        final upcoming = playbackSegmentsBetween(schedule, DateTime.now(), DateTime.now().add(const Duration(minutes: 40)));
-        final returns = [for (var i = 1; i < upcoming.length; i++) if (upcoming[i - 1].isBreak && !upcoming[i].isBreak) upcoming[i]].first;
-        final backAt = DateTime.now().add(const Duration(seconds: 45));
-        channel.anchor = channel.anchor.add(backAt.difference(returns.start));
         // A solid magenta badge, easy to find in the corner.
         await app.updateChannel(channel, icon: const ChannelIcon(kind: ChannelIconKind.badge, value: 'I', color: 0xFFFF00FF));
-        schedule = app.scheduleFor(channel)!;
+        var schedule = app.scheduleFor(channel)!;
+        final backAt = DateTime.now().add(const Duration(seconds: 45));
+        // Moving the anchor can move which program fills a slot, and so where
+        // its breaks fall: move again until a break ends at [backAt].
+        bool placed() {
+          final part = schedule.playbackAt(backAt);
+          return !part.isBreak && part.start == backAt && schedule.playbackAt(backAt.subtract(const Duration(seconds: 1))).isBreak;
+        }
+
+        for (var i = 0; i < 6 && !placed(); i++) {
+          final now = DateTime.now();
+          final upcoming = playbackSegmentsBetween(schedule, now, now.add(const Duration(minutes: 40)));
+          final returns = [for (var i = 1; i < upcoming.length; i++) if (upcoming[i - 1].isBreak && !upcoming[i].isBreak) upcoming[i]].first;
+          channel.anchor = channel.anchor.add(backAt.difference(returns.start));
+          await app.updateChannel(channel);
+          schedule = app.scheduleFor(channel)!;
+        }
         final brk = schedule.playbackAt(backAt.subtract(const Duration(seconds: 1)));
         expect(brk.isBreak, isTrue);
         final target = (channel: channel, brk: brk, part: schedule.playbackAt(backAt));

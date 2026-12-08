@@ -18,6 +18,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart' hide AudioTrack;
+import 'fresh_episode.dart';
 import 'package:nightingale_tv/jellyfin/jellyfin_client.dart';
 import 'package:nightingale_tv/server/media_server.dart';
 import 'package:nightingale_tv/app_scope.dart';
@@ -159,6 +160,10 @@ void main() {
     await wait(const Duration(seconds: 2));
     final tuner = AppScope.tunerOf(tester.element(find.byType(TvScreen)));
 
+    // A new episode, whatever the ages of the server's files.
+    final fresh = markEpisodeJustAdded(app);
+    // ignore: avoid_print
+    print('New episode: ${fresh.seriesName} ${fresh.title}');
     // The premiere slot, moved to the minute after next.
     final premiereAt = DateTime.now().add(const Duration(minutes: 2));
     await tester.runAsync(() => app.setPremiereSettings(PremiereSettings(startMinute: premiereAt.hour * 60 + premiereAt.minute)));

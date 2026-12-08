@@ -100,10 +100,18 @@ extension _SharesApi on SetupServer {
         'shown': app.guideColorsOn,
         'sources': [
           for (final s in app.colorSources)
-            {'key': s.key, 'name': s.name, 'color': app.serverColors[s.key]?.name, 'hex': _hex(app.serverColors[s.key]?.cell)}
+            {'key': s.key, 'name': s.name, 'color': app.serverColors[s.key]?.name, 'hex': colorHex(app.serverColors[s.key])}
         ],
-        'palette': [for (final c in ServerColor.palette) {'name': c.name, 'label': c.label, 'hex': _hex(c.cell), 'alternate': _hex(c.alternate)}],
+        // Default first, with no hex: the web guide's own colour (servers-menu-default-colour D4).
+        'palette': [
+          for (final c in [ServerColor.defaultColor, ...ServerColor.palette])
+            {'name': c.name, 'label': c.label, 'hex': colorHex(c), 'alternate': c.isDefault ? null : _hex(c.alternate)}
+        ],
       };
+
+  /// A guide colour's hex; none for Default, which the web admin draws in
+  /// its own programme colour.
+  static String? colorHex(ServerColor? c) => c == null || c.isDefault ? null : _hex(c.cell);
 
   static String? _hex(Color? c) => c == null ? null : '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 

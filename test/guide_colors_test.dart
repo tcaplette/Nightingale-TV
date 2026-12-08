@@ -113,6 +113,44 @@ void main() {
     expect((saved! as Map)['serverColors'], {'main': 'wine'});
   });
 
+  testWidgets('Default (servers-menu-default-colour): cells and channel bands pixel-identical to colours off, '
+      'the theme swatch in the key', (tester) async {
+    await show(tester);
+    const g = GuideTheme.cableGuide;
+    final second = FakeServer('Basement', items: fakeItems(), url: 'https://b.example', serverId: 'b');
+    await tester.runAsync(() => app.addServer(second.session, second.client, refresh: false));
+    await tester.runAsync(() => app.setGuideServerColors(false));
+    await tester.pump();
+    final off = await pixels(tester);
+    // The grid: from the first program cell down to the key under it (the
+    // key and the info panel's source line only show with colours on).
+    final top = tester.getRect(cellsOf(g.cell).first).top.floor();
+    await tester.runAsync(() async {
+      await app.setGuideServerColors(true);
+      await app.setServerColor('main', 'default');
+      await app.setServerColor('s2', 'default');
+    });
+    await tester.pump();
+    expect(app.guideColorsOn, isTrue);
+    expect(app.serverColors['main']!.isDefault, isTrue);
+    final on = await pixels(tester);
+    final width = (on.length / 4 / TvCanvas.size.height).round();
+    final from = top * width * 4;
+    final to = tester.getRect(find.byType(GuideColorKey)).top.floor() * width * 4;
+    expect(to - from, greaterThan(width * 4 * 400), reason: 'several channel rows compared');
+    expect(on.sublist(from, to), off.sublist(from, to), reason: 'Default draws the grid and channel column as colours off');
+    // The key lists a Default source, with the theme's cell colour as its swatch.
+    expect(find.byType(GuideColorKey), findsOneWidget);
+    final entries = guideKeyEntries(app);
+    expect([for (final e in entries) e.color.isDefault], everyElement(isTrue));
+    expect(entries.map((e) => e.name), contains(app.sourceName('main')));
+    await tester.pumpWidget(MaterialApp(
+      theme: GuideTheme.cableGuide.toThemeData(),
+      home: Align(alignment: Alignment.topLeft, child: SizedBox(width: 800, child: GuideColorKey(entries: entries))),
+    ));
+    expect([for (final d in tester.widgetList<ColorSwatchDot>(find.byType(ColorSwatchDot))) d.color], [for (final _ in entries) g.cell]);
+  });
+
   test('fitting the key ends where capped names come out a hair over the line', () {
     // Found by simulation: capped at the room left, these sum to 1 ulp over
     // 466.28…, which kept the old loop shortening them forever.

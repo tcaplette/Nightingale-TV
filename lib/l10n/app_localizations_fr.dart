@@ -761,7 +761,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get openMenuPhone =>
-      'Ouvrez Menu → Télécommande sur la TV pour associer';
+      'Ouvrez Menu → Autres appareils → Télécommande sur la TV pour associer';
 
   @override
   String yourAccountCantWatch(Object serverName) {
@@ -2780,9 +2780,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get signOut2 => 'Se déconnecter ?';
 
   @override
-  String get fullScreenOn => 'Plein écran oui/non (F11)';
-
-  @override
   String get nothingWasReset => 'Rien n\'a été réinitialisé';
 
   @override
@@ -2806,6 +2803,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get servers => 'Serveurs';
+
+  @override
+  String get manageServers => 'Gérer les serveurs';
 
   @override
   String get phoneRemote => 'Télécommande';
@@ -4392,8 +4392,8 @@ class AppLocalizationsFr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count chaînes ont leur propre réglage (Chaînes et icônes).',
-      one: '$count chaîne a son propre réglage (Chaînes et icônes).',
+      other: '$count chaînes ont leur propre réglage (Modifier les chaînes).',
+      one: '$count chaîne a son propre réglage (Modifier les chaînes).',
     );
     return '$_temp0';
   }
@@ -5059,7 +5059,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get remotePairHelp =>
-      'Scannez le code sur la TV (Menu → Télécommande), ou saisissez le code à 6 chiffres qui y est affiché.';
+      'Scannez le code sur la TV (Menu → Autres appareils → Télécommande), ou saisissez le code à 6 chiffres qui y est affiché.';
 
   @override
   String get remotePairingCode => 'Code d\'association';
@@ -5706,7 +5706,7 @@ class AppLocalizationsFr extends AppLocalizations {
       other: 'les ajouter',
       one: 'l\'ajouter',
     );
-    return '$name a partagé $_temp0 avec vous. Ouvrez Menu → Partage pour $_temp1.';
+    return '$name a partagé $_temp0 avec vous. Ouvrez Menu → Profils et compte → Partage pour $_temp1.';
   }
 
   @override
@@ -5723,7 +5723,7 @@ class AppLocalizationsFr extends AppLocalizations {
       other: 'les ajouter',
       one: 'l\'ajouter',
     );
-    return '$_temp0 avec vous. Ouvrez Menu → Partage pour $_temp1.';
+    return '$_temp0 avec vous. Ouvrez Menu → Profils et compte → Partage pour $_temp1.';
   }
 
   @override
@@ -6653,7 +6653,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String youTubeSharedLimit(int limit) {
-    return 'Le client de Nightingale TV permet $limit chaînes YouTube. Pour plus, utilisez votre propre client Google dans Serveurs → YouTube → Client Google.';
+    return 'Le client de Nightingale TV permet $limit chaînes YouTube. Pour plus, utilisez votre propre client Google dans Gérer les serveurs → YouTube → Client Google.';
   }
 
   @override
@@ -7471,4 +7471,116 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get scrollForward => 'Défiler en avant';
+
+  @override
+  String get menuPictureSound => 'Image et son';
+
+  @override
+  String get menuProfilesAccount => 'Profils et compte';
+
+  @override
+  String get menuOtherDevices => 'Autres appareils';
+
+  @override
+  String get menuSystem => 'Système';
+
+  @override
+  String get menuOnAir => 'À l\'antenne';
+
+  @override
+  String get menuWhatPlays => 'Programmation';
+
+  @override
+  String get menuOnScreen => 'À l\'écran';
+
+  @override
+  String get menuEditChannels => 'Modifier les chaînes';
+
+  @override
+  String get menuNumberOfChannels => 'Nombre de chaînes';
+
+  @override
+  String get menuGuideRange => 'Portée du guide';
+
+  @override
+  String get menuOrder => 'Ordre';
+
+  @override
+  String get menuUseDefaultCard => 'Utiliser la carte par défaut';
+
+  @override
+  String get menuYourImage => 'Votre image';
+
+  @override
+  String get menuReshuffleNow => 'Remélanger maintenant';
+
+  @override
+  String get menuContent => 'Contenu';
+
+  @override
+  String get menuMainSettingOnly => 'Réglage principal';
+
+  @override
+  String get menuSetForChannel => 'Réglé pour cette chaîne';
+
+  @override
+  String menuChannelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count chaînes',
+      one: '1 chaîne',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String menuSleepLeft(Object minutes) {
+    return 'Encore $minutes min';
+  }
+
+  @override
+  String get menuNumberTitle => 'Numéro de chaîne';
+
+  @override
+  String get menuNumberSwap =>
+      'Si une autre chaîne a ce numéro, les deux s\'échangent.';
+
+  @override
+  String get menuNumberTooLow => 'Le numéro doit être 1 ou plus.';
+
+  @override
+  String menuVersion(Object version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get menuAboutChannels =>
+      'Votre grille, le guide et ce qui passe sur vos chaînes.';
+
+  @override
+  String get menuAboutPictureSound =>
+      'Comment les programmes s\'affichent : qualité, sous-titres, son et look rétro.';
+
+  @override
+  String get menuAboutServers =>
+      'La provenance des programmes : vos serveurs multimédias, les sources de TV en direct et la bibliothèque.';
+
+  @override
+  String get menuAboutProfilesAccount =>
+      'Qui regarde, le compte du foyer, le partage et l\'historique.';
+
+  @override
+  String get menuAboutOtherDevices =>
+      'Utilisez votre téléphone comme télécommande et envoyez vos chaînes vers d\'autres TV.';
+
+  @override
+  String get menuAboutSystem =>
+      'Langue, sauvegardes, rapports d\'erreurs et licences.';
+
+  @override
+  String get menuAddYouTube => 'Ajouter YouTube';
+
+  @override
+  String get colorDefault => 'Par défaut';
 }

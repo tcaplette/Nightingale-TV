@@ -25,15 +25,46 @@ void main() {
     return (box.decoration! as BoxDecoration).color;
   }
 
-  testWidgets('the selected segment is drawn distinctly; the highlight is the focus colour', (tester) async {
+  /// The colour of [d]'s label.
+  Color? text(WidgetTester tester, Destination d) => tester
+      .widget<Text>(find.descendant(of: find.byKey(ValueKey('destination:${d.name}')), matching: find.byType(Text)))
+      .style!
+      .color;
+
+  Finder underline(Destination d) =>
+      find.descendant(of: find.byKey(ValueKey('destination:${d.name}')), matching: find.byKey(const ValueKey('destination-underline')));
+
+  testWidgets('selected is accent text with an underline; only the lit segment is solid (menu-reorganization D9)', (tester) async {
     await show(tester, DestinationSwitch(selected: Destination.guide, onSelect: (_) {}));
     expect(find.text('Guide'), findsOneWidget);
     expect(find.text('On Demand'), findsOneWidget);
-    expect(fill(tester, Destination.guide), g.accent);
+    // Nothing lit: neither is solid; Guide is accent and underlined.
+    expect(fill(tester, Destination.guide), Colors.transparent);
     expect(fill(tester, Destination.onDemand), Colors.transparent);
+    expect(text(tester, Destination.guide), g.accent);
+    expect(text(tester, Destination.onDemand), g.text);
+    expect(underline(Destination.guide), findsOneWidget);
+    expect(underline(Destination.onDemand), findsNothing);
+    // On Demand lit: it alone is solid, with the white ring; Guide keeps its mark.
     await show(tester, DestinationSwitch(selected: Destination.guide, highlighted: Destination.onDemand, onSelect: (_) {}));
     expect(fill(tester, Destination.onDemand), g.focus);
-    expect(fill(tester, Destination.guide), g.accent);
+    expect(fill(tester, Destination.guide), Colors.transparent);
+    expect(text(tester, Destination.guide), g.accent);
+    expect(underline(Destination.guide), findsOneWidget);
+    final box = tester.widget<AnimatedContainer>(find.descendant(
+        of: find.byKey(const ValueKey('destination:onDemand')), matching: find.byType(AnimatedContainer)));
+    expect(((box.decoration! as BoxDecoration).border! as Border).top.color, Colors.white);
+    // The selected segment lit: solid, and no underline under the fill.
+    await show(tester, DestinationSwitch(selected: Destination.guide, highlighted: Destination.guide, onSelect: (_) {}));
+    expect(fill(tester, Destination.guide), g.focus);
+    expect(fill(tester, Destination.onDemand), Colors.transparent);
+  });
+
+  testWidgets('a gap of at least 8 between the segments', (tester) async {
+    await show(tester, DestinationSwitch(selected: Destination.guide, onSelect: (_) {}));
+    final guide = tester.getRect(find.byKey(const ValueKey('destination:guide')));
+    final onDemand = tester.getRect(find.byKey(const ValueKey('destination:onDemand')));
+    expect(onDemand.left - guide.right, greaterThanOrEqualTo(8));
   });
 
   testWidgets('pointer: hover reports the segment, a click selects it', (tester) async {

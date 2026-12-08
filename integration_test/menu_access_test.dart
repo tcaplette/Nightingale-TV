@@ -46,12 +46,14 @@ void main() {
     expect(find.byType(MenuScreen), findsOneWidget);
     await backToTv();
 
-    // 2. In the guide, Up from the top channel reaches the Menu button.
+    // 2. In the guide, Up from the top channel reaches the header's On
+    // Demand button, and Right from it the Menu button.
     await h.press(LogicalKeyboardKey.keyG, after: const Duration(seconds: 1));
     expect(find.byType(GuideView), findsOneWidget);
     for (var i = 0; i < h.app.channels.length; i++) {
       await h.press(LogicalKeyboardKey.arrowUp, after: const Duration(milliseconds: 200));
     }
+    await h.press(LogicalKeyboardKey.arrowRight, after: const Duration(milliseconds: 200));
     await h.snap('m2-guide-menu-highlighted');
     await h.press(LogicalKeyboardKey.enter, after: const Duration(seconds: 1));
     expect(find.byType(MenuScreen), findsOneWidget);
@@ -73,8 +75,10 @@ void main() {
     expect(find.byType(MenuScreen), findsOneWidget);
     await h.press(LogicalKeyboardKey.escape, after: const Duration(seconds: 1));
 
-    // 4. Right-click in the guide opens the menu too.
-    await tester.tap(find.byType(GuideView), buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
+    // 4. Right-click in the guide opens the menu too (off the grid: on a
+    // program, it opens that program's card).
+    await tester.tapAt(tester.getTopLeft(find.byType(GuideView)) + const Offset(900, 300),
+        buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
     await h.wait(const Duration(seconds: 1));
     expect(find.byType(MenuScreen), findsOneWidget);
     await backToTv();

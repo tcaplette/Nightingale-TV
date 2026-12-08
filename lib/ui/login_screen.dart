@@ -35,7 +35,8 @@ class LoginScreen extends StatefulWidget {
       this.prepareFlow,
       this.adding = false,
       this.againKey,
-      this.googleClient = false});
+      this.googleClient = false,
+      this.youTube = false});
 
   /// Adds a server to the signed-in profile (Servers → Add a server); the
   /// screen closes once it's added.
@@ -46,6 +47,11 @@ class LoginScreen extends StatefulWidget {
   final String? againKey;
 
   bool get _forServers => adding || againKey != null;
+
+  /// Menu → Servers → Add YouTube (servers-menu-default-colour D3): opens
+  /// at YouTube's code, with no connect step. Leaving YouTube without
+  /// finishing closes the screen, returning the step's error, if any.
+  final bool youTube;
 
   /// Opens at YouTube's own-client screen (Servers → YouTube → Google
   /// client), for the server [againKey].
@@ -110,6 +116,11 @@ class _LoginScreenState extends State<LoginScreen> {
     )..state.addListener(_onStep);
     widget.prepareFlow?.call(_flow);
     if (widget.googleClient) _flow.showGoogleClient();
+    if (widget.youTube) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_flow.startYouTube());
+      });
+    }
     // A new profile most likely uses the same server as the others (an
     // added server, another one).
     final known = HouseholdScope.read(context).lastServerUrl;
@@ -133,6 +144,12 @@ class _LoginScreenState extends State<LoginScreen> {
     // Added or signed in again: back to Servers.
     if (widget._forServers && _flow.finished) {
       Navigator.of(context).maybePop();
+      return;
+    }
+    // Add YouTube, back on the connect step it never showed: Back, Cancel,
+    // a declined sign-in or no client in the build. Back to the menu.
+    if (widget.youTube && _s.stage == SignInStage.server && !_s.busy) {
+      Navigator.of(context).pop(_s.error);
       return;
     }
     // The mapping step opens with the profile's name as the history name.
@@ -189,7 +206,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final shared = household.profiles.length > 1;
     final again = widget.againKey == null ? null : AppScope.read(context).servers.byKey(widget.againKey!);
     return TvPage(
-      title: widget.adding
+      title: widget.youTube
+          ? tr.menuAddYouTube
+          : widget.adding
           ? tr.addAServer
           : again != null
               ? tr.signInToAgain(again.name)
@@ -203,7 +222,10 @@ class _LoginScreenState extends State<LoginScreen> {
           : widget._forServers
               ? () => Navigator.of(context).maybePop()
               : (shared ? household.leave : null),
-      child: _s.stage == SignInStage.color
+      // Add YouTube draws nothing until its code step (no connect form).
+      child: widget.youTube && _s.stage == SignInStage.server
+          ? const SizedBox.shrink()
+          : _s.stage == SignInStage.color
           ? _colorStep(g)
           : _s.stage == SignInStage.youtubePicker
               ? _youTubePicker()
@@ -432,6 +454,8 @@ class _LoginScreenState extends State<LoginScreen> {
             expand: true,
             onPressed: _s.busy ? null : () => _flow.startSmb(),
           ),
+          // Adding has its own Add YouTube in the menu (servers-menu-default-colour).
+          if (!widget.adding) ...[
           const SizedBox(height: 20),
           TvButton(
             key: const ValueKey('youtube'),
@@ -440,6 +464,7 @@ class _LoginScreenState extends State<LoginScreen> {
             expand: true,
             onPressed: _s.busy ? null : () => _flow.startYouTube(),
           ),
+          ],
           // A new install can be set up from a backup instead.
           if (_offerRestore) ...[
             const SizedBox(height: 20),

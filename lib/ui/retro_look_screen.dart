@@ -17,6 +17,7 @@ import 'widgets/crt_effects.dart';
 import 'widgets/overlay_style.dart';
 import 'widgets/retro_frame.dart';
 import 'widgets/screen_layout.dart';
+import 'widgets/settings_rows.dart';
 import 'widgets/tv_focus.dart';
 import '../l10n/tr.dart';
 
@@ -103,14 +104,21 @@ class RetroRadios<T> extends StatelessWidget {
   }
 }
 
-/// A channel's RETRO LOOK rows in Channels & icons: the four settings, each
-/// with "Main setting (current value)".
-class ChannelRetroSection extends StatelessWidget {
-  const ChannelRetroSection({super.key, required this.channel});
+/// The channel's Retro look row's value: "Main setting" while it follows
+/// every main retro setting, else "Set for this channel".
+String channelRetroValue(Channel channel) =>
+    channel.retro.followsMain ? tr.menuMainSettingOnly : tr.menuSetForChannel;
 
-  final Channel channel;
+/// One channel's retro look (channel-editor): Picture shape, Surround, CRT
+/// effect and Overlay theme as rows, each with a picker that starts with
+/// "Main setting (x)", and the note that none of it is in exported streams.
+class ChannelRetroPage extends StatelessWidget {
+  const ChannelRetroPage({super.key, required this.channelId});
 
-  Future<void> _pickSurroundImage(BuildContext context) async {
+  /// The channel, looked up on each build: a change replaces its object.
+  final String channelId;
+
+  Future<void> _pickSurroundImage(BuildContext context, Channel channel) async {
     final app = AppScope.read(context);
     try {
       final name = await pickFullScreenImage(context);
@@ -126,52 +134,118 @@ class ChannelRetroSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final g = context.guide;
+    final channel = app.allChannels.where((c) => c.id == channelId).firstOrNull;
+    final layout = ScreenLayout.of(context);
+    if (channel == null) {
+      return TvPage(title: tr.retroLook, onBack: () => Navigator.of(context).pop(), child: const SizedBox.shrink());
+    }
     final own = channel.retro;
     final main = app.settings.retro;
     String mainLabel(String value) => tr.mainSetting(value);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 28),
-        Text(tr.retroLook2, style: g.display(26, weight: FontWeight.w800, color: g.accent)),
-        const SizedBox(height: 6),
-        Text(retroExportNote, style: g.body(22, color: g.textDim)),
-        const SizedBox(height: 14),
-        RetroRadios<PictureShape?>(
-          title: tr.pictureShape,
-          values: [null, ...PictureShape.values],
-          selected: own.shape,
-          label: (v) => v?.label ?? mainLabel(main.shape.label),
-          onPick: (v) => app.setChannelRetro(channel, own.copyWith(shape: () => v)),
+
+    /// A row with its picker: the channel's own value or the main one.
+    Widget choice<T extends Enum>({
+      required String id,
+      required String title,
+      required List<T> values,
+      required T? selected,
+      required T mainValue,
+      required String Function(T value) label,
+      required Future<void> Function(T? value) onPick,
+      bool autofocus = false,
+    }) {
+      String name(T? v) => v == null ? mainLabel(label(mainValue)) : label(v);
+      return SettingsRow(
+        key: ValueKey('retro-$id'),
+        label: title,
+        value: name(selected),
+        autofocus: autofocus,
+        onPressed: () async {
+          final picked = await showChoicePicker<T?>(
+            context,
+            title: title,
+            help: retroExportNote,
+            choices: [null, ...values],
+            selected: selected,
+            label: name,
+            keyOf: (v) => ValueKey('retro-$id-${v?.name ?? 'main'}'),
+          );
+          if (picked != null) await onPick(picked.$1);
+        },
+      );
+    }
+
+    final rows = [
+      Padding(
+        padding: const EdgeInsetsDirectional.only(start: 8, bottom: 24),
+        child: Text(retroExportNote, style: g.body(24, color: g.textDim)),
+      ),
+      SettingsSection(
+        last: true,
+        children: [
+          choice<PictureShape>(
+            id: 'shape',
+            title: tr.pictureShape2,
+            values: PictureShape.values,
+            selected: own.shape,
+            mainValue: main.shape,
+            label: (v) => v.label,
+            autofocus: true,
+            onPick: (v) => app.setChannelRetro(channel, own.copyWith(shape: () => v)),
+          ),
+          choice<Surround>(
+            id: 'surround',
+            title: tr.surround2,
+            values: Surround.values,
+            selected: own.surround,
+            mainValue: main.surround,
+            label: (v) => v.label,
+            onPick: (v) async {
+              if (v == Surround.image) {
+                await _pickSurroundImage(context, channel);
+              } else {
+                await app.setChannelRetro(channel, own.copyWith(surround: () => v, surroundImage: () => null));
+              }
+            },
+          ),
+          choice<CrtStyle>(
+            id: 'crt',
+            title: tr.crtEffect2,
+            values: CrtStyle.values,
+            selected: own.crt,
+            mainValue: main.crt,
+            label: (v) => v.label,
+            onPick: (v) => app.setChannelRetro(channel, own.copyWith(crt: () => v)),
+          ),
+          choice<OverlayThemeName>(
+            id: 'overlay',
+            title: tr.overlayTheme2,
+            values: OverlayThemeName.values,
+            selected: own.overlay,
+            mainValue: main.overlay,
+            label: (v) => v.label,
+            onPick: (v) => app.setChannelRetro(channel, own.copyWith(overlay: () => v)),
+          ),
+        ],
+      ),
+    ];
+    return TvPage(
+      title: '${tr.retroLook} · ${channel.displayName}',
+      onBack: () => Navigator.of(context).pop(),
+      child: FocusTraversalGroup(
+        child: ListView(
+          padding: layout.pagePadding(const EdgeInsetsDirectional.fromSTEB(100, 32, 100, 40)),
+          children: [
+            Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: rows,
+              )),
+            ),
+          ],
         ),
-        RetroRadios<Surround?>(
-          title: tr.surround,
-          values: [null, ...Surround.values],
-          selected: own.surround,
-          label: (v) => v?.label ?? mainLabel(main.surround.label),
-          onPick: (v) {
-            if (v == Surround.image) {
-              _pickSurroundImage(context);
-            } else {
-              app.setChannelRetro(channel, own.copyWith(surround: () => v, surroundImage: () => null));
-            }
-          },
-        ),
-        RetroRadios<CrtStyle?>(
-          title: tr.crtEffect,
-          values: [null, ...CrtStyle.values],
-          selected: own.crt,
-          label: (v) => v?.label ?? mainLabel(main.crt.label),
-          onPick: (v) => app.setChannelRetro(channel, own.copyWith(crt: () => v)),
-        ),
-        RetroRadios<OverlayThemeName?>(
-          title: tr.overlayTheme,
-          values: [null, ...OverlayThemeName.values],
-          selected: own.overlay,
-          label: (v) => v?.label ?? mainLabel(main.overlay.label),
-          onPick: (v) => app.setChannelRetro(channel, own.copyWith(overlay: () => v)),
-        ),
-      ],
+      ),
     );
   }
 }

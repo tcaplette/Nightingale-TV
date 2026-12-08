@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/channels/server_colors.dart';
 import 'package:nightingale_tv/server/media_server.dart';
@@ -41,5 +43,24 @@ void main() {
     final saved = ServerColor.assign([(key: 'main', kind: ServerKind.jellyfin), (key: 's2', kind: ServerKind.plex)], {'s2': 'wine'});
     expect(saved['s2']!.name, 'wine');
     expect(saved['main']!.name, 'purple');
+  });
+
+  test('Default (servers-menu-default-colour): kept by name, drawn from the theme, and frees its kind\'s colour', () {
+    expect(ServerColor.byName('default'), same(ServerColor.defaultColor));
+    expect(ServerColor.defaultColor.label, 'Default');
+    expect(ServerColor.palette, isNot(contains(ServerColor.defaultColor)), reason: 'never the next unused colour');
+    final c = ServerColor.assign(
+        [(key: 'main', kind: ServerKind.jellyfin), (key: 's2', kind: ServerKind.jellyfin)], {'main': 'default'});
+    expect(c['main'], same(ServerColor.defaultColor));
+    expect(c['s2']!.name, 'purple', reason: 'the Jellyfin colour is free for the second Jellyfin server');
+    const other = GuideTheme(
+        name: 'x', backgroundTop: Color(0xFF000001), backgroundBottom: Color(0xFF000002), panel: Color(0xFF000003),
+        header: Color(0xFF000004), channelColumn: Color(0xFF000005), cell: Color(0xFF000006), cellAlt: Color(0xFF000007),
+        cellBorder: Color(0xFF000008), focus: Color(0xFF000009), onFocus: Color(0xFF00000A), accent: Color(0xFF00000B),
+        text: Color(0xFF00000C), textDim: Color(0xFF00000D), nowLine: Color(0xFF00000E), displayFont: 'a', bodyFont: 'b', radius: 4);
+    final d = ServerColor.defaultColor;
+    expect((d.cellIn(other), d.alternateIn(other), d.bandIn(other)), (other.cell, other.cellAlt, other.channelColumn));
+    final purple = ServerColor.byName('purple')!;
+    expect((purple.cellIn(other), purple.alternateIn(other), purple.bandIn(other)), (purple.cell, purple.alternate, purple.cell));
   });
 }

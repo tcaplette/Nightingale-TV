@@ -849,7 +849,7 @@ class _InfoPanel extends StatelessWidget {
                 ),
                 if (source case final s?) ...[
                   const SizedBox(width: 18),
-                  ColorSwatchDot(color: s.color?.cell ?? g.cell, size: 26),
+                  ColorSwatchDot(color: s.color?.cellIn(g) ?? g.cell, size: 26),
                   const SizedBox(width: 10),
                   Text(tr.playsFrom(s.name), style: g.body(26, weight: FontWeight.w600, color: g.textDim)),
                 ],
@@ -1340,6 +1340,8 @@ class _GuideRow extends StatelessWidget {
         if (t != null) count[t] = (count[t] ?? 0) + 1;
       }
       bandsOfColor.addAll((count.keys.toList()..sort((a, b) => count[b]!.compareTo(count[a]!))).take(4));
+      // Only Default: the channel looks as it does with colours off.
+      if (bandsOfColor.every((c) => c.isDefault)) bandsOfColor.clear();
     }
     // One labeled band across each programming block's time slot.
     final bands = <({String title, DateTime start, DateTime end})>[];
@@ -1373,7 +1375,7 @@ class _GuideRow extends StatelessWidget {
                         // A band of each server's colour; focused, the
                         // lighter look is its border.
                         gradient: LinearGradient(colors: [
-                          for (final c in bandsOfColor) ...[c.cell, c.cell]
+                          for (final c in bandsOfColor) ...[c.bandIn(g), c.bandIn(g)]
                         ], stops: [
                           for (var i = 0; i < bandsOfColor.length; i++) ...[i / bandsOfColor.length, (i + 1) / bandsOfColor.length]
                         ]),
@@ -1538,7 +1540,7 @@ class _ProgramCell extends StatelessWidget {
             color: focused
                 ? g.focus
                 : tint != null
-                    ? (alternate ? tint!.alternate : tint!.cell)
+                    ? (alternate ? tint!.alternateIn(g) : tint!.cellIn(g))
                     : (alternate ? g.cellAlt : g.cell),
             border: focused ? Border.all(color: Colors.white, width: 3) : null,
           ),
@@ -1712,7 +1714,7 @@ class GuideColorKey extends StatelessWidget {
         child: Row(
           children: [
             for (var i = 0; i < shown; i++) ...[
-              ColorSwatchDot(color: entries[i].color.cell, size: _dot),
+              ColorSwatchDot(color: entries[i].color.cellIn(g), size: _dot),
               const SizedBox(width: _dotGap),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: cap.isFinite ? cap : double.infinity),

@@ -171,7 +171,7 @@ You need two values from your project's dashboard:
 
 Then point each device at your project:
 
-- **On the official free APK or Linux `.deb`**: on the first start (or later under Menu → **Account**), choose **Use your own Supabase**. **Builds from source**, debug builds included, offer only **Your own Supabase**. Enter the two values; on a TV, **Use your phone or computer** shows a QR code: open it on a phone or computer on the same network, paste both values there and choose **Send to the TV**. Then choose **Continue**.
+- **On the official free APK or Linux `.deb`**: on the first start (or later under Menu → Profiles & account → **Account**), choose **Use your own Supabase**. **Builds from source**, debug builds included, offer only **Your own Supabase**. Enter the two values; on a TV, **Use your phone or computer** shows a QR code: open it on a phone or computer on the same network, paste both values there and choose **Send to the TV**. Then choose **Continue**.
 - **In the Docker server's web admin**: sign in as an admin. A new server offers Account right away (or open **Account**); enter the same two values and choose **Continue**. The server only ever uses your own Supabase.
 - **Google Play installs** use only Nightingale TV's backend and can't be pointed at your own.
 

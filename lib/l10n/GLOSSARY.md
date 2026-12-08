@@ -53,6 +53,15 @@ Programme titles, descriptions, library names and server names are never transla
 | Backend (Account) | Backend | Back-end | Backend | Backend | Backend |
 | Device | Gerät | Appareil | Dispositivo | Dispositivo | Dispositivo |
 | Publishable key (Supabase) | Publishable Key | Clé publique (publishable key) | Clave pública (publishable key) | Chave pública (publishable key) | Chiave pubblica (publishable key) |
+| Picture & sound (Menu category) | Bild & Ton | Image et son | Imagen y sonido | Imagem e som | Immagine e audio |
+| Servers (Menu category) | Server | Serveurs | Servidores | Servidores | Server |
+| Manage servers (Menu → Servers) | Server verwalten | Gérer les serveurs | Gestionar servidores | Gerenciar servidores | Gestisci server |
+| Other devices (Menu category) | Andere Geräte | Autres appareils | Otros dispositivos | Outros dispositivos | Altri dispositivi |
+| System (Menu category) | System | Système | Sistema | Sistema | Sistema |
+| Edit channels (Menu → Channels) | Sender bearbeiten | Modifier les chaînes | Editar canales | Editar canais | Modifica canali |
+| On air (Menu → Channels section) | Auf Sendung | À l'antenne | En antena | No ar | In onda |
+| What plays (Edit channels section) | Was läuft | Programmation | Qué se emite | O que passa | Cosa va in onda |
+| On screen (Edit channels section) | Auf dem Bildschirm | À l'écran | En pantalla | Na tela | Sullo schermo |
 
 ## Japanese and Chinese
 
@@ -121,6 +130,15 @@ Programme titles, descriptions, library names and server names are never transla
 | Backend (Account) | バックエンド | 后端 | 後端 | 後端 |
 | Device | デバイス | 设备 | 裝置 | 裝置 |
 | Publishable key (Supabase) | 公開キー（publishable key） | 公开密钥（publishable key） | 公開金鑰（publishable key） | 公開金鑰（publishable key） |
+| Picture & sound (Menu category) | 映像と音声 | 画面和声音 | 畫面和聲音 | 畫面和聲音 |
+| Servers (Menu category) | サーバー | 服务器 | 伺服器 | 伺服器 |
+| Manage servers (Menu → Servers) | サーバーを管理 | 管理服务器 | 管理伺服器 | 管理伺服器 |
+| Other devices (Menu category) | ほかのデバイス | 其他设备 | 其他裝置 | 其他裝置 |
+| System (Menu category) | システム | 系统 | 系統 | 系統 |
+| Edit channels (Menu → Channels) | チャンネルを編集 | 编辑频道 | 編輯頻道 | 編輯頻道 |
+| On air (Menu → Channels section) | 放送 | 播出 | 播出 | 播出 |
+| What plays (Edit channels section) | 放送する内容 | 播放内容 | 播放內容 | 播放內容 |
+| On screen (Edit channels section) | 画面表示 | 屏幕显示 | 螢幕顯示 | 屏幕顯示 |
 
 ### Taiwan and Hong Kong differences
 
@@ -209,6 +227,15 @@ Modern Standard Arabic, as Arabic streaming apps and Android write it (arabic-la
 | Season | موسم |
 | Off the air | خارج البث |
 | Server address | عنوان الخادم |
+| Picture & sound (Menu category) | الصورة والصوت |
+| Servers (Menu category) | الخوادم |
+| Manage servers (Menu → Servers) | إدارة الخوادم |
+| Other devices (Menu category) | أجهزة أخرى |
+| System (Menu category) | النظام |
+| Edit channels (Menu → Channels) | تعديل القنوات |
+| On air (Menu → Channels section) | على الهواء |
+| What plays (Edit channels section) | ما يُعرض |
+| On screen (Edit channels section) | على الشاشة |
 
 ## Register
 

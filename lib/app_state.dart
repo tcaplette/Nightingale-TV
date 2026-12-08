@@ -1100,7 +1100,13 @@ class AppState extends ChangeNotifier {
   AppPhase phase = AppPhase.starting;
   String syncStatus = '';
   String? syncError;
-  late AppSettings settings;
+  AppSettings get settings => _settings!;
+  set settings(AppSettings value) => _settings = value;
+  AppSettings? _settings;
+
+  /// The profile's settings are loaded ([start] reads them): a screen built
+  /// while it starts waits for them.
+  bool get hasSettings => _settings != null;
 
   /// The profile's servers (multi-server): the main one, whose sign-in is
   /// [session] and [client], and any added ones.
@@ -4779,16 +4785,15 @@ class AppState extends ChangeNotifier {
     // The analyzer only ever reads the static stream (direct-play spec),
     // each item from its own server (multi-server).
     final proxy = _proxy = LoopbackStreamProxy(
-        upstream: (id) => (clientOf(id) ?? client!).streamUri(id),
+        upstream: (id) => _analysisServer(id).streamUri(id),
         headers: () => client!.authHeaders,
-        headersFor: (id) => (clientOf(id) ?? client!).authHeaders)
+        headersFor: (id) => _analysisServer(id).authHeaders)
       ..budget = analyzerBudgetNow;
     _analyzer = MediaAnalyzer(
       cache: cache,
       scanner: ffmpeg,
       proxy: proxy,
-      segments: (id) async =>
-          [for (final s in await (clientOf(id) ?? client!).commercialSegments(id)) Span(s.start, s.end)],
+      segments: (id) async => [for (final s in await _analysisServer(id).commercialSegments(id)) Span(s.start, s.end)],
       work: _analysisWork,
       busy: _analysisBusy,
     )..start();
@@ -4822,11 +4827,23 @@ class AppState extends ChangeNotifier {
 
   /// Reels to split, and programs that need break points: every program on
   /// a channel whose plan has mid-rolls, airing in the next 24 hours first.
+  /// The server the analyzer reads [id] from: its own. An item of another
+  /// server never goes to the main one, which doesn't know its id
+  /// (multi-server); while its server is away it waits ([_analysisWork]).
+  MediaServer _analysisServer(String id) {
+    final own = clientOf(id);
+    if (own != null) return own;
+    if (ServerSet.keyOf(id) == ServerSet.mainKey) return client!;
+    throw StateError('the server of $id is not connected');
+  }
+
   AnalysisWork _analysisWork() {
     final pools = {for (final p in settings.commercialPools) p.id};
+    // Only what a connected server holds: the rest waits for its server.
+    bool reachable(String id) => ServerSet.keyOf(id) == ServerSet.mainKey || clientOf(id) != null;
     final reels = [
       for (final c in library.commercials)
-        if (c.runtime > LibraryIndex.maxClip && c.poolIds.any(pools.contains)) c,
+        if (c.runtime > LibraryIndex.maxClip && c.poolIds.any(pools.contains) && reachable(c.id)) c,
     ];
     final counts = <String, Set<int>>{};
     for (final ch in _channels) {
@@ -4840,7 +4857,7 @@ class AppState extends ChangeNotifier {
       for (final id in ids) {
         final item = library[id];
         // Music never breaks inside an item: nothing to analyze.
-        if (item == null || item.kind == MediaKind.commercial || item.isMusic) continue;
+        if (item == null || item.kind == MediaKind.commercial || item.isMusic || !reachable(id)) continue;
         final mids = resolve(plan, item.runtime).midCount;
         if (mids > 0) counts.putIfAbsent(id, () => {}).add(mids);
       }

@@ -12,6 +12,7 @@ import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/sleep_overlay.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 
 import 'portrait_harness.dart';
 
@@ -134,13 +135,14 @@ void main() {
       await h.end(tester);
     });
 
-    testWidgets('the Menu: Sleep timer under Back to TV; a choice goes back to the TV', (tester) async {
+    testWidgets('the Menu: Sleep timer is the first row, focused; a choice goes back to the TV', (tester) async {
       await start(tester);
       await key(tester, LogicalKeyboardKey.keyM);
       await tester.pump(const Duration(milliseconds: 500));
       expect(menu, findsOneWidget);
-      expect(tester.getTopLeft(find.text('Sleep timer')).dy, greaterThan(tester.getTopLeft(find.text('Back to TV')).dy));
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(tester.widgetList<SettingsRow>(find.byType(SettingsRow)).first.label, 'Sleep timer');
+      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label, 'Sleep timer');
+      expect(find.text('Back to TV'), findsNothing);
       await key(tester, LogicalKeyboardKey.enter);
       expect(dialog, findsOneWidget);
       for (var i = 0; i < 3; i++) {
@@ -310,7 +312,7 @@ void main() {
       await intoWarning(tester);
       await key(tester, LogicalKeyboardKey.enter);
       expect(sleep().phase, SleepPhase.idle);
-      expect(menu, findsOneWidget, reason: 'Enter did not pick Back to TV');
+      expect(menu, findsOneWidget, reason: 'Enter did not press the first row');
       await h.end(tester);
     });
 

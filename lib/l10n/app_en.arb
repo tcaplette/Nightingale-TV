@@ -530,7 +530,7 @@
   "notPaired": "Not paired",
   "phone": "Phone",
   "thatCodeDoesnt": "That code doesn't match. Check the code on the TV.",
-  "openMenuPhone": "Open Menu → Phone remote on the TV to pair",
+  "openMenuPhone": "Open Menu → Other devices → Phone remote on the TV to pair",
   "yourAccountCantWatch": "Your {serverName} account can't watch Live TV",
   "@yourAccountCantWatch": {
     "placeholders": {
@@ -1930,7 +1930,6 @@
   "signOut": "Sign out",
   "yourChannelLineup": "Your channel lineup is cleared. Custom icons are kept.",
   "signOut2": "Sign out?",
-  "fullScreenOn": "Full screen on/off (F11)",
   "nothingWasReset": "Nothing was reset",
   "reset": "Reset",
   "rebuildsTheDefault": "Rebuilds the default channels from your library. Names, icons and numbers you changed are reset. Channels you added are kept. A backup is saved first, so you can bring them back in Backup & restore.",
@@ -1939,6 +1938,10 @@
   "refreshLibrary": "Refresh library",
   "refreshingLibrary": "Refreshing library…",
   "servers": "Servers",
+  "manageServers": "Manage servers",
+  "@manageServers": {
+    "description": "Servers page in the menu: the row that opens the list of the profile's servers (Play from order, colours, quality limits, Sign in again, Remove), and that screen's title."
+  },
   "phoneRemote": "Phone remote",
   "profiles": "Profiles",
   "retroLook": "Retro look",
@@ -3027,7 +3030,7 @@
       }
     }
   },
-  "channelOverrides": "{count} channels have its own setting (Channels & icons).",
+  "channelOverrides": "{count} channels have its own setting (Edit channels).",
   "@channelOverrides": {
     "placeholders": {
       "count": {
@@ -3545,7 +3548,7 @@
   "languageField": "Language",
   "remotePageTitle": "Nightingale TV Remote",
   "remotePairTitle": "Pair with the TV",
-  "remotePairHelp": "Scan the code on the TV (Menu → Phone remote), or enter the 6-digit code shown there.",
+  "remotePairHelp": "Scan the code on the TV (Menu → Other devices → Phone remote), or enter the 6-digit code shown there.",
   "remotePairingCode": "Pairing code",
   "remotePair": "Pair",
   "remoteConnecting": "Connecting…",
@@ -3933,7 +3936,7 @@
       }
     }
   },
-  "sharingNewShares": "{name} shared {count, plural, =1{1 channel} other{{count} channels}} with you. Open Menu → Sharing to add {count, plural, =1{that channel} other{those channels}}.",
+  "sharingNewShares": "{name} shared {count, plural, =1{1 channel} other{{count} channels}} with you. Open Menu → Profiles & account → Sharing to add {count, plural, =1{that channel} other{those channels}}.",
   "@sharingNewShares": {
     "placeholders": {
       "name": {
@@ -3944,7 +3947,7 @@
       }
     }
   },
-  "sharingNewSharesMany": "{count, plural, =1{1 channel was} other{{count} channels were}} shared with you. Open Menu → Sharing to add {count, plural, =1{that channel} other{those channels}}.",
+  "sharingNewSharesMany": "{count, plural, =1{1 channel was} other{{count} channels were}} shared with you. Open Menu → Profiles & account → Sharing to add {count, plural, =1{that channel} other{those channels}}.",
   "@sharingNewSharesMany": {
     "placeholders": {
       "count": {
@@ -4820,7 +4823,7 @@
   },
   "serverKindsHelp": "You can add Jellyfin, Emby, Plex, YouTube and SMB shares (a NAS, or a computer's shared folder).",
   "@serverKindsHelp": {
-    "description": "Servers screen, above Add a server: the kinds of server that can be added. Jellyfin, Emby, Plex, SMB and NAS aren't translated."
+    "description": "Shown in the menu's Servers page pane, under its description: the kinds of server that can be added."
   },
   "youTube": "YouTube",
   "youTubeTerms": "By signing in you agree to YouTube's Terms of Service, the Nightingale TV terms of service and the Nightingale TV privacy policy.",
@@ -4971,7 +4974,7 @@
     }
   },
   "youTubeNoClient": "This build has no YouTube client. Its README says how to add one.",
-  "youTubeSharedLimit": "Nightingale TV's client allows {limit} YouTube channels. For more, use your own Google client in Servers → YouTube → Google client.",
+  "youTubeSharedLimit": "Nightingale TV's client allows {limit} YouTube channels. For more, use your own Google client in Manage servers → YouTube → Google client.",
   "@youTubeSharedLimit": {
     "placeholders": {
       "limit": {
@@ -5486,5 +5489,63 @@
     }
   },
   "scrollBack": "Scroll back",
-  "scrollForward": "Scroll forward"
+  "scrollForward": "Scroll forward",
+  "menuPictureSound": "Picture & sound",
+  "menuProfilesAccount": "Profiles & account",
+  "menuOtherDevices": "Other devices",
+  "menuSystem": "System",
+  "menuOnAir": "On air",
+  "menuWhatPlays": "What plays",
+  "menuOnScreen": "On screen",
+  "menuEditChannels": "Edit channels",
+  "menuNumberOfChannels": "Number of channels",
+  "menuGuideRange": "Guide range",
+  "menuOrder": "Order",
+  "menuUseDefaultCard": "Use the default card",
+  "menuYourImage": "Your image",
+  "menuReshuffleNow": "Reshuffle now",
+  "menuContent": "Content",
+  "menuMainSettingOnly": "Main setting",
+  "menuSetForChannel": "Set for this channel",
+  "menuChannelCount": "{count, plural, =1{1 channel} other{{count} channels}}",
+  "@menuChannelCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "menuSleepLeft": "{minutes} min left",
+  "@menuSleepLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "Object"
+      }
+    }
+  },
+  "menuNumberTitle": "Channel number",
+  "menuNumberSwap": "If another channel has this number, the two swap.",
+  "menuNumberTooLow": "The number must be 1 or more.",
+  "menuVersion": "Version {version}",
+  "@menuVersion": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "menuAboutChannels": "Your lineup, the guide, and what airs on your channels.",
+  "menuAboutPictureSound": "How programs play and look: quality, captions, sound and the retro look.",
+  "menuAboutServers": "Where programs come from: your media servers, live TV sources and the library.",
+  "menuAboutProfilesAccount": "Who's watching, the household's account, sharing and watch history.",
+  "menuAboutOtherDevices": "Use your phone as a remote, and send your channels to other TVs.",
+  "menuAboutSystem": "Language, backups, error reports and licences.",
+  "menuAddYouTube": "Add YouTube",
+  "@menuAddYouTube": {
+    "description": "Servers page in the menu: the row that signs in a YouTube account and adds it as a server."
+  },
+  "colorDefault": "Default",
+  "@colorDefault": {
+    "description": "Guide colour list: the first choice, which draws this server's programmes in the guide's own theme colour (as when server colours are off)."
+  }
 }

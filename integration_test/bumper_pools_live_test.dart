@@ -5,7 +5,10 @@
 //   JF_SERVER=https://... JF_USER=... JF_PW=... \
 //     flutter test integration_test/bumper_pools_live_test.dart -d linux
 //
-// Needs a "Commercials" library of short clips. Takes about five minutes.
+// Needs a "Commercials" library of short clips, or a Commercials folder in a
+// library (the Docker test server: JF_SERVER=http://127.0.0.1:8097, whose
+// local streams keep up with the TV and the export at once). Takes about five
+// minutes.
 import 'dart:async';
 import 'dart:io';
 
@@ -69,8 +72,30 @@ void main() {
       final info = await client.publicInfo();
       await app.completeSignIn(await client.authenticateByName(user, password, serverName: info.name), client);
       expect(app.phase, AppPhase.ready, reason: app.syncError ?? '');
-      final ads = (await client.libraries()).firstWhere((l) => l.name == 'Commercials');
-      final root = PoolRoot(itemId: ads.id, libraryId: ads.id, label: ads.name);
+      // A "Commercials" library, or a Commercials folder in one (the Docker
+      // test server's Home Videos › Commercials, local, so the TV and the
+      // export can both stream at full rate).
+      final libraries = await client.libraries();
+      PoolRoot? root;
+      for (final l in libraries) {
+        if (l.name == 'Commercials') root = PoolRoot(itemId: l.id, libraryId: l.id, label: l.name);
+      }
+      FolderNode? named(List<FolderNode> nodes) {
+        for (final n in nodes) {
+          if (n.name == 'Commercials') return n;
+          if (named(n.children) case final inside?) return inside;
+        }
+        return null;
+      }
+
+      for (final l in libraries) {
+        if (root != null) break;
+        if (named(await client.folderTree(l.id)) case final f?) {
+          root = PoolRoot(itemId: f.id, libraryId: l.id, label: '${l.name} › Commercials');
+        }
+      }
+      expect(root, isNotNull, reason: 'a Commercials library or folder');
+      root!;
       final commercials = await app.createPool();
       final bumpers = await app.createPool();
       await app.setPoolRoots(commercials, [root]);
@@ -93,12 +118,21 @@ void main() {
       channel = app.channelById(guideChannel.id)!;
       schedule = app.scheduleFor(channel)! as ChannelSchedule;
       var now = DateTime.now();
-      final upcoming = playbackSegmentsBetween(schedule, now, now.add(const Duration(minutes: 40)));
-      final mid = upcoming.firstWhere((s) => s.role == BreakRole.mid && s.start.isAfter(now));
       final at = now.add(const Duration(seconds: 45));
-      channel.anchor = channel.anchor.add(at.difference(mid.start));
-      await app.updateChannel(channel);
-      schedule = app.scheduleFor(channel)! as ChannelSchedule;
+      // Moving the anchor can move which program fills a slot, and so where
+      // its breaks fall: move again until a mid-roll starts at [at].
+      bool placed() {
+        final s = schedule.playbackAt(at);
+        return s.role == BreakRole.mid && s.start == at;
+      }
+
+      for (var i = 0; i < 6 && !placed(); i++) {
+        final upcoming = playbackSegmentsBetween(schedule, now, now.add(const Duration(minutes: 40)));
+        final mid = upcoming.firstWhere((s) => s.role == BreakRole.mid && s.start.isAfter(now));
+        channel.anchor = channel.anchor.add(at.difference(mid.start));
+        await app.updateChannel(channel);
+        schedule = app.scheduleFor(channel)! as ChannelSchedule;
+      }
 
       final first = schedule.playbackAt(at);
       expect(first.role, BreakRole.mid);
@@ -119,6 +153,9 @@ void main() {
         if (m != null) {
           encoded.add(m.group(1)!);
           _say('export: ${m.group(1)} for ${m.group(2)}');
+        } else {
+          // Why the stream moved as it did, should a clip go missing.
+          _say('export event: $e');
         }
       };
       await service.load();

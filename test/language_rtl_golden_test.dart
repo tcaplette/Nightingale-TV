@@ -19,6 +19,7 @@ import 'package:nightingale_tv/library/library_index.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/guide_view.dart';
+import 'package:nightingale_tv/ui/menu_entries.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/playback_screen.dart';
 import 'package:nightingale_tv/ui/profiles_screen.dart';
@@ -91,9 +92,17 @@ void main() {
     });
   }
 
-  testWidgets('the menu in Arabic', (tester) async {
-    await open(tester, 'ar', const MenuScreen());
-    await expectLater(find.byType(MenuScreen), matchesGoldenFile('goldens/menu_ar.png'));
+  for (final language in ['ar', 'en']) {
+    testWidgets('the menu in ${language == 'ar' ? 'Arabic' : 'English'}', (tester) async {
+      await open(tester, language, const MenuScreen());
+      await expectLater(find.byType(MenuScreen), matchesGoldenFile('goldens/menu_$language.png'));
+      await h.end(tester);
+    });
+  }
+
+  testWidgets('the Channels page in English', (tester) async {
+    await open(tester, 'en', MenuCategoryPage(id: MenuCategoryId.channels, lock: MenuLock(kid: false)));
+    await expectLater(find.byType(MenuCategoryPage), matchesGoldenFile('goldens/menu_channels_en.png'));
     await h.end(tester);
   });
 

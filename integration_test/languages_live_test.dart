@@ -41,6 +41,7 @@ import 'package:nightingale_tv/ui/portrait_watch_screen.dart';
 import 'package:nightingale_tv/ui/profiles_screen.dart';
 import 'package:nightingale_tv/ui/retro_look_screen.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 final _env = <String, String?>{
@@ -193,7 +194,7 @@ void main() {
 
     String? focused() {
       final c = FocusManager.instance.primaryFocus?.context;
-      return c?.findAncestorWidgetOfExactType<TvToggle>()?.label ?? c?.findAncestorWidgetOfExactType<TvButton>()?.label;
+      return c?.findAncestorWidgetOfExactType<TvToggle>()?.label ?? (c?.findAncestorWidgetOfExactType<TvButton>()?.label ?? c?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
     }
 
     Future<void> moveTo(String label, {int limit = 30}) async {
@@ -259,12 +260,16 @@ void main() {
           await wait(const Duration(seconds: 1));
         }
         expect(find.byType(MenuScreen), findsOneWidget);
+        await touch(find.text(stringsFor(activeLanguage).menuSystem));
         await touch(find.text(stringsFor(activeLanguage).languageTitle));
         await touch(find.text(name));
       } else {
         await press(LogicalKeyboardKey.keyM);
         await wait(const Duration(seconds: 1));
         expect(find.byType(MenuScreen), findsOneWidget);
+        await moveTo(stringsFor(activeLanguage).menuSystem);
+        await press(ok);
+        await wait(const Duration(seconds: 1));
         await moveTo(stringsFor(activeLanguage).languageTitle);
         await press(ok);
         await wait(const Duration(seconds: 1));
@@ -275,7 +280,7 @@ void main() {
       expect(activeLanguage, language);
       expect(household.current!.language, language);
       expect(find.text(stringsFor(language).languageTitle), findsWidgets, reason: 'the picker changed at once');
-      expect(find.byType(MenuScreen), findsOneWidget, reason: 'the menu stayed');
+      expect(find.byType(MenuCategoryPage), findsOneWidget, reason: 'the System page stayed');
       if (!phone) {
         expect(focused(), name, reason: 'focus stayed on the picker');
       }
@@ -284,15 +289,20 @@ void main() {
     }
 
     Future<void> closeDialogAndMenu() async {
+      // The picker, the System page, then the menu.
       if (phone) {
         await host('key BACK');
         await wait(const Duration(seconds: 1));
         await snap('$activeLanguage-menu');
         await host('key BACK');
+        await wait(const Duration(seconds: 1));
+        await host('key BACK');
       } else {
         await press(back);
         await wait(const Duration(milliseconds: 800));
         await snap('$activeLanguage-menu');
+        await press(back);
+        await wait(const Duration(milliseconds: 800));
         await press(back);
       }
       await wait(const Duration(seconds: 1));
@@ -328,6 +338,9 @@ void main() {
     if (plat == 'tv') {
       // By mouse: the picker's Italiano row.
       await press(LogicalKeyboardKey.keyM);
+      await wait(const Duration(seconds: 1));
+      await moveTo(tr.menuSystem);
+      await press(ok);
       await wait(const Duration(seconds: 1));
       await moveTo(tr.languageTitle);
       await press(ok);

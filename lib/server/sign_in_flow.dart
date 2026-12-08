@@ -979,6 +979,11 @@ class SignInFlow {
   @visibleForTesting
   Future<void> Function(Duration wait)? googleDelay;
 
+  /// Tests: [googleDelay] for every flow, including those a screen makes
+  /// itself (Menu → Servers → Add YouTube).
+  @visibleForTesting
+  static Future<void> Function(Duration wait)? googleDelayOverride;
+
   /// The connect step's YouTube: the code for [client] (else the server's
   /// own client, else the app's). A build with no client to use stays on
   /// the connect step and says so (youtube-shared-client D3): Add a server
@@ -1024,7 +1029,7 @@ class SignInFlow {
   Future<void> _youTubeCode(GoogleClient client) => _run(() async {
         _google?.close();
         final google = _google = GoogleDeviceSignIn(client,
-            endpoints: googleEndpoints ?? app.youtube.endpoints, delay: googleDelay);
+            endpoints: googleEndpoints ?? app.youtube.endpoints, delay: googleDelay ?? googleDelayOverride);
         _youTubeClient = client;
         final run = ++_youTubeRun;
         final DeviceCode code;

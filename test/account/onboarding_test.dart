@@ -27,6 +27,7 @@ import 'package:nightingale_tv/theme/tv_theme.dart';
 import 'package:nightingale_tv/ui/account/account_gate.dart';
 import 'package:nightingale_tv/ui/account/onboarding_modal.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import '../backup_fixtures.dart';
@@ -59,7 +60,7 @@ void main() {
     }
   }
 
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  String? focused() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   String? focusedField() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvTextField>()?.label;
 

@@ -10,6 +10,7 @@ import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/widgets/adaptive.dart';
 import 'package:nightingale_tv/ui/widgets/screen_layout.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'fake_playback.dart';
@@ -113,43 +114,53 @@ void main() {
   });
 
   group('the menu', () {
-    testWidgets('upright: the summary first, then the buttons; nothing focused on touch', (tester) async {
+    String? focusedRow() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label;
+
+    testWidgets('upright: the overview first, then the rows; nothing focused on touch', (tester) async {
       runAs(TargetPlatform.android);
       setWindow(tester, pixel8);
       final h = await PortraitHarness.start(tester);
       await h.show(tester, const MenuScreen());
       await tester.pump(const Duration(milliseconds: 500));
-      expect(tester.getRect(find.text('WATCHING')).top, lessThan(tester.getRect(find.text('Back to TV')).top));
-      expect(tester.getRect(find.text('COMMERCIALS')).top, lessThan(tester.getRect(find.text('Back to TV')).top));
+      expect(tester.getRect(find.text('WATCHING')).top, lessThan(tester.getRect(find.text('Channels')).top));
+      expect(tester.getRect(find.text('LIBRARY')).top, lessThan(tester.getRect(find.text('Channels')).top));
       expect(tester.getRect(find.text('WATCHING')).top, greaterThan(0), reason: 'the page opens at the top');
-      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>(), isNull);
+      // The rows at full width.
+      final row = tester.getRect(find.widgetWithText(SettingsRow, 'Channels'));
+      expect(row.width, greaterThan(tester.getRect(find.byType(MenuScreen)).width * 0.85));
+      expect(focusedRow(), isNull);
+      expect(find.text('Back to TV'), findsNothing);
     });
 
-    testWidgets('the TV layout: the buttons on the left, the summary beside them, Back to TV focused', (tester) async {
+    testWidgets('the TV layout: the rows on the left, the pane beside them, the first row focused', (tester) async {
       runAs(TargetPlatform.android);
       setWindow(tester, sideways);
       final h = await PortraitHarness.start(tester);
       await h.show(tester, const MenuScreen());
       await tester.pump(const Duration(milliseconds: 500));
-      expect(tester.getRect(find.text('WATCHING')).left, greaterThan(tester.getRect(find.text('Back to TV')).right));
-      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label, 'Back to TV');
+      // Channels has focus, so the pane beside the rows is about Channels.
+      expect(tester.getRect(find.text('CHANNELS')).left, greaterThan(tester.getRect(find.widgetWithText(SettingsRow, 'Channels')).right));
+      expect(focusedRow(), 'Channels');
+      expect(find.text('Back to TV'), findsNothing);
     });
 
-    testWidgets('no On Demand (it\'s beside the guide, on-demand-navigation D4): Back to TV is the first button, focused', (tester) async {
+    testWidgets('no On Demand (it\'s beside the guide, on-demand-navigation D4) and no Back to TV: the first row is focused',
+        (tester) async {
       runAs(TargetPlatform.android, television: true);
       setWindow(tester, const Size(1920, 1080));
-      final h = await PortraitHarness.start(tester);
+      final h = await PortraitHarness.start(tester, sleep: true);
       await h.show(tester, const MenuScreen());
       await tester.pump(const Duration(milliseconds: 500));
-      final buttons = tester.widgetList<TvButton>(find.byType(TvButton)).toList();
-      expect(buttons.map((b) => b.label), isNot(contains('On Demand')));
+      final rows = tester.widgetList<SettingsRow>(find.byType(SettingsRow)).toList();
+      expect(rows.map((b) => b.label), isNot(contains('On Demand')));
       expect(find.text('On Demand'), findsNothing);
-      expect(buttons.first.label, 'Back to TV');
-      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label, 'Back to TV');
+      expect(find.text('Back to TV'), findsNothing);
+      expect(rows.first.label, 'Sleep timer');
+      expect(focusedRow(), 'Sleep timer');
     });
   });
 
-  group('Guide range (the channel editor)', () {
+  group('Guide range (Menu → Channels)', () {
     for (final (name, window) in [('upright', pixel8), ('the TV layout', sideways)]) {
       testWidgets('$name: picking a choice saves it and does not re-tune', (tester) async {
         runAs(TargetPlatform.android);
@@ -159,15 +170,21 @@ void main() {
         await tester.runAsync(() => h.tuner.tune(ch));
         final player = h.tuner.media as FakePlayer;
         final opens = player.opens.length;
-        await h.show(tester, const ChannelEditorScreen());
+        await h.show(tester, const MenuScreen());
         await tester.pump(const Duration(milliseconds: 500));
-        expect(find.text('GUIDE RANGE'), findsOneWidget);
-        expect(h.app.settings.guideRangeHours, 8);
-        await tester.ensureVisible(find.text('3 hours'));
+        await tester.tap(find.widgetWithText(SettingsRow, 'Channels'));
+        await tester.pumpAndSettle();
+        final row = find.widgetWithText(SettingsRow, 'Guide range');
+        await tester.ensureVisible(row);
         await tester.pump();
+        expect(find.descendant(of: row, matching: find.text('8 hours')), findsOneWidget);
+        expect(h.app.settings.guideRangeHours, 8);
+        await tester.tap(row);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('3 hours'));
-        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
         expect(h.app.settings.guideRangeHours, 3);
+        expect(find.descendant(of: row, matching: find.text('3 hours')), findsOneWidget);
         expect(h.tuner.channel?.id, ch.id);
         expect(player.opens.length, opens, reason: 'nothing re-tunes');
         await h.end(tester);

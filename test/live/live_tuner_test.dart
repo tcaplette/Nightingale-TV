@@ -315,8 +315,13 @@ void main() {
     expect(tuner.status, TunerStatus.standby);
     expect(tuner.liveMessage, 'Reconnecting…');
     expect(client.tv.openNow, isEmpty, reason: 'the old live stream is closed before reopening');
-    await settle(const Duration(milliseconds: 10 + 20 + 40 + 80 + 30));
-    expect(tuner.liveMessage, 'Lost the signal on ${liveCh(0).name}');
+    // The retries run on real timers (10 + 20 + 40 + 80 ms): wait for them,
+    // with room for a loaded machine, rather than a fixed time.
+    final lost = 'Lost the signal on ${liveCh(0).name}';
+    for (var i = 0; i < 40 && tuner.liveMessage != lost; i++) {
+      await settle(const Duration(milliseconds: 50));
+    }
+    expect(tuner.liveMessage, lost);
     final opensBefore = client.tv.opened;
     player.onOpen = (_) => OpenResult.plays;
     await settle(const Duration(milliseconds: 150));

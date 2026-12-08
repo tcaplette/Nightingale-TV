@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nightingale_tv/l10n/tr.dart';
 import 'package:nightingale_tv/ui/language_picker.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'portrait_harness.dart';
@@ -22,6 +23,9 @@ void main() {
     setWindow(tester, const Size(1920, 1080));
     final h = await PortraitHarness.start(tester);
     await h.show(tester, const MenuScreen());
+    await settle(tester);
+    // Menu → System → Language.
+    await tester.tap(find.text('System'));
     await settle(tester);
     await tester.ensureVisible(find.text('Language'));
     await tester.pump();
@@ -57,9 +61,11 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(find.text('Español'), findsOneWidget, reason: 'the picker stays open');
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('Español')), findsOneWidget, reason: 'the picker stays open');
+    expect(find.descendant(of: find.widgetWithText(SettingsRow, 'Idioma'), matching: find.text('Español')), findsOneWidget,
+        reason: 'the row shows the language');
     expect(find.text('Idioma'), findsWidgets, reason: 'its title is in Spanish');
-    expect(find.byType(MenuScreen), findsOneWidget, reason: 'the screen stays');
+    expect(find.byType(MenuCategoryPage), findsOneWidget, reason: 'the screen stays');
     final focused = FocusManager.instance.primaryFocus!.context!;
     expect(focused.findAncestorWidgetOfExactType<Dialog>(), isNotNull, reason: 'focus stays in the picker');
     await tester.pumpWidget(const SizedBox());

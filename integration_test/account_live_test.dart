@@ -341,7 +341,7 @@ void main() {
       await startApp(tester);
       expect(find.byType(OnboardingModal), findsNothing, reason: 'not again after Skip');
 
-      // Signing in later, from Menu → Account's same screens: here straight from a
+      // Signing in later, from Menu → Profiles & account → Account's same screens: here straight from a
       // fresh gate, as the modal is the same panels.
       await tester.runAsync(() async {
         await File('${dir.path}/account/onboarding.json').delete();

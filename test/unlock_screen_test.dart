@@ -18,6 +18,7 @@ import 'package:nightingale_tv/ui/backup_screen.dart';
 import 'package:nightingale_tv/ui/install_switching.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/unlock_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'backup_fixtures.dart';
@@ -121,7 +122,7 @@ void main() {
     await settle(tester);
   }
 
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+  String? focused() => (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key);
@@ -137,7 +138,7 @@ void main() {
       await show(tester, home);
       expect(find.text('HOME'), findsNothing);
       expect(find.text('Your free trial has ended'), findsOneWidget);
-      expect(focused(), r'Unlock for $4.99');
+      expect(focused(), r'Unlock for $8.99');
       await press(tester, LogicalKeyboardKey.arrowDown);
       expect(focused(), 'Redeem a Play code');
       await press(tester, LogicalKeyboardKey.arrowDown);
@@ -149,7 +150,7 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await press(tester, LogicalKeyboardKey.arrowUp);
       }
-      expect(focused(), r'Unlock for $4.99');
+      expect(focused(), r'Unlock for $8.99');
       await press(tester, LogicalKeyboardKey.enter);
       await settleUntil(tester, () => find.text('HOME').evaluate().isNotEmpty);
       expect(h.unlock!.value.status, UnlockStatus.unlocked);
@@ -170,7 +171,7 @@ void main() {
       expect(focused(), 'Check my purchase again');
       await mouse.moveTo(tester.getCenter(find.byKey(UnlockScreen.buyKey)));
       await tester.pump();
-      expect(focused(), r'Unlock for $4.99');
+      expect(focused(), r'Unlock for $8.99');
       // Cancelled: nothing changes, nothing is said.
       await mouse.down(tester.getCenter(find.byKey(UnlockScreen.buyKey)));
       await mouse.up();
@@ -244,7 +245,7 @@ void main() {
         expect(tops[i], greaterThan(tops[i - 1]), reason: '${order[i]} below ${order[i - 1]}');
       }
       expect(tester.widget<TvButton>(find.byKey(UnlockScreen.redeemKey)).label, 'Redeem a Play code');
-      expect(focused(), r'Unlock for $4.99');
+      expect(focused(), r'Unlock for $8.99');
     });
 
     testWidgets('Redeem a Play code says where to redeem; the screen stays until Check my purchase again', (tester) async {
@@ -367,7 +368,7 @@ void main() {
       await lock(tester, 'buy');
       await showNotices(tester);
       await settleUntil(tester, () => find.text('Free for 14 days').evaluate().isNotEmpty);
-      expect(find.textContaining(r'one-time purchase of $4.99'), findsOneWidget);
+      expect(find.textContaining(r'one-time purchase of $8.99'), findsOneWidget);
       expect(focused(), 'Start my free trial');
       await press(tester, LogicalKeyboardKey.enter);
       await settle(tester);
@@ -410,12 +411,14 @@ void main() {
   });
 
   group('the menu', () {
-    testWidgets('Unlock Nightingale TV with the days left, after Error reports; gone once bought', (tester) async {
+    testWidgets('Unlock Nightingale TV with the days left, after the quick actions and before Channels; gone once bought',
+        (tester) async {
       await setUpHousehold(tester);
       await lock(tester, 'buy');
       await show(tester, const MenuScreen(), gate: false);
-      final labels = [for (final b in tester.widgetList<TvButton>(find.byType(TvButton))) b.label];
-      expect(labels.indexOf('Unlock Nightingale TV'), labels.indexOf('Error reports') + 1);
+      final labels = [for (final b in tester.widgetList<SettingsRow>(find.byType(SettingsRow))) b.label];
+      expect(labels.indexOf('Unlock Nightingale TV'), greaterThan(labels.indexOf('Switch profile')));
+      expect(labels.indexOf('Unlock Nightingale TV'), labels.indexOf('Channels') - 2, reason: 'then Redeem, then Channels');
       expect(find.text('14 days left in your free trial'), findsOneWidget);
       await tester.tap(find.byKey(UnlockMenuItem.buttonKey));
       await settleUntil(tester, () => find.byKey(UnlockMenuItem.buttonKey).evaluate().isEmpty);
@@ -440,7 +443,7 @@ void main() {
       await setUpHousehold(tester);
       await lock(tester, 'pending', pendingFor: const Duration(seconds: 3));
       await show(tester, const MenuScreen(), gate: false);
-      final labels = [for (final b in tester.widgetList<TvButton>(find.byType(TvButton))) b.label];
+      final labels = [for (final b in tester.widgetList<SettingsRow>(find.byType(SettingsRow))) b.label];
       expect(labels.indexOf('Redeem a Play code'), labels.indexOf('Unlock Nightingale TV') + 1);
       expect(find.text('14 days left in your free trial'), findsOneWidget);
       expect(tester.getTopLeft(find.text('14 days left in your free trial')).dy,
@@ -494,7 +497,8 @@ void main() {
       await setUpHousehold(tester, watching: 'Kids');
       await lock(tester, 'buy');
       await show(tester, const MenuScreen(), gate: false);
-      expect(tester.widget<TvButton>(find.byKey(UnlockMenuItem.buttonKey)).icon, isNot(Icons.lock));
+      expect(tester.widget<SettingsRow>(find.byKey(UnlockMenuItem.buttonKey)).icon, isNot(Icons.lock));
+      expect(tester.widget<SettingsRow>(find.byKey(UnlockMenuItem.buttonKey)).locked, isFalse);
       await tester.tap(find.byKey(UnlockMenuItem.buttonKey));
       await settle(tester);
       expect(find.text('Parental controls'), findsOneWidget);

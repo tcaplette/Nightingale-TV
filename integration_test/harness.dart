@@ -23,7 +23,10 @@ import 'package:nightingale_tv/main.dart';
 import 'package:nightingale_tv/playback/tuner.dart';
 import 'package:nightingale_tv/profiles/household.dart';
 import 'package:nightingale_tv/remote/remote_control.dart';
+import 'package:nightingale_tv/ui/menu_entries.dart';
+import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import '../test/fixtures.dart';
@@ -170,7 +173,8 @@ class UiHarness {
 
   Future<void> tap(String text) => tapOn(find.text(text));
 
-  /// The label of the button (or toggle) with keyboard focus, if any.
+  /// The label of the button, toggle or settings row with keyboard focus,
+  /// if any.
   String? focusedLabel() {
     final context = FocusManager.instance.primaryFocus?.context;
     if (context == null) return null;
@@ -182,6 +186,10 @@ class UiHarness {
         return false;
       }
       if (widget is TvToggle) {
+        label = widget.label;
+        return false;
+      }
+      if (widget is SettingsRow) {
         label = widget.label;
         return false;
       }
@@ -217,9 +225,22 @@ class UiHarness {
     await press(LogicalKeyboardKey.enter, after: const Duration(milliseconds: 700));
   }
 
-  /// Opens the menu from the TV screen and picks [item].
+  /// Opens the menu from the TV screen and picks [item]: on the top level
+  /// (Sleep timer, Switch profile, a category), or inside the category that
+  /// holds it, which opens first (menu-reorganization).
   Future<void> openMenuItem(String item) async {
     await press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
+    final menu = find.byType(MenuScreen);
+    final found = menu.evaluate().isEmpty ? null : findMenuEntry(tester.element(menu), item);
+    if (found != null) {
+      final (category, entry) = found;
+      await tapOn(find.byKey(category.key));
+      // A category locked as a whole asks for the PIN first: the caller
+      // types it and then opens the entry.
+      if (find.byType(MenuCategoryPage).evaluate().isEmpty) return;
+      await tapOn(find.byKey(entry.key));
+      return;
+    }
     await tap(item);
   }
 

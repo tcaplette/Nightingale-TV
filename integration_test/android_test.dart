@@ -9,11 +9,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nightingale_tv/app_exit.dart';
+import 'package:nightingale_tv/main.dart' show fullScreenKey;
 import 'package:nightingale_tv/platform/android_back_bridge.dart';
 import 'package:nightingale_tv/platform/platform_info.dart';
 import 'package:nightingale_tv/remote/key_dispatch.dart';
 import 'package:nightingale_tv/ui/channel_editor_screen.dart';
 import 'package:nightingale_tv/ui/guide_view.dart';
+import 'package:nightingale_tv/ui/menu_entries.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/tv_screen.dart';
 
@@ -44,12 +46,16 @@ void main() {
     final h = await UiHarness.start(
       tester,
       fakeLibrary(
-        shows: {'Cheers': 40, 'Taxi': 30, 'Wings': 30, 'Frasier': 30},
+        // Three genre channels: each needs two shows and a day of TV of
+        // its own, and a show airs on one channel only.
+        shows: {'Cheers': 70, 'Taxi': 70, 'Wings': 70, 'Frasier': 70, 'Columbo': 70, 'Monk': 70},
         genres: {
           'Cheers': ['Comedy'],
           'Taxi': ['Comedy'],
           'Wings': ['Drama'],
           'Frasier': ['Drama'],
+          'Columbo': ['Mystery'],
+          'Monk': ['Mystery'],
         },
       ),
     );
@@ -103,17 +109,19 @@ void main() {
 
       await h.press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
       expect(find.byType(MenuScreen), findsOneWidget);
-      expect(find.text('Full screen on/off (F11)'), findsNothing);
-      expect(find.text('Live TV export'), findsNothing);
+      expect(find.text('Full screen (F11)'), findsNothing);
+      expect(find.text('Exit Nightingale TV'), findsNothing, reason: 'Exit is last in System on Android');
       expect(h.household.export, isNull);
+      expect(findMenuEntry(h.tester.element(find.byType(MenuScreen)), 'Live TV export'), isNull, reason: 'in no category');
 
+      await h.tap('System');
       await h.tap('Exit Nightingale TV');
       expect(hookRan, isTrue, reason: 'exit hooks run');
       expect(h.tuner.channel, isNull, reason: 'playback stopped');
       expect(closed, 1);
     });
 
-    uiTest('Linux: full screen is offered, and Exit runs the hooks', TargetPlatform.linux, (h) async {
+    uiTest('Linux: Exit runs the hooks', TargetPlatform.linux, (h) async {
       var hookRan = false;
       Future<void> hook() async => hookRan = true;
       exitHooks.add(hook);
@@ -125,22 +133,48 @@ void main() {
       expect(closed, 1);
     });
 
-    uiTest('Linux: the full-screen button is there', TargetPlatform.linux, (h) async {
+    uiTest('Linux: no Full screen row; F11 still switches full screen (servers-menu-default-colour)', TargetPlatform.linux,
+        (h) async {
       await h.press(LogicalKeyboardKey.keyM, after: const Duration(seconds: 1));
-      final list = find.byType(Scrollable).first;
-      await h.tester.scrollUntilVisible(find.text('Full screen on/off (F11)'), 300, scrollable: list);
-      expect(find.text('Full screen on/off (F11)'), findsOneWidget);
+      expect(find.byType(MenuScreen), findsOneWidget);
+      expect(find.text('Full screen (F11)'), findsNothing);
+      expect(find.byKey(const ValueKey('menu-full-screen')), findsNothing);
+      // main() adds this handler on desktop; the harness doesn't run main().
+      // The test display has no window manager to make a window full screen,
+      // so the window's side records what F11 asks of it.
+      var full = false;
+      final asked = <bool>[];
+      const channel = MethodChannel('window_manager');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'isFullScreen') return full;
+        if (call.method == 'setFullScreen') {
+          full = (call.arguments as Map)['isFullScreen'] as bool;
+          asked.add(full);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      HardwareKeyboard.instance.addHandler(fullScreenKey);
+      addTearDown(() => HardwareKeyboard.instance.removeHandler(fullScreenKey));
+      await h.press(LogicalKeyboardKey.f11, after: const Duration(milliseconds: 300));
+      await h.press(LogicalKeyboardKey.f11, after: const Duration(milliseconds: 300));
+      expect(asked, [true, false], reason: 'F11 switches full screen on, then off');
+      expect(find.byType(MenuScreen), findsOneWidget, reason: 'and nothing else takes the key');
     });
   });
 
   group('Back on Android', () {
     uiTest('closes sub-screens and the guide like Escape', TargetPlatform.android, (h) async {
 
-      await h.openMenuItem('Channels & icons');
+      await h.openMenuItem('Edit channels');
       expect(find.byType(ChannelEditorScreen), findsOneWidget);
       await systemBack(h);
       expect(find.byType(ChannelEditorScreen), findsNothing);
-      expect(find.byType(MenuScreen), findsOneWidget, reason: 'back to the menu, as Escape does');
+      expect(find.byType(MenuCategoryPage), findsOneWidget, reason: 'back to the Channels page, as Escape does');
+      await systemBack(h);
+      expect(find.byType(MenuCategoryPage), findsNothing);
+      expect(find.byType(MenuScreen), findsOneWidget, reason: 'then the menu');
       await systemBack(h);
       expect(onTv(), isTrue);
       expect(prompt, findsNothing, reason: 'leaving a screen is not the TV screen\'s Back');
@@ -195,6 +229,10 @@ void main() {
       await systemBack(h);
       expect(prompt, findsOneWidget);
       await remote(h, LogicalKeyboardKey.arrowLeft);
+      expect(prompt, findsNothing);
+      // Left opened the banner's buttons: the first Back closes them, as Back
+      // closes whatever is open, and the next one asks again.
+      await systemBack(h);
       expect(prompt, findsNothing);
       await systemBack(h);
       expect(prompt, findsOneWidget, reason: 'asks again');

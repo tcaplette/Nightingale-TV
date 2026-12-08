@@ -62,7 +62,7 @@ class ConvertForOthersScreen extends StatelessWidget {
   }
 }
 
-/// Servers → Convert on other Nightingale TVs: the helpers this device is
+/// Manage servers → Convert on other Nightingale TVs: the helpers this device is
 /// paired with, finding and pairing one, and the shares one still lacks.
 class ConvertHelpersScreen extends StatefulWidget {
   const ConvertHelpersScreen({super.key});

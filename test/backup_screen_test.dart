@@ -19,6 +19,7 @@ import 'package:nightingale_tv/ui/error_reports_screen.dart';
 import 'package:nightingale_tv/ui/login_screen.dart';
 import 'package:nightingale_tv/ui/menu_screen.dart';
 import 'package:nightingale_tv/ui/widgets/tv_canvas.dart';
+import 'package:nightingale_tv/ui/widgets/settings_rows.dart';
 import 'package:nightingale_tv/ui/widgets/tv_focus.dart';
 
 import 'backup_fixtures.dart';
@@ -94,16 +95,22 @@ void main() {
   }
 
   Future<void> show(WidgetTester tester, Widget screen) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: GuideTheme.cableGuide.toThemeData(),
-      home: HouseholdScope(household: h, child: AppScope(app: h.app!, tuner: tuner, child: screen)),
+    // The scopes above the app, as main() has them, so pages pushed from
+    // [screen] (the menu's categories) are under them too.
+    await tester.pumpWidget(HouseholdScope(
+      household: h,
+      child: AppScope(
+        app: h.app!,
+        tuner: tuner,
+        child: MaterialApp(theme: GuideTheme.cableGuide.toThemeData(), home: screen),
+      ),
     ));
     await settle(tester);
   }
 
   /// The focused button's label.
   String? focused() =>
-      FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label;
+      (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvButton>()?.label ?? FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsRow>()?.label);
 
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key);
@@ -265,22 +272,27 @@ void main() {
     expect(find.textContaining('/b/'), findsNothing);
   });
 
-  testWidgets('on a kid profile, Backup & restore asks for a grown-up\'s PIN', (tester) async {
+  testWidgets('on a kid profile, Backup & restore (Menu → System) asks for a grown-up\'s PIN', (tester) async {
     await setUpHousehold(tester, watching: 'Kids');
     await show(tester, const MenuScreen());
-    await tester.tap(find.widgetWithText(TvButton, 'Backup & restore'));
+    await tester.tap(find.widgetWithText(SettingsRow, 'System'));
+    await settle(tester);
+    expect(find.text('Parental controls'), findsNothing, reason: 'System opens freely');
+    await tester.tap(find.widgetWithText(SettingsRow, 'Backup & restore'));
     await settle(tester);
     expect(find.text('Parental controls'), findsOneWidget);
     expect(find.byType(BackupScreen), findsNothing);
   });
 
-  testWidgets('Error reports sits above Servers and opens without the PIN on a kid profile', (tester) async {
+  testWidgets('Error reports is in System after Backup & restore and opens without the PIN on a kid profile', (tester) async {
     await setUpHousehold(tester, watching: 'Kids');
     await show(tester, const MenuScreen());
-    final labels = [for (final b in tester.widgetList<TvButton>(find.byType(TvButton))) b.label];
-    expect(labels.indexOf('Error reports'), labels.indexOf('Servers') - 1);
-    expect(tester.widget<TvButton>(find.widgetWithText(TvButton, 'Error reports')).icon, isNot(Icons.lock));
-    await tester.tap(find.widgetWithText(TvButton, 'Error reports'));
+    await tester.tap(find.widgetWithText(SettingsRow, 'System'));
+    await settle(tester);
+    final labels = [for (final b in tester.widgetList<SettingsRow>(find.byType(SettingsRow))) b.label];
+    expect(labels.indexOf('Error reports'), labels.indexOf('Backup & restore') + 1);
+    expect(tester.widget<SettingsRow>(find.widgetWithText(SettingsRow, 'Error reports')).locked, isFalse);
+    await tester.tap(find.widgetWithText(SettingsRow, 'Error reports'));
     await settle(tester);
     expect(find.text('Parental controls'), findsNothing);
     expect(find.byType(ErrorReportsScreen), findsOneWidget);
