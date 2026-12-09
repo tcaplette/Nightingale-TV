@@ -15,7 +15,7 @@
 # nightingale-tv-linux-arm64-...). `docker build` picks the machine's own;
 # `docker buildx build --platform linux/arm64` builds the other.
 
-ARG NTV_VERSION=1.2.9
+ARG NTV_VERSION=1.2.10
 ARG NTV_RELEASES=https://github.com/tcaplette/Nightingale-TV/releases/download
 
 # The release, checked and unpacked in a stage of its own: only the app's

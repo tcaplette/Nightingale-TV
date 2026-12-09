@@ -153,7 +153,7 @@ One app covers Android TVs, phones and tablets (Android 7.0 or newer). Each rele
 | `nightingale-tv_<version>_universal.apk` | Any of them, if you're not sure. It's several times larger. |
 | `nightingale-tv_<version>_x86_64.apk` | Android Studio emulators on a PC |
 
-`<version>` is the release's version and build number, such as `1.2.9+5011`.
+`<version>` is the release's version and build number, such as `1.2.10+5012`.
 
 On a phone or tablet, open the APK on the device and allow *Install unknown apps* when asked. On a TV, turn on *Developer options* and *USB debugging* (or *Network debugging*), then run `adb install nightingale-tv_<version>_arm64-v8a.apk` from your computer, or copy the APK over with a file manager app and open it there. To update, install the next release's APK over the old one; your profiles stay.
 
@@ -176,7 +176,7 @@ The desktop version runs on 64-bit Linux. Each release has three downloads:
 | `nightingale-tv-linux-x64-<x.y.z>.tar.gz` | 64-bit Intel/AMD (x86-64): other distributions (Arch, Fedora, openSUSE…) from 2024 or newer |
 | `nightingale-tv-linux-arm64-<x.y.z>.tar.gz` | 64-bit ARM Linux (aarch64), from 2024 or newer |
 
-For 1.2.9 these are `nightingale-tv_1.2.9+5011.20261208021522_amd64.deb`, `nightingale-tv-linux-x64-1.2.9.tar.gz`; releases after 1.2.9 add `nightingale-tv-linux-arm64-<x.y.z>.tar.gz` (for example `nightingale-tv-linux-arm64-1.2.10.tar.gz`). The `.deb` is for x86-64 only.
+For 1.2.10 these are `nightingale-tv_1.2.10+5012.20261209001715_amd64.deb`, `nightingale-tv-linux-x64-1.2.10.tar.gz` and `nightingale-tv-linux-arm64-1.2.10.tar.gz`. The `.deb` is for x86-64 only.
 
 **The .deb:** in the folder it's in, run `sudo apt install ./nightingale-tv_*_amd64.deb` (the `./` matters: without it apt looks online). apt also installs the libraries Nightingale TV needs, ffmpeg included. Then open **Nightingale TV** from your app menu, or run `nightingale-tv`. To update, install the next release's `.deb` the same way; your profiles and settings stay. It needs Ubuntu 24.04 or newer because it uses libmpv version 2, and Ubuntu 22.04 only has version 1. On 22.04, build it yourself.
 
