@@ -107,9 +107,12 @@ jobs:
         run: |
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/flutter/bin/flutter" --version | tee "$RUNNER_TEMP/flutter-version.txt"
-          if ! head -1 "$RUNNER_TEMP/flutter-version.txt" | grep -q "^Flutter $FLUTTER_VERSION "; then
-            echo "::error::Expected Flutter $FLUTTER_VERSION"
+          # The first run downloads the Dart SDK and builds the tool, printing
+          # that before the version, so the check reads --machine's JSON after it.
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          V="$("$RUNNER_TEMP/flutter/bin/flutter" --version --machine | python3 -c 'import json,sys; print(json.load(sys.stdin)["frameworkVersion"])')"
+          if [[ "$V" != "$FLUTTER_VERSION" ]]; then
+            echo "::error::Expected Flutter $FLUTTER_VERSION, got ${V:-nothing}"
             exit 1
           fi
           "$RUNNER_TEMP/flutter/bin/flutter" precache --linux
