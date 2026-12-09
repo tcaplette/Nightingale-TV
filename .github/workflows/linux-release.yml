@@ -53,6 +53,18 @@ jobs:
             echo "::error::There's no tag \"$T\" in this repository (typed: \"$INPUT\"). Use a release's tag, e.g. v1.1.0."
             exit 1
           fi
+          # The tagged commit must be the code of that version (docker-arm64 D9):
+          # its pubspec.yaml and lib/app_version.dart say the tag's x.y.z, and
+          # only a pre-release suffix (-rc1) may differ. Fails before anything builds.
+          V="${T#v}"; WANT="${V%%-*}"
+          PUB="$(gh api "repos/$GITHUB_REPOSITORY/contents/pubspec.yaml?ref=$T" -H 'Accept: application/vnd.github.raw' \
+            | sed -n 's/^version: *\([^+]*\).*/\1/p')"
+          APP="$(gh api "repos/$GITHUB_REPOSITORY/contents/lib/app_version.dart?ref=$T" -H 'Accept: application/vnd.github.raw' \
+            | sed -n "s/^const appVersion = '\([^']*\)';/\1/p")"
+          if [[ "$PUB" != "$WANT" || "$APP" != "$WANT" ]]; then
+            echo "::error::$T is on a commit whose pubspec.yaml says ${PUB:-?} and lib/app_version.dart says ${APP:-?}, not $WANT. Move the tag to the commit with $WANT (push it first), then run this again."
+            exit 1
+          fi
           # A semver pre-release (docker-arm64 D7) never moves :latest.
           PRE=false
           [[ "$T" == *-* ]] && PRE=true

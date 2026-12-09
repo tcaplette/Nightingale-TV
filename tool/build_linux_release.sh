@@ -27,7 +27,16 @@ DEFINES=()
 source tool/youtube_client.sh
 youtube_client_check
 
-VERSION="${1:-$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)}"
+PUBSPEC_VERSION="$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)"
+VERSION="${1:-$PUBSPEC_VERSION}"
+# The archive's name must be the code's own version (docker-arm64 D9): 1.2.8
+# and 1.2.9 shipped 1.2.7 code under their names. A pre-release suffix
+# (1.2.10-rc1) is the only difference allowed.
+if [[ "${VERSION%%-*}" != "$PUBSPEC_VERSION" ]]; then
+  echo "Version mismatch: asked to build $VERSION, but pubspec.yaml here says $PUBSPEC_VERSION." >&2
+  echo "Tag the commit whose pubspec.yaml has $VERSION, or bump pubspec.yaml first." >&2
+  exit 1
+fi
 # Flutter's own architecture names (build/linux/<arch>/...).
 case "$(uname -m)" in
   x86_64) ARCH=x64 ;;
